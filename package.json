@@ -1,0 +1,31 @@
+{
+  "name": "glyphkin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Glyphkin — Standalone 2D Typing Monster-Catcher RPG (Vite + TypeScript + Phaser 3)",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "vitest run",
+    "build:sprites": "node scripts/build-sprites.mjs",
+    "master:audio": "node scripts/master-audio.mjs",
+    "test:audio": "node scripts/test-audio-levels.mjs",
+    "build:zip": "pnpm run build && node scripts/package-zip.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.88.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "archiver": "^7.0.1",
+    "fake-indexeddb": "^6.0.0",
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.33.5",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.5"
+  }
+}

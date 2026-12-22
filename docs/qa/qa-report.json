@@ -1,0 +1,37 @@
+{
+  "pass1_spriteBench": {
+    "cardsRendered": 16,
+    "consoleErrors": [],
+    "passed": true
+  },
+  "pass2_playableLoop": {
+    "enteredBattle": true,
+    "enemyName": "Saladon",
+    "parryTelegraphObserved": true,
+    "parriedCleanly": true,
+    "capturedCleanly": true,
+    "hasVirtualKeyboard": false,
+    "lexidexAfterCapture": 2,
+    "mcpResult": {
+      "ok": true,
+      "queued": [
+        "flask",
+        "salad"
+      ],
+      "packId": "qa_custom_pack"
+    },
+    "postReload": {
+      "hasCustomPack": true,
+      "lexidexCaughtCount": 2,
+      "continueVisible": true
+    },
+    "consoleErrors": [],
+    "externalRequests": [],
+    "passed": true
+  },
+  "pass3_xploreos": {
+    "target": "192.168.1.156:8443",
+    "reachable": true,
+    "status": "REACHABLE (ready for sideload)"
+  }
+}

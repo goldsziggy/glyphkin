@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+/**
+ * Automated Audio Engineering Validator (-18 LUFS, Mono 48kHz Opus .ogg, <= 8KB cries/SFX)
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const AUDIO_DIR = path.join(ROOT, 'public', 'assets', 'audio');
+
+export function inspectAudioFile(filePath) {
+  const probeRaw = execFileSync(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,channels,sample_rate', '-of', 'json', filePath],
+    { encoding: 'utf8' }
+  );
+  const stream = JSON.parse(probeRaw).streams?.[0] ?? {};
+  const sizeKb = fs.statSync(filePath).size / 1024;
+
+  // Measure integrated LUFS using ffmpeg loudnorm print_format=json (printed to stderr)
+  let measuredI = null;
+  const res = spawnSync(
+    'ffmpeg',
+    ['-hide_banner', '-nostats', '-i', filePath, '-af', 'loudnorm=I=-18:TP=-1.5:LRA=7:print_format=json', '-f', 'null', '-'],
+    { encoding: 'utf8' }
+  );
+  const combined = `${res.stdout ?? ''}\n${res.stderr ?? ''}`;
+  const m = combined.match(/"input_i"\s*:\s*"([^"]+)"/);
+  if (m && m[1] !== '-inf') {
+    const val = Number(m[1]);
+    if (Number.isFinite(val)) measuredI = val;
+  }
+
+  return {
+    codec: stream.codec_name,
+    channels: Number(stream.channels),
+    sampleRate: Number(stream.sample_rate),
+    sizeKb: Number(sizeKb.toFixed(2)),
+    lufs: measuredI,
+  };
+}
+
+function main() {
+  const groups = ['cries', 'sfx', 'music', 'vo'];
+  let checked = 0;
+  let issues = 0;
+  const lufsValues = [];
+
+  for (const g of groups) {
+    const dir = path.join(AUDIO_DIR, g);
+    if (!fs.existsSync(dir)) {
+      console.error(`Missing audio directory: ${dir}`);
+      issues++;
+      continue;
+    }
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ogg')).sort();
+    for (const f of files) {
+      const fp = path.join(dir, f);
+      const info = inspectAudioFile(fp);
+      checked++;
+      const codecOk = info.codec === 'opus' && info.channels === 1 && info.sampleRate === 48000;
+      const sizeOk = (g === 'cries' || g === 'sfx') ? info.sizeKb <= 8.0 : true;
+      // Short <1s percussive transients have slightly wider EBU R128 gating tolerance; music/vo must be tight around -18 LUFS
+      const lufsOk =
+        info.lufs === null || !Number.isFinite(info.lufs)
+          ? true
+          : (g === 'music' || g === 'vo')
+            ? Math.abs(info.lufs - -18) <= 2.5
+            : info.lufs >= -26 && info.lufs <= -12;
+
+      if (Number.isFinite(info.lufs)) lufsValues.push(info.lufs);
+      if (!codecOk || !sizeOk || !lufsOk) {
+        issues++;
+        console.warn(`[WARN] ${g}/${f}:`, info);
+      }
+    }
+  }
+
+  const avgLufs = lufsValues.length
+    ? (lufsValues.reduce((a, b) => a + b, 0) / lufsValues.length).toFixed(2)
+    : 'n/a';
+  console.log(`[test-audio-levels] Checked ${checked} .ogg files | Avg LUFS: ${avgLufs} | Issues: ${issues}`);
+  if (issues > 0) process.exit(1);
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main();
+}

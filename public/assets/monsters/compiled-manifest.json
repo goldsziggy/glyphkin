@@ -1,0 +1,130 @@
+[
+  {
+    "id": "gk_001",
+    "name": "Ashkit",
+    "element": "Ember",
+    "glyph": "A",
+    "isStarter": true,
+    "isBoss": false
+  },
+  {
+    "id": "gk_004",
+    "name": "Flaskit",
+    "element": "Tide",
+    "glyph": "S",
+    "isStarter": true,
+    "isBoss": false
+  },
+  {
+    "id": "gk_007",
+    "name": "Pebblin",
+    "element": "Terra",
+    "glyph": "D",
+    "isStarter": true,
+    "isBoss": false
+  },
+  {
+    "id": "gk_010",
+    "name": "Saladon",
+    "element": "Terra",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_011",
+    "name": "Salsaur",
+    "element": "Terra",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_012",
+    "name": "Glassimp",
+    "element": "Tide",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_013",
+    "name": "Juggadon",
+    "element": "Tide",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_014",
+    "name": "Flaglet",
+    "element": "Volt",
+    "glyph": "F",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_015",
+    "name": "Bannerix",
+    "element": "Volt",
+    "glyph": "F",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_016",
+    "name": "Lamplin",
+    "element": "Ember",
+    "glyph": "L",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_017",
+    "name": "Torchon",
+    "element": "Ember",
+    "glyph": "L",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_018",
+    "name": "Deskup",
+    "element": "Terra",
+    "glyph": "D",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_019",
+    "name": "Shelfang",
+    "element": "Terra",
+    "glyph": "D",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_022",
+    "name": "Dashkit",
+    "element": "Volt",
+    "glyph": "D",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_025",
+    "name": "Halfwisp",
+    "element": "Gloom",
+    "glyph": ";",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_106",
+    "name": "Typorex",
+    "element": "Terra",
+    "glyph": "F-J",
+    "isStarter": false,
+    "isBoss": true
+  }
+]

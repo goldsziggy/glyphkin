@@ -1,0 +1,22 @@
+{
+  "id": "glyphkin",
+  "name": "Glyphkin",
+  "version": "1.0.0",
+  "mediaType": "xplore-module",
+  "category": "educational-rpg",
+  "entry": "./index.html",
+  "frontCoverUrl": "./assets/cover_2x3.webp",
+  "manualUrl": "./manual.json",
+  "standalone": true,
+  "offlineCapable": true,
+  "description": "Explore Home-Row Meadows in a 2D typing monster-catcher RPG where wild Glyphkin are sculpted from living language and keyboard runes. Battle, parry, and Soul-Bind creatures purely by touch typing—no mouse clicking required.",
+  "controlsMap": {
+    "move": ["WASD", "Arrow Keys"],
+    "interact": ["SPACE"],
+    "battleType": ["A-Z", "Symbols"],
+    "partySwap": ["TAB"],
+    "menu": ["ESC"]
+  },
+  "hostEvents": ["glyphkin:milestone"],
+  "mcpApi": "window.GlyphkinAPI"
+}

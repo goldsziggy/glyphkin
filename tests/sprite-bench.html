@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23243040'/><text x='16' y='23' font-size='20' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%232ee877'>G</text></svg>" />
+  <title>Glyphkin — Sprite Bench Visual QA</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px 20px 28px;
+      background: #12171f;
+      color: #f5efe0;
+      font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: #1f2a38;
+      border: 2px solid #b88a4a;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.04em;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: #9eb0c4;
+      margin-top: 2px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      background: #2b3a4f;
+      color: #f5efe0;
+      border: 2px solid #7c623a;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.active {
+      background: #2d8a4e;
+      border-color: #7ee39b;
+    }
+    .swatch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1px solid #000;
+      display: inline-block;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: #1d2734;
+      border: 2px solid #53667d;
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .badge {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #2f4057;
+      color: #f7c96e;
+    }
+    .stage-wrap {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .stage-wrap.single {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.16);
+      padding: 6px;
+      overflow: hidden;
+    }
+    .stage-label {
+      position: absolute;
+      top: 3px;
+      left: 5px;
+      font-size: 9px;
+      font-family: Consolas, monospace;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(0,0,0,0.45);
+      color: #fff;
+    }
+    canvas.sprite-canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      display: block;
+    }
+    .mini-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: #9eb0c4;
+    }
+    .mini-icons {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .mini-icons img {
+      width: 32px;
+      height: 32px;
+      image-rendering: pixelated;
+      border-radius: 4px;
+      background: #293648;
+      border: 1px solid #495d75;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>GLYPHKIN — SPRITE BENCH QA HARNESS</h1>
+      <div class="subtitle" id="summary-line">Loading compiled ElevenAI sprites...</div>
+    </div>
+    <div class="controls">
+      <span style="font-size:12px;color:#9eb0c4;">Pose:</span>
+      <button data-pose="idle" class="active">Idle</button>
+      <button data-pose="attack">Attack</button>
+      <button data-pose="hit">Hit</button>
+      <button data-pose="happy">Happy</button>
+      <button id="toggle-pristine">Pristine: OFF</button>
+      <button id="toggle-grid" class="active">y=58 Crosshair: ON</button>
+      <button id="toggle-all-swatches" class="active">4-Theme Matrix: ON</button>
+      <span style="font-size:12px;color:#9eb0c4;">Single Swatch:</span>
+      <button class="swatch-btn" data-swatch="#0E1117"><span class="swatch-dot" style="background:#0E1117"></span>Obsidian</button>
+      <button class="swatch-btn" data-swatch="#EEF6FF"><span class="swatch-dot" style="background:#EEF6FF"></span>Toybox</button>
+      <button class="swatch-btn" data-swatch="#E8E2D5"><span class="swatch-dot" style="background:#E8E2D5"></span>Fieldcraft</button>
+      <button class="swatch-btn" data-swatch="#D8DCE3"><span class="swatch-dot" style="background:#D8DCE3"></span>Maker</button>
+    </div>
+  </header>
+
+  <main class="grid" id="bench-grid"></main>
+
+  <script type="module">
+    const SWATCHES = [
+      { name: 'Obsidian', hex: '#0E1117' },
+      { name: 'Toybox', hex: '#EEF6FF' },
+      { name: 'Fieldcraft', hex: '#E8E2D5' },
+      { name: 'Maker', hex: '#D8DCE3' },
+    ];
+
+    let state = {
+      pose: 'idle',
+      pristine: false,
+      showCrosshair: true,
+      matrixMode: true,
+      singleSwatch: '#0E1117',
+    };
+
+    const gridEl = document.getElementById('bench-grid');
+    const summaryEl = document.getElementById('summary-line');
+    const cache = new Map();
+
+    async function loadImage(url) {
+      if (cache.has(url)) return cache.get(url);
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => { cache.set(url, img); resolve(img); };
+        img.onerror = reject;
+        img.src = url + '?t=' + Date.now();
+      });
+    }
+
+    let ASSET_BASE = '/assets';
+
+    async function resolveAssetBase() {
+      for (const base of ['/assets', '../public/assets', './assets']) {
+        try {
+          const r = await fetch(`${base}/monsters/compiled-manifest.json?t=${Date.now()}`);
+          if (r.ok) {
+            ASSET_BASE = base;
+            return await r.json();
+          }
+        } catch {}
+      }
+      throw new Error('Could not locate compiled-manifest.json');
+    }
+
+    async function loadAtlas(id, pristine) {
+      const suffix = pristine ? '_pristine' : '';
+      const jsonUrl = `${ASSET_BASE}/monsters/${id}${suffix}.json`;
+      const imgUrl = `${ASSET_BASE}/monsters/${id}${suffix}.webp`;
+      const [atlas, img] = await Promise.all([
+        fetch(jsonUrl).then((r) => r.json()),
+        loadImage(imgUrl),
+      ]);
+      return { atlas, img };
+    }
+
+    function drawFrame(canvas, img, frameRect, scale, showCrosshair) {
+      canvas.width = 64 * scale;
+      canvas.height = 64 * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(
+        img,
+        frameRect.x,
+        frameRect.y,
+        frameRect.w,
+        frameRect.h,
+        0,
+        0,
+        64 * scale,
+        64 * scale
+      );
+      if (showCrosshair) {
+        const y58 = (58 + 0.5) * scale;
+        ctx.strokeStyle = 'rgba(255, 48, 48, 0.9)';
+        ctx.lineWidth = Math.max(1, scale === 2 ? 1 : 2);
+        ctx.beginPath();
+        ctx.moveTo(0, y58);
+        ctx.lineTo(canvas.width, y58);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 48, 48, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(32 * scale, 0);
+        ctx.lineTo(32 * scale, canvas.height);
+        ctx.stroke();
+      }
+    }
+
+    let manifest = [];
+
+    async function renderAll() {
+      gridEl.innerHTML = '';
+      for (const m of manifest) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="card-header">
+            <span>${m.id.toUpperCase()} · ${m.name}</span>
+            <span class="badge">${m.element} · [${m.glyph}]</span>
+          </div>
+          <div class="stage-wrap ${state.matrixMode ? '' : 'single'}"></div>
+          <div class="mini-row">
+            <span>Pose: <b>${state.pose}</b> · y=58</span>
+            <div class="mini-icons">
+              <img src="${ASSET_BASE}/icons/${m.id}.webp" title="48x48 Lexidex Icon" />
+              <img src="${ASSET_BASE}/icons/${m.id}_sil.webp" title="48x48 Silhouette" />
+            </div>
+          </div>
+        `;
+        const wrap = card.querySelector('.stage-wrap');
+        try {
+          const { atlas, img } = await loadAtlas(m.id, state.pristine);
+          const fr = atlas.frames[state.pose]?.frame ?? atlas.frames.idle.frame;
+          const swatchesToShow = state.matrixMode
+            ? SWATCHES
+            : [{ name: state.singleSwatch, hex: state.singleSwatch }];
+          const scale = state.matrixMode ? 1.5 : 3;
+
+          for (const sw of swatchesToShow) {
+            const stage = document.createElement('div');
+            stage.className = 'stage';
+            stage.style.background = sw.hex;
+            const label = document.createElement('span');
+            label.className = 'stage-label';
+            label.textContent = sw.name;
+            const canvas = document.createElement('canvas');
+            canvas.className = 'sprite-canvas';
+            const intScale = state.matrixMode ? 2 : 3;
+            drawFrame(canvas, img, fr, intScale, state.showCrosshair);
+            if (state.matrixMode) {
+              canvas.style.width = '92px';
+              canvas.style.height = '92px';
+            } else {
+              canvas.style.width = '192px';
+              canvas.style.height = '192px';
+            }
+            stage.appendChild(label);
+            stage.appendChild(canvas);
+            wrap.appendChild(stage);
+          }
+        } catch (err) {
+          wrap.innerHTML = `<div style="color:#ff6b6b;font-size:12px;">Missing atlas: ${err.message}</div>`;
+        }
+        gridEl.appendChild(card);
+      }
+      summaryEl.textContent = `Showing ${manifest.length} compiled ElevenAI sprites · Pose=${state.pose} · Pristine=${state.pristine ? 'ON' : 'OFF'} · Baseline y=58`;
+    }
+
+    document.querySelectorAll('button[data-pose]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('button[data-pose]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.pose = btn.dataset.pose;
+        renderAll();
+      });
+    });
+
+    document.getElementById('toggle-pristine').addEventListener('click', (e) => {
+      state.pristine = !state.pristine;
+      e.target.textContent = `Pristine: ${state.pristine ? 'ON' : 'OFF'}`;
+      e.target.classList.toggle('active', state.pristine);
+      renderAll();
+    });
+
+    document.getElementById('toggle-grid').addEventListener('click', (e) => {
+      state.showCrosshair = !state.showCrosshair;
+      e.target.textContent = `y=58 Crosshair: ${state.showCrosshair ? 'ON' : 'OFF'}`;
+      e.target.classList.toggle('active', state.showCrosshair);
+      renderAll();
+    });
+
+    document.getElementById('toggle-all-swatches').addEventListener('click', (e) => {
+      state.matrixMode = !state.matrixMode;
+      e.target.textContent = `4-Theme Matrix: ${state.matrixMode ? 'ON' : 'OFF'}`;
+      e.target.classList.toggle('active', state.matrixMode);
+      renderAll();
+    });
+
+    document.querySelectorAll('button[data-swatch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.matrixMode = false;
+        state.singleSwatch = btn.dataset.swatch;
+        document.getElementById('toggle-all-swatches').classList.remove('active');
+        document.getElementById('toggle-all-swatches').textContent = '4-Theme Matrix: OFF';
+        renderAll();
+      });
+    });
+
+    async function init() {
+      manifest = await resolveAssetBase();
+      await renderAll();
+    }
+
+    init().catch((err) => {
+      summaryEl.textContent = `Error loading compiled-manifest.json: ${err.message}`;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs (run `pnpm run build:zip` to produce dist/glyphkin.zip)
+dist/
+
+# Raw uncompiled ElevenLabs source renders & temp recordings
+assets-raw/
+docs/qa/raw-video/
+
+# Local environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Editor & OS junk
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.vscode/
+.idea/

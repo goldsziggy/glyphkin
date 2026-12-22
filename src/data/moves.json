@@ -1,0 +1,1390 @@
+[
+  {
+    "id": "emb_01",
+    "word": "ash",
+    "element": "Ember",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 40,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "starter"
+    ],
+    "description": "Fast home-row spark; starter jab."
+  },
+  {
+    "id": "emb_02",
+    "word": "char",
+    "element": "Ember",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 42,
+    "flowGain": 0.15,
+    "status": "Burn",
+    "flags": [
+      "burn_chance_15"
+    ],
+    "description": "15% chance to inflict Burn."
+  },
+  {
+    "id": "emb_03",
+    "word": "sear",
+    "element": "Ember",
+    "slot": "Quick Jab",
+    "tier": "T2",
+    "power": 44,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "clean_crit_5"
+    ],
+    "description": "Quick top-row slash; +5% crit on 0 typos."
+  },
+  {
+    "id": "emb_04",
+    "word": "pop!",
+    "element": "Ember",
+    "slot": "Quick Jab",
+    "tier": "T5",
+    "power": 45,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "fast_bonus_15"
+    ],
+    "description": "Symbol burst; +15% dmg if typed in < 1.2s."
+  },
+  {
+    "id": "emb_05",
+    "word": "flash",
+    "element": "Ember",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 70,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "brief_blind"
+    ],
+    "description": "Pure home-row flare; briefly blinds enemy."
+  },
+  {
+    "id": "emb_06",
+    "word": "scald",
+    "element": "Ember",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 75,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "neutral_vs_tide"
+    ],
+    "description": "Deals neutral (1.0x) damage even vs. Tide."
+  },
+  {
+    "id": "emb_07",
+    "word": "pyre",
+    "element": "Ember",
+    "slot": "Heavy Strike",
+    "tier": "T2",
+    "power": 78,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "breaks_terra_armor"
+    ],
+    "description": "Top-row flame; cracks Terra Armor."
+  },
+  {
+    "id": "emb_08",
+    "word": "magma",
+    "element": "Ember",
+    "slot": "Heavy Strike",
+    "tier": "T3",
+    "power": 80,
+    "flowGain": 0.1,
+    "status": "Burn",
+    "flags": [
+      "burn_chance_25"
+    ],
+    "description": "Bottom-row molten slam; 25% Burn."
+  },
+  {
+    "id": "emb_09",
+    "word": "Blaze",
+    "element": "Ember",
+    "slot": "Heavy Strike",
+    "tier": "T4",
+    "power": 82,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "breaks_shift_shield",
+      "capitalized"
+    ],
+    "description": "Capitalized strike; shatters Shift-shields."
+  },
+  {
+    "id": "emb_10",
+    "word": "heat-9",
+    "element": "Ember",
+    "slot": "Heavy Strike",
+    "tier": "T5",
+    "power": 85,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "pierce_def_20"
+    ],
+    "description": "Foundry thermal jet; ignores 20% enemy Def."
+  },
+  {
+    "id": "emb_11",
+    "word": "sizzle",
+    "element": "Ember",
+    "slot": "Skill",
+    "tier": "T1",
+    "power": 55,
+    "flowGain": 0.12,
+    "status": "Burn",
+    "flags": [
+      "guaranteed_status"
+    ],
+    "description": "Guaranteed Burn (-5% HP/tick)."
+  },
+  {
+    "id": "emb_12",
+    "word": "kindle",
+    "element": "Ember",
+    "slot": "Skill",
+    "tier": "T2",
+    "power": 0,
+    "flowGain": 0.3,
+    "status": "None",
+    "flags": [
+      "self_atk_up_25"
+    ],
+    "description": "Boosts self Atk +25% for next 2 attacks."
+  },
+  {
+    "id": "emb_13",
+    "word": "cinder",
+    "element": "Ember",
+    "slot": "Skill",
+    "tier": "T3",
+    "power": 58,
+    "flowGain": 0.12,
+    "status": "None",
+    "flags": [
+      "delay_enemy_1000"
+    ],
+    "description": "Delays enemy next attack bar by 1.0s."
+  },
+  {
+    "id": "emb_14",
+    "word": "Solar",
+    "element": "Ember",
+    "slot": "Skill",
+    "tier": "T4",
+    "power": 62,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "clean_heal_15",
+      "capitalized"
+    ],
+    "description": "Restores 15% Max HP if typed with 0 typos."
+  },
+  {
+    "id": "emb_15",
+    "word": "inferno",
+    "element": "Ember",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 100,
+    "flowGain": 0,
+    "status": "Burn",
+    "flags": [
+      "guaranteed_status",
+      "signature"
+    ],
+    "description": "Stage-3 / Boss burst; guaranteed Burn."
+  },
+  {
+    "id": "emb_16",
+    "word": "Phoenix",
+    "element": "Ember",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 110,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "heal_on_hit_25",
+      "signature",
+      "capitalized"
+    ],
+    "description": "Mythical finisher; restores 25% Max HP on hit."
+  },
+  {
+    "id": "tid_01",
+    "word": "drip",
+    "element": "Tide",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 40,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "starter"
+    ],
+    "description": "Crisp starter splash."
+  },
+  {
+    "id": "tid_02",
+    "word": "wash",
+    "element": "Tide",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 42,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "clean_cleanse_1"
+    ],
+    "description": "Cleanses 1 debuff from self on 0-typo cast."
+  },
+  {
+    "id": "tid_03",
+    "word": "pour",
+    "element": "Tide",
+    "slot": "Quick Jab",
+    "tier": "T2",
+    "power": 44,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [],
+    "description": "Smooth top-row stream."
+  },
+  {
+    "id": "tid_04",
+    "word": "spray",
+    "element": "Tide",
+    "slot": "Quick Jab",
+    "tier": "T2",
+    "power": 45,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "enemy_spd_down_10"
+    ],
+    "description": "Lowers enemy Speed by 10%."
+  },
+  {
+    "id": "tid_05",
+    "word": "flask",
+    "element": "Tide",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 70,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [],
+    "description": "Pure home-row wave crash."
+  },
+  {
+    "id": "tid_06",
+    "word": "splash",
+    "element": "Tide",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 75,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "alternating_hand"
+    ],
+    "description": "Classic alternating-hand surge."
+  },
+  {
+    "id": "tid_07",
+    "word": "ripple",
+    "element": "Tide",
+    "slot": "Heavy Strike",
+    "tier": "T2",
+    "power": 78,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "clean_streak_bonus_12"
+    ],
+    "description": "+12% bonus damage on a 0-typo streak."
+  },
+  {
+    "id": "tid_08",
+    "word": "cavern",
+    "element": "Tide",
+    "slot": "Heavy Strike",
+    "tier": "T3",
+    "power": 80,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "breaks_shield"
+    ],
+    "description": "Subterranean geyser; breaks shields."
+  },
+  {
+    "id": "tid_09",
+    "word": "Ocean",
+    "element": "Tide",
+    "slot": "Heavy Strike",
+    "tier": "T4",
+    "power": 82,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "breaks_shift_shield",
+      "capitalized"
+    ],
+    "description": "Capitalized tidal wave; pierces Shift-armor."
+  },
+  {
+    "id": "tid_10",
+    "word": "flow-2",
+    "element": "Tide",
+    "slot": "Heavy Strike",
+    "tier": "T5",
+    "power": 85,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [],
+    "description": "Pressurized steam-pipe jet."
+  },
+  {
+    "id": "tid_11",
+    "word": "soak",
+    "element": "Tide",
+    "slot": "Skill",
+    "tier": "T1",
+    "power": 55,
+    "flowGain": 0.12,
+    "status": "Soak",
+    "flags": [
+      "guaranteed_status"
+    ],
+    "description": "Guaranteed Soak (-20% enemy charge speed)."
+  },
+  {
+    "id": "tid_12",
+    "word": "tide",
+    "element": "Tide",
+    "slot": "Skill",
+    "tier": "T2",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "heal_30"
+    ],
+    "description": "Restores 30% Max HP."
+  },
+  {
+    "id": "tid_13",
+    "word": "bubble",
+    "element": "Tide",
+    "slot": "Skill",
+    "tier": "T3",
+    "power": 58,
+    "flowGain": 0.12,
+    "status": "None",
+    "flags": [
+      "absorb_20"
+    ],
+    "description": "Wraps self in a bubble absorbing 20% of next hit."
+  },
+  {
+    "id": "tid_14",
+    "word": "Glacier",
+    "element": "Tide",
+    "slot": "Skill",
+    "tier": "T4",
+    "power": 65,
+    "flowGain": 0.12,
+    "status": "Soak",
+    "flags": [
+      "freeze_2000",
+      "capitalized"
+    ],
+    "description": "Freezes enemy charge bar solid for 2.0s."
+  },
+  {
+    "id": "tid_15",
+    "word": "whirlpool",
+    "element": "Tide",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 100,
+    "flowGain": 0.25,
+    "status": "Soak",
+    "flags": [
+      "guaranteed_status",
+      "signature"
+    ],
+    "description": "Guaranteed Soak + refunds 25% Flow."
+  },
+  {
+    "id": "tid_16",
+    "word": "tsunami",
+    "element": "Tide",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 110,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "ignore_def_buffs",
+      "signature"
+    ],
+    "description": "Mythical deluge; ignores enemy Def buffs."
+  },
+  {
+    "id": "vlt_01",
+    "word": "dash",
+    "element": "Volt",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 40,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "starter"
+    ],
+    "description": "Ultra-fast home-row blitz; extra Flow gain."
+  },
+  {
+    "id": "vlt_02",
+    "word": "snap",
+    "element": "Volt",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 42,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [],
+    "description": "Crisp static crackle."
+  },
+  {
+    "id": "vlt_03",
+    "word": "zip",
+    "element": "Volt",
+    "slot": "Quick Jab",
+    "tier": "T3",
+    "power": 44,
+    "flowGain": 0.18,
+    "status": "None",
+    "flags": [],
+    "description": "Bottom-row z dart."
+  },
+  {
+    "id": "vlt_04",
+    "word": "zap!",
+    "element": "Volt",
+    "slot": "Quick Jab",
+    "tier": "T5",
+    "power": 45,
+    "flowGain": 0.2,
+    "status": "Jolt",
+    "flags": [
+      "stun_500"
+    ],
+    "description": "Symbol-tipped shock; 0.5s micro-stun."
+  },
+  {
+    "id": "vlt_05",
+    "word": "spark",
+    "element": "Volt",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 72,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [],
+    "description": "Reliable early electric strike."
+  },
+  {
+    "id": "vlt_06",
+    "word": "buzz",
+    "element": "Volt",
+    "slot": "Heavy Strike",
+    "tier": "T3",
+    "power": 74,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "clean_bonus_flow"
+    ],
+    "description": "Double-z shock; bonus Flow on 0 typos."
+  },
+  {
+    "id": "vlt_07",
+    "word": "quirk",
+    "element": "Volt",
+    "slot": "Heavy Strike",
+    "tier": "T2",
+    "power": 76,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "crit_15"
+    ],
+    "description": "Top-row qu burst; +15% crit chance."
+  },
+  {
+    "id": "vlt_08",
+    "word": "zigzag",
+    "element": "Volt",
+    "slot": "Heavy Strike",
+    "tier": "T3",
+    "power": 80,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "ignore_mist"
+    ],
+    "description": "Bottom-row bolt; ignores Mist blind."
+  },
+  {
+    "id": "vlt_09",
+    "word": "Thunder",
+    "element": "Volt",
+    "slot": "Heavy Strike",
+    "tier": "T4",
+    "power": 84,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "breaks_terra_armor",
+      "capitalized"
+    ],
+    "description": "Capitalized sky-bolt; shatters Terra Armor."
+  },
+  {
+    "id": "vlt_10",
+    "word": "volt-7",
+    "element": "Volt",
+    "slot": "Heavy Strike",
+    "tier": "T5",
+    "power": 85,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [],
+    "description": "Overclocked foundry surge."
+  },
+  {
+    "id": "vlt_11",
+    "word": "jolt",
+    "element": "Volt",
+    "slot": "Skill",
+    "tier": "T1",
+    "power": 55,
+    "flowGain": 0.12,
+    "status": "Jolt",
+    "flags": [
+      "guaranteed_status",
+      "pushback_1500"
+    ],
+    "description": "Guaranteed Jolt (pushes enemy bar back 1.5s)."
+  },
+  {
+    "id": "vlt_12",
+    "word": "charge",
+    "element": "Volt",
+    "slot": "Skill",
+    "tier": "T2",
+    "power": 0,
+    "flowGain": 0.25,
+    "status": "None",
+    "flags": [
+      "next_atk_140"
+    ],
+    "description": "Next typed attack deals 1.4x damage."
+  },
+  {
+    "id": "vlt_13",
+    "word": "static",
+    "element": "Volt",
+    "slot": "Skill",
+    "tier": "T3",
+    "power": 58,
+    "flowGain": 0.12,
+    "status": "None",
+    "flags": [
+      "enemy_spd_down_15"
+    ],
+    "description": "Lowers enemy Speed by 15%."
+  },
+  {
+    "id": "vlt_14",
+    "word": "Polaris",
+    "element": "Volt",
+    "slot": "Skill",
+    "tier": "T4",
+    "power": 62,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "next_max_speed_mult",
+      "capitalized"
+    ],
+    "description": "Next word gets automatic max 1.25x SpeedMult."
+  },
+  {
+    "id": "vlt_15",
+    "word": "voltage",
+    "element": "Volt",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 100,
+    "flowGain": 0,
+    "status": "Jolt",
+    "flags": [
+      "pushback_2500",
+      "signature"
+    ],
+    "description": "Chain lightning; pushes enemy bar back 2.5s."
+  },
+  {
+    "id": "vlt_16",
+    "word": "xylophone",
+    "element": "Volt",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 108,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "clean_guaranteed_crit",
+      "signature"
+    ],
+    "description": "Rare-bigram sonic shock (xy/ph); guaranteed crit on 0 typos."
+  },
+  {
+    "id": "ter_01",
+    "word": "fall",
+    "element": "Terra",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 40,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "starter"
+    ],
+    "description": "Pure home-row drop."
+  },
+  {
+    "id": "ter_02",
+    "word": "slam",
+    "element": "Terra",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 42,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [],
+    "description": "Solid earth thump."
+  },
+  {
+    "id": "ter_03",
+    "word": "rock",
+    "element": "Terra",
+    "slot": "Quick Jab",
+    "tier": "T2",
+    "power": 44,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [],
+    "description": "Top-row pebble toss."
+  },
+  {
+    "id": "ter_04",
+    "word": "crumb",
+    "element": "Terra",
+    "slot": "Quick Jab",
+    "tier": "T3",
+    "power": 45,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "enemy_def_down_10"
+    ],
+    "description": "Bottom-row chip; lowers enemy Def 10%."
+  },
+  {
+    "id": "ter_05",
+    "word": "shelf",
+    "element": "Terra",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 70,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [],
+    "description": "Home-row oak slam."
+  },
+  {
+    "id": "ter_06",
+    "word": "tower",
+    "element": "Terra",
+    "slot": "Heavy Strike",
+    "tier": "T2",
+    "power": 76,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "breaks_shield"
+    ],
+    "description": "Top-row stone drop; breaks shields."
+  },
+  {
+    "id": "ter_07",
+    "word": "boulder",
+    "element": "Terra",
+    "slot": "Heavy Strike",
+    "tier": "T3",
+    "power": 80,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "self_def_up_10"
+    ],
+    "description": "Heavy cavern roll; +10% Def for 1 turn."
+  },
+  {
+    "id": "ter_08",
+    "word": "quake",
+    "element": "Terra",
+    "slot": "Heavy Strike",
+    "tier": "T2",
+    "power": 82,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "shake_enemy_bar"
+    ],
+    "description": "Seismic qu tremor; shakes enemy charge bar."
+  },
+  {
+    "id": "ter_09",
+    "word": "Castle",
+    "element": "Terra",
+    "slot": "Heavy Strike",
+    "tier": "T4",
+    "power": 84,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "shield_10",
+      "capitalized"
+    ],
+    "description": "Capitalized fortress crash; grants 10% shield."
+  },
+  {
+    "id": "ter_10",
+    "word": "gear-8",
+    "element": "Terra",
+    "slot": "Heavy Strike",
+    "tier": "T5",
+    "power": 85,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "ignore_mist"
+    ],
+    "description": "Foundry iron press; ignores Mist/evasion."
+  },
+  {
+    "id": "ter_11",
+    "word": "guard",
+    "element": "Terra",
+    "slot": "Skill",
+    "tier": "T1",
+    "power": 0,
+    "flowGain": 0.15,
+    "status": "Guard",
+    "flags": [
+      "guaranteed_status",
+      "def_shield_35"
+    ],
+    "description": "Applies Guard (+35% Def for next 2 hits)."
+  },
+  {
+    "id": "ter_12",
+    "word": "anchor",
+    "element": "Terra",
+    "slot": "Skill",
+    "tier": "T3",
+    "power": 55,
+    "flowGain": 0.12,
+    "status": "None",
+    "flags": [
+      "root_enemy"
+    ],
+    "description": "Roots enemy (blocks enemy Speed buffs)."
+  },
+  {
+    "id": "ter_13",
+    "word": "brick#",
+    "element": "Terra",
+    "slot": "Skill",
+    "tier": "T5",
+    "power": 60,
+    "flowGain": 0.12,
+    "status": "Guard",
+    "flags": [
+      "reflect_25"
+    ],
+    "description": "Symbol-wall; reflects 25% of next incoming hit."
+  },
+  {
+    "id": "ter_14",
+    "word": "Fortress",
+    "element": "Terra",
+    "slot": "Skill",
+    "tier": "T4",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "Guard",
+    "flags": [
+      "heal_20",
+      "halve_next_hit",
+      "capitalized"
+    ],
+    "description": "Restores 20% HP and halves next incoming hit."
+  },
+  {
+    "id": "ter_15",
+    "word": "monolith",
+    "element": "Terra",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 102,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "stun_2000",
+      "signature"
+    ],
+    "description": "Colossal keycap tablet slam; stuns enemy 2.0s."
+  },
+  {
+    "id": "ter_16",
+    "word": "labyrinth",
+    "element": "Terra",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 110,
+    "flowGain": 0,
+    "status": "Guard",
+    "flags": [
+      "guaranteed_status",
+      "signature"
+    ],
+    "description": "Mythical earth maze; heavy dmg + grants Guard."
+  },
+  {
+    "id": "glm_01",
+    "word": "fade",
+    "element": "Gloom",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 40,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "starter"
+    ],
+    "description": "Home-row shadow swipe."
+  },
+  {
+    "id": "glm_02",
+    "word": "hush",
+    "element": "Gloom",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 42,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "silence_buffs"
+    ],
+    "description": "Silences enemy Atk/Spd buffs for 1 turn."
+  },
+  {
+    "id": "glm_03",
+    "word": "dim",
+    "element": "Gloom",
+    "slot": "Quick Jab",
+    "tier": "T3",
+    "power": 44,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [],
+    "description": "Bottom-row flicker."
+  },
+  {
+    "id": "glm_04",
+    "word": "wink;",
+    "element": "Gloom",
+    "slot": "Quick Jab",
+    "tier": "T5",
+    "power": 45,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "slow_bar_10"
+    ],
+    "description": "Semicolon trick; slows enemy bar by 10%."
+  },
+  {
+    "id": "glm_05",
+    "word": "shade",
+    "element": "Gloom",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 72,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [],
+    "description": "Classic home-row shadow strike."
+  },
+  {
+    "id": "glm_06",
+    "word": "cloak",
+    "element": "Gloom",
+    "slot": "Heavy Strike",
+    "tier": "T1",
+    "power": 75,
+    "flowGain": 0.12,
+    "status": "None",
+    "flags": [],
+    "description": "Wraps target in twilight."
+  },
+  {
+    "id": "glm_07",
+    "word": "night",
+    "element": "Gloom",
+    "slot": "Heavy Strike",
+    "tier": "T3",
+    "power": 78,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [],
+    "description": "Bottom-row phantom strike."
+  },
+  {
+    "id": "glm_08",
+    "word": "riddle?",
+    "element": "Gloom",
+    "slot": "Heavy Strike",
+    "tier": "T5",
+    "power": 80,
+    "flowGain": 0.12,
+    "status": "None",
+    "flags": [
+      "clean_bonus_20"
+    ],
+    "description": "Question-mark strike; +20% dmg on 0 typos."
+  },
+  {
+    "id": "glm_09",
+    "word": "Shadow",
+    "element": "Gloom",
+    "slot": "Heavy Strike",
+    "tier": "T4",
+    "power": 82,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "gloom_fade",
+      "capitalized"
+    ],
+    "description": "Capitalized dusk blade; letters shimmer softly."
+  },
+  {
+    "id": "glm_10",
+    "word": "zero-0",
+    "element": "Gloom",
+    "slot": "Heavy Strike",
+    "tier": "T5",
+    "power": 85,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "reset_enemy_buffs"
+    ],
+    "description": "Foundry void pulse; resets all enemy buffs to 0."
+  },
+  {
+    "id": "glm_11",
+    "word": "mist",
+    "element": "Gloom",
+    "slot": "Skill",
+    "tier": "T1",
+    "power": 55,
+    "flowGain": 0.12,
+    "status": "Mist",
+    "flags": [
+      "guaranteed_status"
+    ],
+    "description": "Guaranteed Mist (-15% enemy charge speed)."
+  },
+  {
+    "id": "glm_12",
+    "word": "dusk",
+    "element": "Gloom",
+    "slot": "Skill",
+    "tier": "T2",
+    "power": 58,
+    "flowGain": 0.12,
+    "status": "None",
+    "flags": [
+      "lifesteal_25"
+    ],
+    "description": "Drains 25% of damage dealt as HP."
+  },
+  {
+    "id": "glm_13",
+    "word": "Eclipse",
+    "element": "Gloom",
+    "slot": "Skill",
+    "tier": "T4",
+    "power": 65,
+    "flowGain": 0.12,
+    "status": "Mist",
+    "flags": [
+      "enemy_atk_down_15",
+      "capitalized"
+    ],
+    "description": "Applies Mist + lowers enemy Atk 15%."
+  },
+  {
+    "id": "glm_14",
+    "word": "phantom",
+    "element": "Gloom",
+    "slot": "Skill",
+    "tier": "T6",
+    "power": 62,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "clean_evade_next"
+    ],
+    "description": "Evades next enemy hit if typed with 0 typos."
+  },
+  {
+    "id": "glm_15",
+    "word": "hourglass",
+    "element": "Gloom",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 102,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "pushback_3000",
+      "signature"
+    ],
+    "description": "Rewinds 3.0s off the enemy attack bar."
+  },
+  {
+    "id": "glm_16",
+    "word": "abyssal",
+    "element": "Gloom",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 110,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "status_bonus_130",
+      "signature"
+    ],
+    "description": "Deals 1.3x bonus dmg if target has any status."
+  },
+  {
+    "id": "uni_01",
+    "word": "tap",
+    "element": "Universal",
+    "slot": "Quick Jab",
+    "tier": "T1",
+    "power": 35,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [],
+    "description": "Universal starter poke; fast Flow builder."
+  },
+  {
+    "id": "uni_02",
+    "word": "type",
+    "element": "Universal",
+    "slot": "Quick Jab",
+    "tier": "T2",
+    "power": 50,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [],
+    "description": "Smooth top-row combo builder."
+  },
+  {
+    "id": "uni_03",
+    "word": "erase",
+    "element": "Universal",
+    "slot": "Skill",
+    "tier": "T2",
+    "power": 0,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "cleanse_all"
+    ],
+    "description": "Cleanses all negative statuses from self."
+  },
+  {
+    "id": "uni_04",
+    "word": "focus",
+    "element": "Universal",
+    "slot": "Skill",
+    "tier": "T3",
+    "power": 0,
+    "flowGain": 0.4,
+    "status": "None",
+    "flags": [
+      "flow_surge_40"
+    ],
+    "description": "Instantly surges the Flow Meter by +40%."
+  },
+  {
+    "id": "uni_05",
+    "word": "shift",
+    "element": "Universal",
+    "slot": "Skill",
+    "tier": "T4",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "self_spd_up_20"
+    ],
+    "description": "Boosts self Speed +20% for 2 turns."
+  },
+  {
+    "id": "uni_06",
+    "word": "space",
+    "element": "Universal",
+    "slot": "Skill",
+    "tier": "T3",
+    "power": 60,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "pushback_2000"
+    ],
+    "description": "Pushes enemy attack bar back 2.0s."
+  },
+  {
+    "id": "uni_07",
+    "word": "return",
+    "element": "Universal",
+    "slot": "Heavy Strike",
+    "tier": "T2",
+    "power": 75,
+    "flowGain": 0.15,
+    "status": "None",
+    "flags": [
+      "streak_3_bonus_125"
+    ],
+    "description": "Deals 1.25x dmg on a 3+ zero-typo streak."
+  },
+  {
+    "id": "uni_08",
+    "word": "chapter",
+    "element": "Universal",
+    "slot": "Heavy Strike",
+    "tier": "T6",
+    "power": 85,
+    "flowGain": 0.1,
+    "status": "None",
+    "flags": [
+      "lexidex_scale_15"
+    ],
+    "description": "Scales up to +15% dmg with Lexidex progress."
+  },
+  {
+    "id": "uni_09",
+    "word": "alphabet",
+    "element": "Universal",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 100,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "signature"
+    ],
+    "description": "Mythical strike; deals pure neutral damage."
+  },
+  {
+    "id": "uni_10",
+    "word": "lexicon",
+    "element": "Universal",
+    "slot": "Finisher",
+    "tier": "T6",
+    "power": 115,
+    "flowGain": 0,
+    "status": "None",
+    "flags": [
+      "clean_bonus_150",
+      "signature"
+    ],
+    "description": "Ultimate Mythical strike; 1.5x if 0 typos."
+  },
+  {
+    "id": "pry_01",
+    "word": "ask",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T1",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [],
+    "description": "Standard home-row parry."
+  },
+  {
+    "id": "pry_02",
+    "word": "all",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T1",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [],
+    "description": "Standard home-row parry."
+  },
+  {
+    "id": "pry_03",
+    "word": "halt",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T1",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "pushback_500"
+    ],
+    "description": "Pushes enemy next attack bar back 0.5s."
+  },
+  {
+    "id": "pry_04",
+    "word": "leap",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T2",
+    "power": 0,
+    "flowGain": 0.25,
+    "status": "None",
+    "flags": [],
+    "description": "Grants +25% Flow instead of +20%."
+  },
+  {
+    "id": "pry_05",
+    "word": "parry",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T2",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "counter_spark_25"
+    ],
+    "description": "Fires a free 25-Power counter-spark."
+  },
+  {
+    "id": "pry_06",
+    "word": "duck",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T3",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "next_atk_up_10"
+    ],
+    "description": "Boosts your next attack damage by +10%."
+  },
+  {
+    "id": "pry_07",
+    "word": "block",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T3",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "reflect_15"
+    ],
+    "description": "Reflects 15% of blocked damage back."
+  },
+  {
+    "id": "pry_08",
+    "word": "Guard",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T4",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "Guard",
+    "flags": [
+      "shield_10",
+      "capitalized"
+    ],
+    "description": "Capitalized parry; grants a 10% HP shield."
+  },
+  {
+    "id": "pry_09",
+    "word": "stop!",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T5",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "stun_1000"
+    ],
+    "description": "Symbol parry; stuns attacker for 1.0s."
+  },
+  {
+    "id": "pry_10",
+    "word": "deflect",
+    "element": "Neutral",
+    "slot": "Parry Prompt",
+    "tier": "T6",
+    "power": 0,
+    "flowGain": 0.2,
+    "status": "None",
+    "flags": [
+      "reflect_35"
+    ],
+    "description": "Master parry; reflects 35% of blocked damage."
+  }
+]
