@@ -65,14 +65,24 @@ function parseJsonLoose(stdout) {
   }
 }
 
+function quoteWinArg(arg) {
+  if (/[\s"&|<>^()]/.test(arg)) {
+    return `"${arg.replace(/"/g, '\\"')}"`;
+  }
+  return arg;
+}
+
 async function runGdrive(args, maxRetries = 6) {
   const backoff = [2500, 5000, 9000, 15000, 22000, 30000];
+  const isWin = process.platform === 'win32';
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const res = spawnSync('gdrive', args, { encoding: 'utf8', env: process.env });
+    const res = isWin
+      ? spawnSync('gdrive', args.map(quoteWinArg), { encoding: 'utf8', env: process.env, shell: true })
+      : spawnSync('gdrive', args, { encoding: 'utf8', env: process.env });
     if (res.status === 0) {
       return { stdout: res.stdout || '', stderr: res.stderr || '' };
     }
-    const combined = `${res.stdout || ''}\n${res.stderr || ''}`;
+    const combined = `${res.error ? `${res.error.message}\n` : ''}${res.stdout || ''}\n${res.stderr || ''}`;
     const isTransient = /RATE_LIMIT_EXCEEDED|rateLimitExceeded|userRateLimitExceeded|429|503|500|timeout/i.test(combined);
     if (!isTransient || attempt === maxRetries) {
       throw new Error(`gdrive ${args.join(' ')} failed (code ${res.status}):\n${combined.trim()}`);
