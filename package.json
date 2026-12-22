@@ -13,7 +13,8 @@
     "build:sprites": "node scripts/build-sprites.mjs",
     "master:audio": "node scripts/master-audio.mjs",
     "test:audio": "node scripts/test-audio-levels.mjs",
-    "build:zip": "pnpm run build && node scripts/package-zip.mjs"
+    "build:zip": "pnpm run build && node scripts/package-zip.mjs",
+    "sync:gdrive": "node scripts/sync-gdrive.mjs"
   },
   "dependencies": {
     "phaser": "^3.88.2"
