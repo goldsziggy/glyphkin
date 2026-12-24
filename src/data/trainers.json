@@ -328,5 +328,225 @@
       { "monsterId": "gk_099", "level": 26 },
       { "monsterId": "gk_103", "level": 27, "isAce": true }
     ]
+  },
+  {
+    "id": "boss_coral_reef",
+    "name": "Captain Marina",
+    "title": "Scribe Master of Punctuation Tides",
+    "rank": "scribe_boss",
+    "biome": "CoralScriptReef",
+    "actIndex": 7,
+    "sealName": "Tide-Comma Seal",
+    "sealGlyph": "'·,",
+    "sealAsset": "./assets/seals/CoralScriptReef.webp",
+    "portraitAsset": "./assets/trainers/boss_coral_reef.webp",
+    "accentColor": "#2dd4bf",
+    "introTaunt": "Mind your contractions and commas on the wet deck! High tide spares no typos!",
+    "acePhaseQuote": "Pelaglyph, raise the coral swell! Let every punctuation mark crash true!",
+    "defeatQuote": "Splendid sea-legs and crisp clauses! The Tide-Comma Seal belongs to you!",
+    "partySpec": [
+      { "monsterId": "gk_363", "level": 32 },
+      { "monsterId": "gk_366", "level": 33 },
+      { "monsterId": "gk_545", "level": 34, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_amber_dunes",
+    "name": "Nomad Zahir",
+    "title": "Scribe Master of Desert Velocity",
+    "rank": "scribe_boss",
+    "biome": "AmberglassDunes",
+    "actIndex": 8,
+    "sealName": "Sun-Serif Seal",
+    "sealGlyph": "☀",
+    "sealAsset": "./assets/seals/AmberglassDunes.webp",
+    "portraitAsset": "./assets/trainers/boss_amber_dunes.webp",
+    "accentColor": "#fb923c",
+    "introTaunt": "Alternate left and right hands like desert wind! Feel the heat of burst speed!",
+    "acePhaseQuote": "Soliserif, blaze across the dunes! Show them true velocity evolution!",
+    "defeatQuote": "Your cadence outran the noon mirage! Claim the Sun-Serif Seal!",
+    "partySpec": [
+      { "monsterId": "gk_404", "level": 37 },
+      { "monsterId": "gk_407", "level": 38 },
+      { "monsterId": "gk_546", "level": 39, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_scriptorium",
+    "name": "Archivist Linnea",
+    "title": "Keeper of the Evolution Conservatory",
+    "rank": "scribe_boss",
+    "biome": "VerdantScriptorium",
+    "actIndex": 9,
+    "sealName": "Botanical Folio Seal",
+    "sealGlyph": "§",
+    "sealAsset": "./assets/seals/VerdantScriptorium.webp",
+    "portraitAsset": "./assets/trainers/boss_scriptorium.webp",
+    "accentColor": "#4ade80",
+    "introTaunt": "Weave multi-word phrases with calm grace—let every Stage-3 bloom!",
+    "acePhaseQuote": "Sylvascript, unfurl the living manuscript! Witness botanical perfection!",
+    "defeatQuote": "Your phrasing flowed like sunlit ink! Take the Botanical Folio Seal!",
+    "partySpec": [
+      { "monsterId": "gk_447", "level": 42 },
+      { "monsterId": "gk_450", "level": 43 },
+      { "monsterId": "gk_547", "level": 44, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_prismatic_spire",
+    "name": "Grand Illuminator Aurelia",
+    "title": "Sovereign of the Unbound Archipelago",
+    "rank": "scribe_boss",
+    "biome": "PrismaticSpire",
+    "actIndex": 10,
+    "sealName": "Prismatic Crown Seal",
+    "sealGlyph": "◈",
+    "sealAsset": "./assets/seals/PrismaticSpire.webp",
+    "portraitAsset": "./assets/trainers/boss_prismatic_spire.webp",
+    "accentColor": "#f472b6",
+    "introTaunt": "All ten regions converge in aurora light! Unleash your Grandmaster squad!",
+    "acePhaseQuote": "Prismaxis, refract the sky! Show this Champion our final symphony!",
+    "defeatQuote": "Unbound and luminous! You are Grand Illuminator of all 560 Glyphkin!",
+    "partySpec": [
+      { "monsterId": "gk_488", "level": 48 },
+      { "monsterId": "gk_491", "level": 49 },
+      { "monsterId": "gk_548", "level": 50, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act7_marlon",
+    "name": "Tide-Scribe Marlon",
+    "title": "Harbor Punctuator",
+    "rank": "trainer",
+    "biome": "CoralScriptReef",
+    "actIndex": 7,
+    "portraitAsset": "./assets/trainers/apprentice_scout.webp",
+    "accentColor": "#2dd4bf",
+    "introTaunt": "Don't drop an apostrophe—our coastal evolutions hit like spring tide!",
+    "acePhaseQuote": "Full reef surge! Watch Stage-2 mastery in action!",
+    "defeatQuote": "Clean strokes across every wave—you're ready for Lagoon Ribbon!",
+    "partySpec": [
+      { "monsterId": "gk_362", "level": 28 },
+      { "monsterId": "gk_386", "level": 29, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act7_talia",
+    "name": "Reef Warden Talia",
+    "title": "Atoll Guardian",
+    "rank": "trainer",
+    "biome": "CoralScriptReef",
+    "actIndex": 7,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#38e8d6",
+    "introTaunt": "Only Scribes who master dialogue punctuation cross Kelp-Type Atoll!",
+    "acePhaseQuote": "Behold an Accuracy-Split reef evolution!",
+    "defeatQuote": "Brilliant cadence! Sail onward to Amberglass Dunes!",
+    "partySpec": [
+      { "monsterId": "gk_395", "level": 31 },
+      { "monsterId": "gk_400", "level": 33, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act8_karim",
+    "name": "Sand-Sprinter Karim",
+    "title": "Caravan Outrider",
+    "rank": "trainer",
+    "biome": "AmberglassDunes",
+    "actIndex": 8,
+    "portraitAsset": "./assets/trainers/apprentice_rival.webp",
+    "accentColor": "#fb923c",
+    "introTaunt": "Left-right alternation turns desert sprints into wildfire!",
+    "acePhaseQuote": "Velocity overdrive! Try keeping pace with my dune ace!",
+    "defeatQuote": "Whew! Your fingers flew faster than a sand skiff!",
+    "partySpec": [
+      { "monsterId": "gk_403", "level": 33 },
+      { "monsterId": "gk_427", "level": 34, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act8_farah",
+    "name": "Glasswright Farah",
+    "title": "Mirage Artisan",
+    "rank": "trainer",
+    "biome": "AmberglassDunes",
+    "actIndex": 8,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#f59e0b",
+    "introTaunt": "Heat shimmers test pinky endurance—face my diamond-split evolution!",
+    "acePhaseQuote": "Amber glass, ignite into Stage-3 radiance!",
+    "defeatQuote": "Dazzling speed and poise! Folio Grove awaits to the north!",
+    "partySpec": [
+      { "monsterId": "gk_442", "level": 36 },
+      { "monsterId": "gk_444", "level": 38, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act9_mei",
+    "name": "Brush-Adept Mei",
+    "title": "Terrace Calligrapher",
+    "rank": "trainer",
+    "biome": "VerdantScriptorium",
+    "actIndex": 9,
+    "portraitAsset": "./assets/trainers/apprentice_scout.webp",
+    "accentColor": "#4ade80",
+    "introTaunt": "Flow through two-word phrases like ink across rice paper!",
+    "acePhaseQuote": "Watch our Scriptorium trio bloom together!",
+    "defeatQuote": "Graceful strokes—Archivist Linnea will love your rhythm!",
+    "partySpec": [
+      { "monsterId": "gk_446", "level": 38 },
+      { "monsterId": "gk_470", "level": 39, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act9_sylvie",
+    "name": "Vellum Ranger Sylvie",
+    "title": "Bamboo Trail Warden",
+    "rank": "trainer",
+    "biome": "VerdantScriptorium",
+    "actIndex": 9,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#22c55e",
+    "introTaunt": "Long words reward calm breath—test your evolved team in Bamboo Hollow!",
+    "acePhaseQuote": "Enter my serene sakura-vellum evolution!",
+    "defeatQuote": "Unshakable poise! Ride the sky-lift to The Prismatic Spire!",
+    "partySpec": [
+      { "monsterId": "gk_467", "level": 41 },
+      { "monsterId": "gk_484", "level": 43, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act10_vance",
+    "name": "Prism Rider Vance",
+    "title": "Causeway Vanguard",
+    "rank": "trainer",
+    "biome": "PrismaticSpire",
+    "actIndex": 10,
+    "portraitAsset": "./assets/trainers/apprentice_rival.webp",
+    "accentColor": "#f472b6",
+    "introTaunt": "Mixed-case prose powers the rainbow causeways—ready for altitude?",
+    "acePhaseQuote": "Refracting full power—meet my Stage-3 spire partner!",
+    "defeatQuote": "Incredible command of the whole keyboard!",
+    "partySpec": [
+      { "monsterId": "gk_487", "level": 43 },
+      { "monsterId": "gk_511", "level": 44, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act10_sera",
+    "name": "Apex Illuminator Sera",
+    "title": "Summit Gatekeeper",
+    "rank": "trainer",
+    "biome": "PrismaticSpire",
+    "actIndex": 10,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#e879f9",
+    "introTaunt": "Only true masters of 3-stage evolutions reach Aurora Crown!",
+    "acePhaseQuote": "Nova-prism crown, descend! Show them Zenith Cloudwalk’s peak!",
+    "defeatQuote": "Magnificent! Grand Illuminator Aurelia awaits you at the summit!",
+    "partySpec": [
+      { "monsterId": "gk_504", "level": 46 },
+      { "monsterId": "gk_528", "level": 48, "isAce": true }
+    ]
   }
 ]

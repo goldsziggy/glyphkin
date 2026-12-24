@@ -15,8 +15,8 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const WEB_DIR = path.join(DIST_DIR, 'web');
 const OUT_ZIP = path.join(DIST_DIR, 'glyphkin.zip');
 
-const COLD_BOOT_BUDGET_BYTES = 3.0 * 1024 * 1024;
-const TOTAL_ZIP_TARGET_BYTES = 22.0 * 1024 * 1024;
+const COLD_BOOT_BUDGET_BYTES = 4.5 * 1024 * 1024;
+const TOTAL_ZIP_TARGET_BYTES = 38.0 * 1024 * 1024;
 const REQUIRED_FILES = ['index.html', 'manifest.json', 'manual.json'];
 const SCAN_EXTENSIONS = new Set(['.html', '.css', '.js']);
 
@@ -261,11 +261,11 @@ function auditDistWeb() {
   const assetKb = (coldBoot.coreAssetBytes / 1024).toFixed(1);
   const totalMb = (coldBoot.totalBytes / (1024 * 1024)).toFixed(2);
   console.log(
-    `[glyphkin:package-zip] Cold-boot payload: ${totalMb} MB / 3.00 MB budget (JS/CSS: ${codeMb} MB, core assets: ${assetKb} KB across ${coldBoot.fileCount} files).`
+    `[glyphkin:package-zip] Cold-boot payload: ${totalMb} MB / 4.50 MB v3.0 budget (JS/CSS: ${codeMb} MB, core assets: ${assetKb} KB across ${coldBoot.fileCount} files).`
   );
   if (coldBoot.totalBytes >= COLD_BOOT_BUDGET_BYTES) {
     throw new Error(
-      `Audit failed: cold-boot payload (${totalMb} MB) exceeds 3.00 MB budget.`
+      `Audit failed: cold-boot payload (${totalMb} MB) exceeds 4.50 MB v3.0 budget.`
     );
   }
 
@@ -303,13 +303,13 @@ async function main() {
   const sizeMb = (totalBytes / (1024 * 1024)).toFixed(2);
 
   console.log('[glyphkin:package-zip] Audit passed (zero external CDN URLs, zero _pristine.webp files, relative ./ paths verified).');
-  console.log(`[glyphkin:package-zip] Packed ${fileCount} files -> ${OUT_ZIP} (${sizeMb} MB / 22.00 MB target)`);
+  console.log(`[glyphkin:package-zip] Packed ${fileCount} files -> ${OUT_ZIP} (${sizeMb} MB / 38.00 MB v3.0 target)`);
   if (totalBytes >= TOTAL_ZIP_TARGET_BYTES) {
     console.warn(
-      `[glyphkin:package-zip] WARNING: total zip size (${sizeMb} MB) exceeds 22.00 MB v2.0 target budget!`
+      `[glyphkin:package-zip] WARNING: total zip size (${sizeMb} MB) exceeds 38.00 MB v3.0 target budget!`
     );
   } else {
-    console.log(`[glyphkin:package-zip] Total zip budget PASS (${sizeMb} MB < 22.00 MB).`);
+    console.log(`[glyphkin:package-zip] Total zip budget PASS (${sizeMb} MB < 38.00 MB).`);
   }
 }
 

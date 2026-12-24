@@ -352,6 +352,37 @@ function applyCrispPixelCleanup(rgba, width, height) {
       }
     }
   }
+  // Pass 3: Ensure crisp 16-bit charcoal perimeter readability when downscaling softens 1px outlines
+  const perimeterIdx = [];
+  let darkCount = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (rgba[i + 3] === 0) continue;
+      let isEdge = false;
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height || rgba[(ny * width + nx) * 4 + 3] === 0) {
+          isEdge = true;
+          break;
+        }
+      }
+      if (!isEdge) continue;
+      perimeterIdx.push(i);
+      const lum = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+      if (lum <= 95) darkCount++;
+    }
+  }
+  if (perimeterIdx.length > 0 && darkCount / perimeterIdx.length < 0.56) {
+    for (const i of perimeterIdx) {
+      const lum = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+      if (lum > 88) {
+        rgba[i] = Math.max(18, Math.round(rgba[i] * 0.34));
+        rgba[i + 1] = Math.max(20, Math.round(rgba[i + 1] * 0.34));
+        rgba[i + 2] = Math.max(26, Math.round(rgba[i + 2] * 0.38));
+      }
+    }
+  }
 }
 
 function createPristineBuffer(rgba, width, height, element) {

@@ -116,6 +116,7 @@ export function createDefaultSettings(): PlayerSettings {
     cozyMode: false,
     veteranMode: false,
     adaptiveTempo: true,
+    autoHealAfterBattle: false,
     tempoScale: 1.0,
     catchMode: 'chance',
     screenShake: 'subtle',
@@ -274,7 +275,7 @@ export function createNewSave(
     inkShards: 30,
     activeScribeClass: options?.scribeClass ?? 'ember_cantor',
     unlockedClasses: ['ember_cantor', 'tide_weaver', 'chrono_typist', 'bastion_scribe'],
-    unlockedActs: [1, 2, 3, 4, 5, 6],
+    unlockedActs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     earnedSeals: {},
     defeatedTrainers: [],
     playerAppearance: normalizePlayerAppearance(options?.playerAppearance, options?.playerName),
@@ -1124,8 +1125,8 @@ export class SaveStore {
         ? raw.unlockedClasses
         : ['ember_cantor', 'tide_weaver', 'chrono_typist', 'bastion_scribe'],
       unlockedActs: Array.isArray(raw.unlockedActs) && raw.unlockedActs.length > 0
-        ? raw.unlockedActs
-        : [1, 2, 3, 4, 5, 6],
+        ? Array.from(new Set([...raw.unlockedActs, 7, 8, 9, 10])).sort((a, b) => a - b)
+        : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
       earnedSeals: { ...(raw.earnedSeals ?? {}) },
       defeatedTrainers: Array.isArray(raw.defeatedTrainers) ? [...raw.defeatedTrainers] : [],
       playerAppearance: normalizePlayerAppearance(raw.playerAppearance, raw.playerName),

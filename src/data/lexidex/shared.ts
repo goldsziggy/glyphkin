@@ -4,6 +4,7 @@ import type {
   BiomeId,
   ElementType,
   EvolutionRule,
+  EvolutionSplitRule,
   MonsterDefinition,
   PaletteSwap,
 } from '../../types/monster.ts';
@@ -182,6 +183,90 @@ export const SUB_ROUTE_INFO: Record<string, SubRouteInfo> = {
     pedagogicalFocus: 'Prefixes & Suffixes Mastery',
     levelBand: [24, 29],
   },
+  '7A': {
+    id: '7A',
+    biome: 'CoralScriptReef',
+    name: 'Lagoon Ribbon',
+    pedagogicalFocus: "Contractions & Apostrophes (don't · we'll)",
+    levelBand: [26, 30],
+  },
+  '7B': {
+    id: '7B',
+    biome: 'CoralScriptReef',
+    name: 'Kelp-Type Atoll',
+    pedagogicalFocus: 'Commas, Colons & Rhythm Clauses',
+    levelBand: [28, 32],
+  },
+  '7C': {
+    id: '7C',
+    biome: 'CoralScriptReef',
+    name: 'Tideglass Trench',
+    pedagogicalFocus: 'Dialogue Quotes & Exclamations',
+    levelBand: [30, 34],
+  },
+  '8A': {
+    id: '8A',
+    biome: 'AmberglassDunes',
+    name: 'Saffron Caravan Road',
+    pedagogicalFocus: 'Alternating-Hand Speed Sprints',
+    levelBand: [31, 35],
+  },
+  '8B': {
+    id: '8B',
+    biome: 'AmberglassDunes',
+    name: 'Mirage Glass-Basin',
+    pedagogicalFocus: 'Rapid Short-Burst Combo Chains',
+    levelBand: [33, 37],
+  },
+  '8C': {
+    id: '8C',
+    biome: 'AmberglassDunes',
+    name: 'Sunserif Canyon',
+    pedagogicalFocus: 'Pinky & Ring-Finger Endurance',
+    levelBand: [35, 39],
+  },
+  '9A': {
+    id: '9A',
+    biome: 'VerdantScriptorium',
+    name: 'Calligraphy Terraces',
+    pedagogicalFocus: 'Two-Word Phrases & Spacebar Cadence',
+    levelBand: [36, 40],
+  },
+  '9B': {
+    id: '9B',
+    biome: 'VerdantScriptorium',
+    name: 'Whisper-Bamboo Hollow',
+    pedagogicalFocus: 'Literary & Botanical Vocabulary',
+    levelBand: [38, 42],
+  },
+  '9C': {
+    id: '9C',
+    biome: 'VerdantScriptorium',
+    name: 'Folio Conservatory',
+    pedagogicalFocus: 'Precision Long-Word Mastery (9–14 Chars)',
+    levelBand: [40, 44],
+  },
+  '10A': {
+    id: '10A',
+    biome: 'PrismaticSpire',
+    name: 'Rainbow Causeway',
+    pedagogicalFocus: 'Mixed-Case & Code-Prose Synthesis',
+    levelBand: [41, 45],
+  },
+  '10B': {
+    id: '10B',
+    biome: 'PrismaticSpire',
+    name: 'Zenith Cloudwalk',
+    pedagogicalFocus: 'Tricky Bigrams & Homophones',
+    levelBand: [43, 47],
+  },
+  '10C': {
+    id: '10C',
+    biome: 'PrismaticSpire',
+    name: 'Refraction Summit',
+    pedagogicalFocus: 'Grandmaster Marathon Chants',
+    levelBand: [45, 50],
+  },
 };
 
 export function buildVisualPrompt(
@@ -237,6 +322,7 @@ export interface LexidexSeed {
   isAlphaWarden?: boolean;
   isAscensionAce?: boolean;
   isMythical?: boolean;
+  isCrossGenEvo?: boolean;
   mvp?: boolean;
   baseStats: BaseStats;
   poisePips: number;
@@ -246,7 +332,7 @@ export interface LexidexSeed {
   moves: [string, string, string, string];
   wildLevelBand?: [number, number];
   evolution?: EvolutionRule;
-  evolutionSplits?: Array<{ evolvesTo: string; minLevel: number; condition: string }>;
+  evolutionSplits?: EvolutionSplitRule[];
   paletteSwap?: PaletteSwap;
 }
 
@@ -281,6 +367,7 @@ export function buildMonster(seed: LexidexSeed): MonsterDefinition {
     ...(seed.isAlphaWarden ? { isAlphaWarden: true } : {}),
     ...(seed.isAscensionAce ? { isAscensionAce: true } : {}),
     isMythical: seed.isMythical ?? false,
+    ...(seed.isCrossGenEvo ? { isCrossGenEvo: true } : {}),
     mvp: seed.mvp ?? false,
     baseStats: seed.baseStats,
     poisePips: seed.poisePips,

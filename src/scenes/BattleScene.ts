@@ -6,6 +6,7 @@ import type {
   ActiveParryState,
   ActiveStatus,
   BattleEnemyState,
+  BattleEvolutionRecord,
   BattleInitPayload,
   BattleMoveDamageEntry,
   BattlePhase,
@@ -27,6 +28,7 @@ import type {
 } from '../types';
 import { createEmptyAetherPool } from '../types';
 import { contentRegistry } from '../data/registry';
+import { applyMonsterEvolution, resolveEvolutionTarget } from '../data/evolutionCatalog';
 import { BIOME_METADATA, BIOME_WORD_PACK_MAP } from '../data/biomes';
 import { createNewSave, createPartyMonster, normalizeCatchMode, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
@@ -36,10 +38,18 @@ import { queueCharacterAtlas } from '../art/lpcCharacter';
 import { emitMilestone } from '../api/hostBus';
 import {
   computeBattleNibsPayout,
+  consumeCaptureOrb,
   ensureSaveEconomy,
+  getOwnedBattleItems,
+  getOwnedCaptureOrbs,
+  getTotalBattleItems,
+  getTotalCaptureOrbs,
   grantCopperNibs,
+  resolveActiveCaptureOrb,
+  useFieldItem,
 } from '../economy/economyEngine';
 import {
+  MAX_LEVEL,
   awardBattleXp,
   calculateEnemyDamage,
   calculateTypingDamage,
@@ -52,6 +62,7 @@ import {
   computeParryWindowSec,
   computeWordWpm,
   getElementMultiplier,
+  isEnemyCatchableInBattle,
   rollPerfectCatchShiny,
   smoothWordWpm,
   xpForNextLevel,
@@ -105,6 +116,8 @@ import {
 const STATUS_TICK_MS = 3500;
 const HIT_STOP_MS = 60;
 const CATCH_WORD = 'catch';
+const SWAP_WORD = 'swap';
+const ITEM_WORD = 'item';
 const BASE_CATCH_HP_THRESHOLD = 0.3;
 const STAGGER_CATCH_HP_THRESHOLD = 0.4;
 const POST_WORD_GRACE_MS = 120;
@@ -133,6 +146,8 @@ type LockTarget =
   | { kind: 'card'; slotIndex: 0 | 1 | 2 | 3 }
   | { kind: 'parry' }
   | { kind: 'catch' }
+  | { kind: 'swap' }
+  | { kind: 'item' }
   | null;
 
 interface BattleTempBuffs {
@@ -214,6 +229,12 @@ export class BattleScene extends Phaser.Scene {
   private catchTyped = '';
   private catchStartedAt: number | null = null;
   private catchTypoChars: string[] = [];
+  private swapTyped = '';
+  private itemTyped = '';
+  private selectedOrbId = 'item_glyph_orb';
+  private battlePickerOverlay: HTMLElement | null = null;
+  private battlePickerMode: 'swap' | 'item' | null = null;
+  private battlePickerSelectedTargetIdx = 0;
   private lastCaughtMonster: PartyMonster | undefined = undefined;
   private lastCaughtPristine = false;
   private lastCaughtAddedTo: 'party' | 'box' | undefined = undefined;
@@ -298,7 +319,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.initPayload = {
       enemyMonsterId: data?.enemyMonsterId ?? enemyIds[0] ?? 'gk_010',
-      enemyLevel: Math.max(1, Math.min(30, data?.enemyLevel ?? 4)),
+      enemyLevel: Math.max(1, Math.min(MAX_LEVEL, data?.enemyLevel ?? 4)),
       enemyIds,
       mode: data?.mode ?? 'wild',
       biomeId: data?.biomeId,
@@ -309,6 +330,7 @@ export class BattleScene extends Phaser.Scene {
       returnScene: data?.returnScene ?? 'OverworldScene',
       initialAether: data?.initialAether,
       trainerId: data?.trainerId,
+      trainerOverride: data?.trainerOverride,
       encounterRank: data?.encounterRank,
       skipPreBattleTaunt: data?.skipPreBattleTaunt,
       rematchTier: Math.max(0, Math.floor(data?.rematchTier ?? 0)),
@@ -337,7 +359,14 @@ export class BattleScene extends Phaser.Scene {
     const partySlice = sourceSquad.slice(0, 3);
     let livingIdx = partySlice.findIndex((m) => m.currentHp > 0);
     if (livingIdx < 0 && partySlice[0]) {
-      partySlice[0].currentHp = getEffectiveMaxHp(partySlice[0]);
+      // Emergency anti-softlock: if every party member entered at 0 HP, stabilize lead at 25% HP
+      // (or 100% only when autoHealAfterBattle / cozyMode is enabled)
+      const emergencyRatio =
+        this.save.settings.autoHealAfterBattle || this.save.settings.cozyMode ? 1.0 : 0.25;
+      partySlice[0].currentHp = Math.max(
+        1,
+        Math.ceil(getEffectiveMaxHp(partySlice[0]) * emergencyRatio)
+      );
       livingIdx = 0;
     }
     this.activeSquadIndex = Math.max(0, livingIdx);
@@ -370,15 +399,46 @@ export class BattleScene extends Phaser.Scene {
       };
     });
 
-    // Resolve canonical Trainer or Scribe Master persona when explicitly assigned or fighting that biome's Gym Ace
+    // Resolve canonical Trainer/Scribe Master OR bespoke Overworld Trainer override so
+    // every Overworld NPC keeps their true name, title, dialogue & matching LPC portrait!
     const biomeBossPersona = contentRegistry.getScribeMasterForBiome(this.biomeId) ?? null;
     const bossAceId = biomeBossPersona?.partySpec[biomeBossPersona.partySpec.length - 1]?.monsterId;
-    this.trainer = this.initPayload.trainerId
+    const basePersona = this.initPayload.trainerId
       ? contentRegistry.getTrainer(this.initPayload.trainerId) ?? null
       : this.initPayload.encounterRank === 'scribe_boss' ||
           (this.initPayload.mode === 'boss' && bossAceId && enemyIds.includes(bossAceId))
         ? biomeBossPersona
         : null;
+    if (this.initPayload.trainerOverride) {
+      const ov = this.initPayload.trainerOverride;
+      const fallbackParty: TrainerPartySlotSpec[] = enemyIds.map((id, idx) => ({
+        monsterId: id,
+        level:
+          idx === enemyIds.length - 1
+            ? this.initPayload.enemyLevel
+            : Math.max(1, this.initPayload.enemyLevel - 1),
+        isAce: idx === enemyIds.length - 1,
+      }));
+      this.trainer = {
+        id: ov.id ?? basePersona?.id ?? `trainer_${this.biomeId}`,
+        name: ov.name ?? basePersona?.name ?? 'Scribe Trainer',
+        title: ov.title ?? basePersona?.title ?? 'Route Trainer',
+        rank: ov.rank ?? basePersona?.rank ?? 'trainer',
+        biome: ov.biome ?? basePersona?.biome ?? this.biomeId,
+        actIndex: ov.actIndex ?? basePersona?.actIndex ?? (this.initPayload.actIndex ?? 1),
+        portraitAsset: ov.portraitAsset ?? basePersona?.portraitAsset ?? './assets/trainers/apprentice_scout.webp',
+        accentColor: ov.accentColor ?? basePersona?.accentColor ?? '#ff9b73',
+        introTaunt: ov.introTaunt ?? basePersona?.introTaunt ?? 'Let us test our rhythm!',
+        acePhaseQuote: ov.acePhaseQuote ?? basePersona?.acePhaseQuote ?? 'Here comes my strongest partner!',
+        defeatQuote: ov.defeatQuote ?? basePersona?.defeatQuote ?? 'Great typing rhythm!',
+        sealName: ov.sealName ?? basePersona?.sealName,
+        sealGlyph: ov.sealGlyph ?? basePersona?.sealGlyph,
+        sealAsset: ov.sealAsset ?? basePersona?.sealAsset,
+        partySpec: ov.partySpec?.length ? ov.partySpec : basePersona?.partySpec ?? fallbackParty,
+      };
+    } else {
+      this.trainer = basePersona;
+    }
     this.trainerQueue = [];
     this.trainerTotalParty = 0;
     this.trainerDefeatedCount = 0;
@@ -396,7 +456,7 @@ export class BattleScene extends Phaser.Scene {
             monsterId: id,
             level: Math.max(
               1,
-              Math.min(30, idx === enemyIds.length - 1 ? this.initPayload.enemyLevel : Math.max(1, this.initPayload.enemyLevel - 1))
+              Math.min(MAX_LEVEL, idx === enemyIds.length - 1 ? this.initPayload.enemyLevel : Math.max(1, this.initPayload.enemyLevel - 1))
             ),
             isAce: idx === enemyIds.length - 1,
           }))
@@ -405,7 +465,7 @@ export class BattleScene extends Phaser.Scene {
             const boost = Math.max(0, this.initPayload.enemyLevel - baseAceLv);
             return {
               ...s,
-              level: Math.max(1, Math.min(30, (s.level || this.initPayload.enemyLevel) + boost)),
+              level: Math.max(1, Math.min(MAX_LEVEL, (s.level || this.initPayload.enemyLevel) + boost)),
             };
           });
 
@@ -419,7 +479,7 @@ export class BattleScene extends Phaser.Scene {
       saveStore.registerLexidexSeen(this.save, leadEnemyDef.id);
       const isBossAce =
         this.trainer.rank === 'scribe_boss' && Boolean(leadSpec.isAce);
-      const baseLvl = Math.max(1, Math.min(30, leadSpec.level || this.initPayload.enemyLevel));
+      const baseLvl = Math.max(1, Math.min(MAX_LEVEL, leadSpec.level || this.initPayload.enemyLevel));
       this.enemies = [this.buildEnemyState(leadEnemyDef, baseLvl, 0, isBossAce, rematchTier >= 2 && Boolean(leadSpec.isAce))];
     } else {
       this.enemies = enemyIds.map((eId, slotIdx) => {
@@ -459,6 +519,9 @@ export class BattleScene extends Phaser.Scene {
     this.catchTyped = '';
     this.catchStartedAt = null;
     this.catchTypoChars = [];
+    this.swapTyped = '';
+    this.itemTyped = '';
+    this.closeBattleActionPicker();
     this.lastCaughtMonster = undefined;
     this.lastCaughtPristine = false;
     this.lastCaughtAddedTo = undefined;
@@ -593,13 +656,19 @@ export class BattleScene extends Phaser.Scene {
     // Mount BattleHud v2
     this.hud = new BattleHud({
       onSwapClick: () => {
-        if (this.phase === 'active') this.swapToNextPartyMonster();
+        if (this.phase === 'active') this.triggerSwapCommand();
       },
       onSwapToIndex: (partyIdx) => {
         if (this.phase === 'active') this.trySwapToPartyIndex(partyIdx);
       },
       onTargetEnemyClick: (slotIdx) => {
         if (this.phase === 'active') this.selectTargetEnemy(slotIdx);
+      },
+      onCycleOrbClick: () => {
+        if (this.phase === 'active') this.cycleSelectedOrb();
+      },
+      onItemWordClick: () => {
+        if (this.phase === 'active') this.openBattleActionPicker('item');
       },
     });
     this.hud.mount();
@@ -637,6 +706,10 @@ export class BattleScene extends Phaser.Scene {
         TwinPeakCitadel: 4,
         ClockworkFoundry: 5,
         InkwellAbyss: 6,
+        CoralScriptReef: 7,
+        AmberglassDunes: 8,
+        VerdantScriptorium: 9,
+        PrismaticSpire: 10,
       };
       const actNum = this.initPayload.actIndex ?? biomeActMap[this.biomeId] ?? 1;
       const musicMode: 'wild' | 'alpha' | 'boss' | 'trial' =
@@ -718,7 +791,9 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (this.phase === 'active') {
-      this.updateActiveCombat(dt);
+      if (!this.battlePickerOverlay) {
+        this.updateActiveCombat(dt);
+      }
     } else if (this.phase === 'capture') {
       this.updateCapturePhase(dt);
     }
@@ -874,12 +949,128 @@ export class BattleScene extends Phaser.Scene {
     return clamp(BASE_CATCH_HP_THRESHOLD + mods.catchThresholdBonus + sanctuaryBonus, 0.25, 0.75);
   }
 
-  private isCatchAvailable(): boolean {
-    if (this.trainer || this.initPayload.mode === 'boss') return false;
+  private canEnemyBeCaught(enemy: BattleEnemyState | undefined): boolean {
+    if (!enemy) return false;
+    return isEnemyCatchableInBattle({
+      enemyCurrentHp: enemy.currentHp,
+      enemyIsBoss: enemy.isBoss,
+      hasTrainer: Boolean(
+        this.trainer || this.initPayload.trainerId || this.initPayload.trainerOverride
+      ),
+      mode: this.initPayload.mode,
+      encounterRank: this.initPayload.encounterRank,
+    });
+  }
+
+  private isEnemyInCatchRange(): boolean {
     const target = this.getTargetEnemy();
-    if (!target || target.isBoss || target.currentHp <= 0) return false;
+    if (!this.canEnemyBeCaught(target)) return false;
     const threshold = this.getCatchThresholdFor(target);
     return target.currentHp <= Math.ceil(target.maxHp * threshold);
+  }
+
+  private isCatchOutOfOrbs(): boolean {
+    if (this.isRogueliteBattle()) return false;
+    return this.isEnemyInCatchRange() && getTotalCaptureOrbs(this.save) <= 0;
+  }
+
+  private isCatchAvailable(): boolean {
+    if (!this.isEnemyInCatchRange()) return false;
+    if (this.isRogueliteBattle()) return true;
+    return getTotalCaptureOrbs(this.save) > 0;
+  }
+
+  private cycleSelectedOrb(): void {
+    if (this.isRogueliteBattle()) return;
+    const owned = getOwnedCaptureOrbs(this.save);
+    if (owned.length <= 1) return;
+    const curIdx = owned.findIndex((o) => o.def.id === this.selectedOrbId);
+    const next = owned[(curIdx + 1) % owned.length];
+    if (next) {
+      this.selectedOrbId = next.def.id;
+      soundManager.playSfx('ui_click', { gain: 0.75 });
+      this.hud?.showToast(
+        `ACTIVE ORB: ${next.def.icon} ${next.def.name.toUpperCase()} (×${next.qty})`,
+        'gold',
+        1200
+      );
+      this.syncHud();
+    }
+  }
+
+  private buildCatchOrbHudInfo(): BattleHudRenderState['catchOrb'] {
+    if (this.isRogueliteBattle()) {
+      return {
+        icon: '💠',
+        shortName: 'EXPEDITION PRISM',
+        qty: 1,
+        totalOrbs: 1,
+        canCycle: false,
+        isExpeditionFree: true,
+      };
+    }
+    const owned = getOwnedCaptureOrbs(this.save);
+    const active = resolveActiveCaptureOrb(this.save, this.selectedOrbId);
+    if (!active) return null;
+    this.selectedOrbId = active.def.id;
+    const bonuses: string[] = [];
+    if (active.def.catchBonusPct > 0) bonuses.push(`+${active.def.catchBonusPct}% CATCH`);
+    if (active.def.timerBonusMs > 0) bonuses.push(`+${(active.def.timerBonusMs / 1000).toFixed(1)}s`);
+    if (active.def.shinyBonusPct > 0) bonuses.push(`+${Math.round(active.def.shinyBonusPct * 100)}% ★`);
+    return {
+      icon: active.def.icon,
+      shortName: active.def.shortName,
+      qty: active.qty,
+      totalOrbs: getTotalCaptureOrbs(this.save),
+      canCycle: owned.length > 1,
+      bonusLabel: bonuses.length > 0 ? bonuses.join(' · ') : undefined,
+    };
+  }
+
+  private launchCaptureOrbThrow(colorHex: number, targetSlot: StagePos): void {
+    const startSlot = this.squadSlots[0] ?? { x: 340, y: 520 };
+    const startX = startSlot.x - 40;
+    const startY = startSlot.y - 75;
+    const endX = targetSlot.x;
+    const endY = targetSlot.y - 54;
+
+    const orb = this.add.container(startX, startY).setDepth(320);
+    const outer = this.add.circle(0, 0, 14, colorHex, 1).setStrokeStyle(3, 0x101720, 1);
+    const bottomHalf = this.add.arc(0, 0, 12, 0, 180, false, 0xf5efe0, 1);
+    const band = this.add.rectangle(0, 0, 26, 4, 0x101720, 1);
+    const core = this.add.circle(0, 0, 4.5, 0xffffff, 1).setStrokeStyle(2, 0x101720, 1);
+    orb.add([outer, bottomHalf, band, core]);
+
+    soundManager.playSfx('prism_throw_pop', { gain: 0.85 });
+
+    this.tweens.add({
+      targets: orb,
+      x: endX,
+      duration: 380,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tween) => {
+        const p = tween.progress;
+        const arcY = Phaser.Math.Linear(startY, endY, p) - Math.sin(p * Math.PI) * 145;
+        orb.y = arcY;
+        orb.angle += 16;
+      },
+      onComplete: () => {
+        const burst = this.add
+          .circle(endX, endY, 16, colorHex, 0.55)
+          .setStrokeStyle(4, 0xffffff, 0.95)
+          .setDepth(325);
+        this.tweens.add({
+          targets: burst,
+          scaleX: 3.4,
+          scaleY: 3.4,
+          alpha: 0,
+          duration: 320,
+          ease: 'Cubic.easeOut',
+          onComplete: () => burst.destroy(),
+        });
+        orb.destroy();
+      },
+    });
   }
 
   // ==================== BUILD ENEMIES & BATTLE START ====================
@@ -1351,6 +1542,15 @@ export class BattleScene extends Phaser.Scene {
     return getElementSkillBucket(move.element, false);
   }
 
+  private isSwapWordAvailable(): boolean {
+    return this.squad.filter((m) => m.monster.currentHp > 0).length >= 2;
+  }
+
+  private isItemWordAvailable(): boolean {
+    if (this.isRogueliteBattle()) return false;
+    return getTotalBattleItems(this.save) > 0;
+  }
+
   private getActiveFirstLetters(excludeSlot?: number, includeParry = true): Set<string> {
     const set = new Set<string>();
     for (const c of this.cards) {
@@ -1360,6 +1560,8 @@ export class BattleScene extends Phaser.Scene {
     if (includeParry && this.parry?.active && this.parry.word[0]) {
       set.add(this.parry.word[0].toLowerCase());
     }
+    if (this.isSwapWordAvailable()) set.add(SWAP_WORD[0]);
+    if (this.isItemWordAvailable()) set.add(ITEM_WORD[0]);
     return set;
   }
 
@@ -1635,8 +1837,10 @@ export class BattleScene extends Phaser.Scene {
       contentRegistry.getMove(parryMoveId) ??
       contentRegistry.listMoves().find((m) => m.slot === 'Parry Prompt')!;
 
-    // Exclude ALL visible move cards (0..3), 'c' when catch available, AND next expected char of any locked card
+    // Exclude ALL visible move cards (0..3), 'c' when catch available, 's'/'i' for swap/item, AND next expected char of any locked card
     const extraExcluded: string[] = [];
+    if (this.isSwapWordAvailable()) extraExcluded.push(SWAP_WORD[0]);
+    if (this.isItemWordAvailable()) extraExcluded.push(ITEM_WORD[0]);
     if (this.lockTarget?.kind === 'card') {
       const lockedCard = this.cards[this.lockTarget.slotIndex];
       const nextChar = lockedCard?.word[lockedCard.typed.length];
@@ -1699,6 +1903,45 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
+    // Intercept keys cleanly when the In-Battle Swap or Item Satchel picker is open
+    if (this.battlePickerOverlay && this.battlePickerMode) {
+      event.preventDefault();
+      if (key === 'Escape') {
+        this.closeBattleActionPicker();
+        soundManager.playSfx('ui_click', { gain: 0.55 });
+        return;
+      }
+      if (this.battlePickerMode === 'swap' && key === 'Tab') {
+        this.closeBattleActionPicker();
+        this.swapToNextPartyMonster();
+        return;
+      }
+      if (this.battlePickerMode === 'swap' && (key === '1' || key === '2' || key === '3')) {
+        const idx = Number(key) - 1;
+        if (idx >= 0 && idx < this.squad.length && idx !== this.activeSquadIndex && this.squad[idx].monster.currentHp > 0) {
+          this.closeBattleActionPicker();
+          this.trySwapToPartyIndex(this.squad[idx].partyIndex);
+        }
+        return;
+      }
+      if (this.battlePickerMode === 'item' && key === 'Tab' && this.squad.length > 1) {
+        this.battlePickerSelectedTargetIdx =
+          (this.battlePickerSelectedTargetIdx + 1) % this.squad.length;
+        soundManager.playSfx('ui_click', { gain: 0.55 });
+        this.openBattleActionPicker('item', this.battlePickerSelectedTargetIdx);
+        return;
+      }
+      if (this.battlePickerMode === 'item' && key >= '1' && key <= '9') {
+        const items = getOwnedBattleItems(this.save);
+        const picked = items[Number(key) - 1];
+        if (picked) {
+          this.applyBattleSatchelItem(picked.item.id);
+        }
+        return;
+      }
+      return;
+    }
+
     if (this.phase === 'victory' || this.phase === 'defeat') {
       if ((key === 'Enter' || key === ' ') && performance.now() >= this.endReadyAt) {
         event.preventDefault();
@@ -1711,6 +1954,15 @@ export class BattleScene extends Phaser.Scene {
       event.preventDefault();
       if (this.phase === 'active') {
         this.swapToNextPartyMonster();
+      }
+      return;
+    }
+
+    // Single-button Battle Satchel shortcut ([ENTER] or [F1]) during active combat
+    if (key === 'Enter' || key === 'F1') {
+      event.preventDefault();
+      if (this.phase === 'active') {
+        this.openBattleActionPicker('item');
       }
       return;
     }
@@ -1741,6 +1993,10 @@ export class BattleScene extends Phaser.Scene {
             this.unlockCurrentTarget();
           }
         } else if (this.lockTarget.kind === 'catch' && this.catchTyped.length === 1) {
+          this.unlockCurrentTarget();
+        } else if (this.lockTarget.kind === 'swap' && this.swapTyped.length === 1) {
+          this.unlockCurrentTarget();
+        } else if (this.lockTarget.kind === 'item' && this.itemTyped.length === 1) {
           this.unlockCurrentTarget();
         }
       }
@@ -1788,6 +2044,10 @@ export class BattleScene extends Phaser.Scene {
       this.catchTyped = '';
       this.catchStartedAt = null;
       this.catchTypoChars = [];
+    } else if (this.lockTarget.kind === 'swap') {
+      this.swapTyped = '';
+    } else if (this.lockTarget.kind === 'item') {
+      this.itemTyped = '';
     } else if (this.lockTarget.kind === 'parry') {
       return; // Never accidentally abandon an in-progress Parry on Esc
     }
@@ -1820,6 +2080,26 @@ export class BattleScene extends Phaser.Scene {
         }
       }
 
+      if (this.isSwapWordAvailable() && matchesExpectedKey(key, SWAP_WORD[0])) {
+        const collidesWithCard = this.cards.some((c) => matchesExpectedKey(key, c.word[0]));
+        if (!collidesWithCard) {
+          this.lockTarget = { kind: 'swap' };
+          this.swapTyped = '';
+          this.advanceLockedKey(key);
+          return;
+        }
+      }
+
+      if (this.isItemWordAvailable() && matchesExpectedKey(key, ITEM_WORD[0])) {
+        const collidesWithCard = this.cards.some((c) => matchesExpectedKey(key, c.word[0]));
+        if (!collidesWithCard) {
+          this.lockTarget = { kind: 'item' };
+          this.itemTyped = '';
+          this.advanceLockedKey(key);
+          return;
+        }
+      }
+
       for (const card of this.cards) {
         if (matchesExpectedKey(key, card.word[0])) {
           this.lockTarget = { kind: 'card', slotIndex: card.slotIndex };
@@ -1847,7 +2127,10 @@ export class BattleScene extends Phaser.Scene {
     // 2. Parallel Parry Interrupt: pressing parry.word[0] even while mid-word on an attack card
     // or catch IMMEDIATELY switches lock-on to Parry cleanly resetting the attack buffer!
     if (
-      (this.lockTarget.kind === 'card' || this.lockTarget.kind === 'catch') &&
+      (this.lockTarget.kind === 'card' ||
+        this.lockTarget.kind === 'catch' ||
+        this.lockTarget.kind === 'swap' ||
+        this.lockTarget.kind === 'item') &&
       this.parry?.active &&
       this.parry.typed.length === 0 &&
       matchesExpectedKey(key, this.parry.word[0])
@@ -1861,10 +2144,14 @@ export class BattleScene extends Phaser.Scene {
           activeCard.startedAt = null;
           activeCard.fadeAlpha = 1.0;
         }
-      } else {
+      } else if (this.lockTarget.kind === 'catch') {
         this.catchTyped = '';
         this.catchStartedAt = null;
         this.catchTypoChars = [];
+      } else if (this.lockTarget.kind === 'swap') {
+        this.swapTyped = '';
+      } else {
+        this.itemTyped = '';
       }
       this.lockTarget = { kind: 'parry' };
       this.parry.startedAt = performance.now();
@@ -1947,6 +2234,66 @@ export class BattleScene extends Phaser.Scene {
         this.catchTypoChars.push(expected.toLowerCase());
         soundManager.playTypoThud();
         this.hud?.triggerCatchShake();
+      }
+      this.syncHud();
+      return;
+    }
+
+    if (this.lockTarget.kind === 'swap') {
+      if (!this.isSwapWordAvailable()) {
+        this.lockTarget = null;
+        this.swapTyped = '';
+        this.syncHud();
+        return;
+      }
+      const expected = SWAP_WORD[this.swapTyped.length];
+      this.totalKeystrokes += 1;
+      if (matchesExpectedKey(key, expected)) {
+        this.swapTyped += expected;
+        this.keystrokeCombo += 1;
+        soundManager.playKeyThock(this.keystrokeCombo);
+        if (this.swapTyped.length >= SWAP_WORD.length) {
+          this.swapTyped = '';
+          this.lockTarget = null;
+          this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
+          this.triggerSwapCommand();
+          return;
+        }
+      } else {
+        this.totalTypos += 1;
+        this.keystrokeCombo = 0;
+        soundManager.playTypoThud();
+        this.hud?.triggerSwapShake();
+      }
+      this.syncHud();
+      return;
+    }
+
+    if (this.lockTarget.kind === 'item') {
+      if (!this.isItemWordAvailable()) {
+        this.lockTarget = null;
+        this.itemTyped = '';
+        this.syncHud();
+        return;
+      }
+      const expected = ITEM_WORD[this.itemTyped.length];
+      this.totalKeystrokes += 1;
+      if (matchesExpectedKey(key, expected)) {
+        this.itemTyped += expected;
+        this.keystrokeCombo += 1;
+        soundManager.playKeyThock(this.keystrokeCombo);
+        if (this.itemTyped.length >= ITEM_WORD.length) {
+          this.itemTyped = '';
+          this.lockTarget = null;
+          this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
+          this.openBattleActionPicker('item');
+          return;
+        }
+      } else {
+        this.totalTypos += 1;
+        this.keystrokeCombo = 0;
+        soundManager.playTypoThud();
+        this.hud?.triggerItemShake();
       }
       this.syncHud();
       return;
@@ -2499,8 +2846,7 @@ export class BattleScene extends Phaser.Scene {
     const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
     const threshold = this.getCatchThresholdFor(enemy);
     const wasAboveCatchWindow =
-      this.initPayload.mode !== 'boss' &&
-      !enemy.isBoss &&
+      this.canEnemyBeCaught(enemy) &&
       enemy.currentHp > Math.floor(enemy.maxHp * threshold);
 
     let nextHp = Math.max(0, enemy.currentHp - Math.max(1, Math.floor(amount)));
@@ -2997,7 +3343,7 @@ export class BattleScene extends Phaser.Scene {
     saveStore.registerLexidexSeen(this.save, nextDef.id);
 
     const isBossAce = this.trainer.rank === 'scribe_boss' && Boolean(nextSpec.isAce);
-    const nextLvl = Math.max(1, Math.min(30, nextSpec.level || this.initPayload.enemyLevel));
+    const nextLvl = Math.max(1, Math.min(MAX_LEVEL, nextSpec.level || this.initPayload.enemyLevel));
     const nextEnemy = this.buildEnemyState(nextDef, nextLvl, 0, isBossAce, false);
     this.enemies = [nextEnemy];
     this.targetEnemyIndex = 0;
@@ -3384,6 +3730,243 @@ export class BattleScene extends Phaser.Scene {
     this.handleDefeatRecovery();
   }
 
+  private triggerSwapCommand(): void {
+    const livingOthers = this.squad.filter(
+      (m, idx) => idx !== this.activeSquadIndex && m.monster.currentHp > 0
+    );
+    if (livingOthers.length === 0) {
+      this.hud?.showToast('NO OTHER CONSCIOUS ALLY TO SWAP IN!', 'crimson', 1250);
+      return;
+    }
+    if (livingOthers.length === 1) {
+      this.trySwapToPartyIndex(livingOthers[0].partyIndex);
+      return;
+    }
+    this.openBattleActionPicker('swap');
+  }
+
+  private closeBattleActionPicker(): void {
+    if (this.battlePickerOverlay) {
+      this.battlePickerOverlay.remove();
+      this.battlePickerOverlay = null;
+    }
+    this.battlePickerMode = null;
+  }
+
+  private applyBattleSatchelItem(itemId: string): void {
+    const targetIdx = Math.min(
+      this.battlePickerSelectedTargetIdx,
+      Math.max(0, this.squad.length - 1)
+    );
+    const targetMember = this.squad[targetIdx];
+    if (!targetMember) return;
+
+    const wasFainted = targetMember.monster.currentHp <= 0;
+    const res = useFieldItem(this.save, itemId, targetMember.partyIndex);
+    if (!res.ok) {
+      soundManager.playTypoThud();
+      this.hud?.showToast(res.message.toUpperCase(), 'crimson', 1450);
+      return;
+    }
+
+    // Sync BattleSquadMemberState & sprite alpha if a fainted bench ally was revived!
+    targetMember.inkBlot.corruptedHp = targetMember.monster.inkBlotHp ?? 0;
+    const sprite = this.squadSprites[targetIdx];
+    const slot = this.getSquadVisualSlotFor(targetIdx);
+    if (wasFainted && targetMember.monster.currentHp > 0 && sprite && sprite.active) {
+      sprite.setAlpha(1);
+      this.startSquadIdleTween(targetIdx);
+    }
+
+    soundManager.playSfx('dojo_heal', { gain: 0.92 });
+    this.spawnElementParticles(slot.x, slot.y - 68, 'Terra', 18);
+    this.spawnFloatingText(
+      slot.x,
+      slot.y - 122,
+      wasFainted ? `★ REVIVED! ${targetMember.monster.currentHp} HP` : `♥ ${res.message}`,
+      '#7effb2',
+      1.15
+    );
+    this.hud?.showToast(`${targetMember.name.toUpperCase()}: ${res.message.toUpperCase()}`, 'emerald', 1550);
+    void saveStore.save(this.save);
+    this.closeBattleActionPicker();
+    this.dealAllCards();
+    this.syncHud();
+  }
+
+  private openBattleActionPicker(mode: 'swap' | 'item', preserveTargetIdx?: number): void {
+    if (this.phase !== 'active') return;
+    this.closeBattleActionPicker();
+    if (mode === 'item' && !this.isItemWordAvailable()) {
+      this.hud?.showToast('NO POTIONS OR REVIVES IN SATCHEL! BUY AT TOWN MARKET!', 'crimson', 1600);
+      return;
+    }
+    this.battlePickerMode = mode;
+    // Smart default target: fainted ally if player owns a Revive, otherwise active lead or injured ally
+    if (mode === 'item') {
+      if (
+        preserveTargetIdx !== undefined &&
+        preserveTargetIdx >= 0 &&
+        preserveTargetIdx < this.squad.length
+      ) {
+        this.battlePickerSelectedTargetIdx = preserveTargetIdx;
+      } else {
+        const faintedIdx = this.squad.findIndex((m) => m.monster.currentHp <= 0);
+        const injuredIdx = this.squad.findIndex((m) => m.monster.currentHp > 0 && m.monster.currentHp < m.monster.maxHp);
+        const ownsRevive = getOwnedBattleItems(this.save).some((e) => e.item.effectType === 'revive_hp_pct');
+        if (faintedIdx >= 0 && ownsRevive) {
+          this.battlePickerSelectedTargetIdx = faintedIdx;
+        } else if (injuredIdx >= 0) {
+          this.battlePickerSelectedTargetIdx = injuredIdx;
+        } else {
+          this.battlePickerSelectedTargetIdx = this.activeSquadIndex;
+        }
+      }
+    }
+
+    const host = document.getElementById('hud-overlay-root') ?? document.body;
+    const backdrop = document.createElement('div');
+    backdrop.style.cssText =
+      'position:absolute;inset:0;z-index:75;background:rgba(9,14,21,0.72);display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto;';
+
+    const renderPicker = () => {
+      if (mode === 'swap') {
+        const cardsHtml = this.squad
+          .map((m, idx) => {
+            const isLead = idx === this.activeSquadIndex;
+            const fainted = m.monster.currentHp <= 0;
+            const disabled = isLead || fainted;
+            const iconPath = `./assets/icons/${encodeURIComponent(m.monster.monsterId)}.webp`;
+            return `
+              <button
+                type="button"
+                data-pick-swap="${idx}"
+                ${disabled ? 'disabled' : ''}
+                style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;text-align:left;cursor:${disabled ? 'not-allowed' : 'pointer'};opacity:${disabled ? '0.52' : '1'};border:2px solid ${isLead ? '#ffd754' : fainted ? '#a64d4d' : '#5880a8'};background:${isLead ? '#2b2a19' : '#172332'};color:#f5efe0;"
+              >
+                <span style="font-family:monospace;font-size:13px;font-weight:900;padding:2px 7px;border-radius:4px;background:#0f1722;border:1px solid #4e6580;color:#ffe699;">${idx + 1}</span>
+                <img src="${iconPath}" alt="" style="width:40px;height:40px;image-rendering:pixelated;object-fit:contain;" onerror="this.style.display='none';" />
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:14px;font-weight:800;">${m.name} <span style="font-size:11px;color:#9fb6cf;">Lv.${m.monster.level} · ${m.element}</span></div>
+                  <div style="font-family:monospace;font-size:11.5px;color:${fainted ? '#ff8f8f' : '#8ef2b4'};">
+                    ${fainted ? 'FAINTED (0 HP) — Needs Revive' : `HP ${m.monster.currentHp} / ${m.monster.maxHp}`}
+                  </div>
+                </div>
+                <span style="font-size:11px;font-weight:900;color:${isLead ? '#ffd754' : '#7ae8ff'};">${isLead ? 'ACTIVE' : fainted ? 'KO' : 'SWAP IN →'}</span>
+              </button>
+            `;
+          })
+          .join('');
+        backdrop.innerHTML = `
+          <div class="gk-panel" style="width:min(520px,94vw);padding:16px 18px;background:#192636;border:3px solid #d4a657;border-radius:12px;display:flex;flex-direction:column;gap:10px;color:#f5efe0;box-shadow:0 18px 42px rgba(0,0,0,0.75);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div style="font-size:16px;font-weight:900;letter-spacing:0.06em;color:#ffe494;">⇄ SWAP ACTIVE GLYPHKIN</div>
+              <button type="button" class="gk-btn gk-btn-sm" data-pick-close>[ESC] CANCEL</button>
+            </div>
+            <div style="font-size:11.5px;color:#a7bdd4;">Press [1–3] or click a conscious squad ally to swap in immediately. (Combat paused)</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">${cardsHtml}</div>
+          </div>
+        `;
+      } else {
+        const items = getOwnedBattleItems(this.save);
+        const targetStripHtml = this.squad
+          .map((m, idx) => {
+            const sel = idx === this.battlePickerSelectedTargetIdx;
+            const fainted = m.monster.currentHp <= 0;
+            return `
+              <button
+                type="button"
+                data-pick-target="${idx}"
+                style="flex:1;padding:6px 8px;border-radius:6px;cursor:pointer;border:2px solid ${sel ? '#38e88c' : fainted ? '#c75b5b' : '#445a75'};background:${sel ? '#183d2c' : '#131d29'};color:#f5efe0;text-align:left;"
+              >
+                <div style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${idx === this.activeSquadIndex ? '★ ' : ''}${m.name}</div>
+                <div style="font-family:monospace;font-size:10.5px;color:${fainted ? '#ff9696' : '#8ef2b4'};">
+                  ${fainted ? 'FAINTED (0 HP)' : `HP ${m.monster.currentHp}/${m.monster.maxHp}`}
+                </div>
+              </button>
+            `;
+          })
+          .join('');
+        const itemRowsHtml =
+          items.length > 0
+            ? items
+                .map(
+                  ({ item, qty }, i) => `
+                  <button
+                    type="button"
+                    data-pick-item="${item.id}"
+                    style="display:flex;align-items:center;gap:10px;padding:8px 11px;border-radius:7px;cursor:pointer;border:2px solid #445a75;background:#172332;color:#f5efe0;text-align:left;"
+                  >
+                    <span style="font-family:monospace;font-size:11.5px;font-weight:900;padding:2px 6px;border-radius:4px;background:#0f1722;border:1px solid #4e6580;color:#ffe699;">${i + 1}</span>
+                    <span style="font-size:20px;">${item.icon}</span>
+                    <div style="flex:1;min-width:0;">
+                      <div style="font-size:13px;font-weight:800;">${item.name} <span style="font-family:monospace;color:#ffd754;">×${qty}</span></div>
+                      <div style="font-size:10.5px;color:#a7bdd4;">${item.tagline}</div>
+                    </div>
+                    <span style="font-size:11px;font-weight:900;color:#7effb2;">USE →</span>
+                  </button>
+                `
+                )
+                .join('')
+            : '<div style="padding:14px;text-align:center;color:#9eb3ca;font-size:12px;">No battle items left!</div>';
+
+        backdrop.innerHTML = `
+          <div class="gk-panel" style="width:min(560px,95vw);padding:16px 18px;background:#192636;border:3px solid #59c987;border-radius:12px;display:flex;flex-direction:column;gap:10px;color:#f5efe0;box-shadow:0 18px 42px rgba(0,0,0,0.75);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div style="font-size:16px;font-weight:900;letter-spacing:0.06em;color:#9effc7;">🎒 BATTLE SATCHEL — USE ITEM</div>
+              <button type="button" class="gk-btn gk-btn-sm" data-pick-close>[ESC] CANCEL</button>
+            </div>
+            <div style="font-size:11px;font-weight:800;color:#ffe494;text-transform:uppercase;letter-spacing:0.06em;">1. Choose Target Ally ([TAB] cycles):</div>
+            <div style="display:flex;gap:7px;">${targetStripHtml}</div>
+            <div style="font-size:11px;font-weight:800;color:#ffe494;text-transform:uppercase;letter-spacing:0.06em;">2. Pick Potion / Revive (or press 1–${Math.min(9, items.length)}):</div>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;">${itemRowsHtml}</div>
+          </div>
+        `;
+      }
+
+      backdrop.querySelector('[data-pick-close]')?.addEventListener('click', () => {
+        this.closeBattleActionPicker();
+        soundManager.playSfx('ui_click', { gain: 0.55 });
+      });
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-pick-swap]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.pickSwap);
+          if (Number.isFinite(idx) && this.squad[idx]) {
+            this.closeBattleActionPicker();
+            this.trySwapToPartyIndex(this.squad[idx].partyIndex);
+          }
+        });
+      });
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-pick-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.pickTarget);
+          if (Number.isFinite(idx) && idx >= 0 && idx < this.squad.length) {
+            this.battlePickerSelectedTargetIdx = idx;
+            soundManager.playSfx('ui_click', { gain: 0.6 });
+            renderPicker();
+          }
+        });
+      });
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-pick-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.pickItem;
+          if (id) this.applyBattleSatchelItem(id);
+        });
+      });
+    };
+
+    backdrop.addEventListener('pointerdown', (e) => {
+      if (e.target === backdrop) {
+        this.closeBattleActionPicker();
+      }
+    });
+
+    renderPicker();
+    host.appendChild(backdrop);
+    this.battlePickerOverlay = backdrop;
+    soundManager.playSfx('ui_click', { gain: 0.7 });
+  }
+
   private swapToNextPartyMonster(): void {
     const livingIndices = this.squad
       .map((m, idx) => ({ m, idx }))
@@ -3553,13 +4136,38 @@ export class BattleScene extends Phaser.Scene {
       totalTypos: cap.totalTypos,
       activeWordProgress,
       timedOut,
+      orbBonusPct: cap.orbCatchBonusPct ?? 0,
     });
   }
 
   private startSoulBindingCapture(): void {
-    if (this.initPayload.mode === 'boss') return;
     const target = this.getTargetEnemy();
-    if (!target || target.isBoss || target.currentHp <= 0) return;
+    if (!this.canEnemyBeCaught(target)) return;
+
+    let thrownOrb = null as ReturnType<typeof consumeCaptureOrb>['orb'] | null;
+    if (!this.isRogueliteBattle()) {
+      const consumeRes = consumeCaptureOrb(this.save, this.selectedOrbId);
+      if (!consumeRes.ok || !consumeRes.orb) {
+        soundManager.playTypoThud();
+        this.hud?.showToast(
+          'OUT OF GLYPH ORBS! BUY MORE AT ANY TOWN SCRIBE MARKET!',
+          'crimson',
+          1850
+        );
+        this.syncHud();
+        return;
+      }
+      thrownOrb = consumeRes.orb;
+      // Keep active selection aligned if the current tier ran out
+      const nextActive = resolveActiveCaptureOrb(this.save, this.selectedOrbId);
+      if (nextActive) this.selectedOrbId = nextActive.def.id;
+      void saveStore.save(this.save);
+    }
+
+    const targetSlot = this.enemySlots[target.slotIndex] ?? this.enemySlots[0];
+    if (targetSlot) {
+      this.launchCaptureOrbThrow(thrownOrb?.colorHex ?? 0x4cc3ff, targetSlot);
+    }
 
     this.phase = 'capture';
     this.parry = null;
@@ -3589,8 +4197,11 @@ export class BattleScene extends Phaser.Scene {
         ecoCapture.activeBuffs.gildedPrismCharges - 1
       );
     }
+    const orbTimerBonusMs = thrownOrb?.timerBonusMs ?? 0;
     const durationMs =
-      catchMode === 'relaxed' ? 0 : Math.round(baseSec * modeMult * 1000) + gildedBonusMs;
+      catchMode === 'relaxed'
+        ? 0
+        : Math.round(baseSec * modeMult * 1000) + gildedBonusMs + orbTimerBonusMs;
 
     const captureState: CaptureState = {
       active: true,
@@ -3606,18 +4217,24 @@ export class BattleScene extends Phaser.Scene {
       ringDurationMs: durationMs,
       ringRemainingMs: durationMs,
       shakeMs: 0,
+      orbId: thrownOrb?.id,
+      orbName: thrownOrb?.name,
+      orbIcon: thrownOrb?.icon,
+      orbCatchBonusPct: thrownOrb?.catchBonusPct ?? 0,
+      orbShinyBonusPct: thrownOrb?.shinyBonusPct ?? 0,
     };
     captureState.currentChancePct = this.computeLiveCaptureChance(captureState, false);
     this.capture = captureState;
     this.catchStartedAt = performance.now();
 
     soundManager.playBindingPulse(0);
+    const orbTag = thrownOrb ? `${thrownOrb.icon} THREW ${thrownOrb.name.toUpperCase()}! ` : '';
     const toastMsg =
       catchMode === 'relaxed'
-        ? `SOUL-BINDING ${target.name.toUpperCase()}! NO TIMER — CHANT ALL 3 WORDS!`
+        ? `${orbTag}SOUL-BINDING ${target.name.toUpperCase()}! CHANT ALL 3 WORDS!`
         : catchMode === 'hard'
-          ? `HARD BIND: ${target.name.toUpperCase()}! 0 TYPOS & BEAT THE TIMER!`
-          : `SOUL-BINDING ${target.name.toUpperCase()}! PERFECT WORDS BOOST CATCH %!`;
+          ? `${orbTag}HARD BIND: ${target.name.toUpperCase()}! 0 TYPOS & BEAT TIMER!`
+          : `${orbTag}SOUL-BINDING ${target.name.toUpperCase()}! PERFECT WORDS BOOST %!`;
     this.hud?.showToast(toastMsg, catchMode === 'hard' ? 'crimson' : 'gold', 1700);
     this.syncHud();
   }
@@ -3745,7 +4362,11 @@ export class BattleScene extends Phaser.Scene {
     const isPerfectCatch = Boolean(
       cap && cap.totalTypos === 0 && !caughtOnTimeout && cap.currentWordIndex >= cap.words.length
     );
-    const pristineBond = rollPerfectCatchShiny(isPerfectCatch);
+    const pristineBond = rollPerfectCatchShiny(
+      isPerfectCatch,
+      Math.random,
+      cap?.orbShinyBonusPct ?? 0
+    );
     if (cap) cap.active = false;
     this.capture = null;
     this.safeAudioHook('setBattleDucking', false);
@@ -3970,33 +4591,65 @@ export class BattleScene extends Phaser.Scene {
     const leadLevelBefore = lead.monster.level;
     const xpBefore = lead.monster.xp;
     const xpToNextBefore = xpForNextLevel(leadLevelBefore);
-    const xpResult = awardBattleXp(lead.monster, leadDef, xpReward, (id) =>
-      contentRegistry.getMonster(id)
+    const xpResult = awardBattleXp(
+      lead.monster,
+      leadDef,
+      xpReward,
+      (id) => contentRegistry.getMonster(id),
+      { skipAutoEvolve: true }
     );
     const leadLevelAfter = lead.monster.level;
     const xpAfter = lead.monster.xp;
     const xpToNextAfter = xpForNextLevel(leadLevelAfter);
 
     const leveledUpPartyIndices: number[] = [];
+    const triggeredEvolutions: BattleEvolutionRecord[] = [];
+    const registerEvolvedSpecies = (evolvedDef: MonsterDefinition, pristine: boolean) => {
+      const prev = this.save.lexidex[evolvedDef.id];
+      this.save.lexidex[evolvedDef.id] = {
+        seen: true,
+        caught: true,
+        pristine: Boolean(prev?.pristine || pristine),
+        caughtCount: (prev?.caughtCount ?? 0) + 1,
+      };
+      if (!this.save.soulMementos.includes(evolvedDef.id)) {
+        this.save.soulMementos.push(evolvedDef.id);
+      }
+    };
+
+    const battleWpmRatio = avgWpm / Math.max(12, this.save.stats.rollingWpm || 20);
+    const tryEvolveSquadMember = (member: BattleSquadMemberState): BattleEvolutionRecord | null => {
+      let curDef = contentRegistry.getMonster(member.monster.monsterId);
+      if (!curDef) return null;
+      const target = resolveEvolutionTarget(member.monster, curDef, {
+        accuracyPct,
+        wpmRatio: battleWpmRatio,
+      });
+      if (!target) return null;
+      const toDef = contentRegistry.getMonster(target.toId);
+      if (!toDef) return null;
+      const rec = applyMonsterEvolution(
+        member.monster,
+        curDef,
+        toDef,
+        member.partyIndex,
+        target.isSplit
+      );
+      member.name = toDef.name;
+      member.element = toDef.element;
+      registerEvolvedSpecies(toDef, member.monster.pristineBond);
+      return rec;
+    };
+
     if (xpResult.leveledUp) {
       leveledUpPartyIndices.push(lead.partyIndex);
       soundManager.playSfx('level_up', { gain: 0.95 });
     }
-    if (xpResult.evolvedTo) {
-      const evolvedDef = contentRegistry.getMonster(xpResult.evolvedTo);
-      if (evolvedDef) {
-        // Sync evolved monster identity immediately so HUD & victory banners never revert to pre-evolution name
-        lead.monster.monsterId = evolvedDef.id;
-        lead.name = evolvedDef.name;
-        lead.element = evolvedDef.element;
-        const prev = this.save.lexidex[evolvedDef.id];
-        this.save.lexidex[evolvedDef.id] = {
-          seen: true,
-          caught: true,
-          pristine: Boolean(prev?.pristine || lead.monster.pristineBond),
-          caughtCount: (prev?.caughtCount ?? 0) + 1,
-        };
-      }
+    const leadEvo = tryEvolveSquadMember(lead);
+    if (leadEvo) {
+      xpResult.evolvedFrom = leadEvo.fromId;
+      xpResult.evolvedTo = leadEvo.toId;
+      triggeredEvolutions.push(leadEvo);
     }
 
     const shareXp = Math.round(xpReward * 0.5);
@@ -4005,10 +4658,16 @@ export class BattleScene extends Phaser.Scene {
       if (member.monster.currentHp <= 0 && !this.save.settings.cozyMode) continue;
       const allyDef = contentRegistry.getMonster(member.monster.monsterId);
       if (allyDef) {
-        const allyRes = awardBattleXp(member.monster, allyDef, shareXp, (id) =>
-          contentRegistry.getMonster(id)
+        const allyRes = awardBattleXp(
+          member.monster,
+          allyDef,
+          shareXp,
+          (id) => contentRegistry.getMonster(id),
+          { skipAutoEvolve: true }
         );
         if (allyRes.leveledUp) leveledUpPartyIndices.push(member.partyIndex);
+        const allyEvo = tryEvolveSquadMember(member);
+        if (allyEvo) triggeredEvolutions.push(allyEvo);
       }
     }
 
@@ -4063,29 +4722,29 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Post-battle healing rules applied ONLY to the active mode's squad (keeping Roguelite & Overworld separated)
+    // Post-battle healing rules: on default difficulty (autoHealAfterBattle = false),
+    // monsters do NOT auto-heal or auto-revive — Potions & Revives are required!
     const isRoguelite = this.isRogueliteBattle();
+    const autoHealOn = Boolean(
+      this.save.settings.autoHealAfterBattle || this.save.settings.cozyMode
+    );
     const postBattleSquad = isRoguelite
       ? this.save.activeRunSnapshot!.squad
       : this.save.party;
     for (const member of postBattleSquad) {
-      if (this.save.settings.cozyMode) {
+      if (autoHealOn) {
         member.inkBlotHp = 0;
         if (member.currentHp <= 0) {
           member.currentHp = Math.ceil(member.maxHp * 0.5);
         } else if (!isRoguelite) {
           member.currentHp = Math.min(member.maxHp, member.currentHp + Math.ceil(member.maxHp * 0.5));
         }
-      } else if (member.currentHp > 0) {
-        const healRatio = isRoguelite
-          ? passiveMods.postBattleHealRatio
-          : 0.5 + passiveMods.postBattleHealRatio;
-        if (healRatio > 0) {
-          member.currentHp = Math.min(
-            getEffectiveMaxHp(member),
-            member.currentHp + Math.ceil(member.maxHp * healRatio)
-          );
-        }
+      } else if (member.currentHp > 0 && passiveMods.postBattleHealRatio > 0) {
+        // Only explicit passive traits/relics heal when autoHealAfterBattle is OFF
+        member.currentHp = Math.min(
+          getEffectiveMaxHp(member),
+          member.currentHp + Math.ceil(member.maxHp * passiveMods.postBattleHealRatio)
+        );
       }
     }
 
@@ -4199,6 +4858,7 @@ export class BattleScene extends Phaser.Scene {
       newLevel: xpResult.leveledUp ? xpResult.newLevel : undefined,
       evolvedFrom: xpResult.evolvedFrom,
       evolvedTo: xpResult.evolvedTo,
+      evolutions: triggeredEvolutions.length > 0 ? triggeredEvolutions : undefined,
       wordsTyped: this.wordsTyped,
       totalKeystrokes: this.totalKeystrokes,
       totalTypos: this.totalTypos,
@@ -4329,9 +4989,20 @@ export class BattleScene extends Phaser.Scene {
     this.save.stats.battlesFought += 1;
 
     if (!this.isRogueliteBattle()) {
-      for (const member of this.save.party) {
-        member.inkBlotHp = 0;
-        member.currentHp = member.maxHp;
+      const autoHealOn = Boolean(
+        this.save.settings.autoHealAfterBattle || this.save.settings.cozyMode
+      );
+      if (autoHealOn) {
+        for (const member of this.save.party) {
+          member.inkBlotHp = 0;
+          member.currentHp = member.maxHp;
+        }
+      } else if (this.save.party[0]) {
+        // Default difficulty blackout: stabilize ONLY the lead to 35% HP; fainted allies need Revives!
+        this.save.party[0].currentHp = Math.max(
+          1,
+          Math.ceil(getEffectiveMaxHp(this.save.party[0]) * 0.35)
+        );
       }
       this.save.playerPosition = {
         biome: this.save.playerPosition.biome,
@@ -4760,6 +5431,7 @@ export class BattleScene extends Phaser.Scene {
         maxHp: e.maxHp,
         isBoss: e.isBoss,
         isAlpha: Boolean(e.isAlpha),
+        canBeCaught: this.canEnemyBeCaught(e),
         terraShielded: e.terraShielded,
         chargeRatio,
         nextStrikeSec: remMs / 1000,
@@ -4811,8 +5483,15 @@ export class BattleScene extends Phaser.Scene {
       synergyPartnerName: this.synergyPartnerName,
       parry: this.parry,
       catchAvailable: this.isCatchAvailable(),
+      catchOutOfOrbs: this.isCatchOutOfOrbs(),
+      catchOrb: this.buildCatchOrbHudInfo(),
       catchTyped: this.catchTyped,
       catchTargetName: targetHud?.name,
+      swapWordAvailable: this.isSwapWordAvailable(),
+      swapTyped: this.swapTyped,
+      itemWordAvailable: this.isItemWordAvailable(),
+      itemTyped: this.itemTyped,
+      itemTotalCount: getTotalBattleItems(this.save),
       capture: this.capture,
       cozyMode: this.save.settings.cozyMode,
       rollingWpm: this.save.stats.rollingWpm,
@@ -4891,6 +5570,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private cleanup(): void {
+    this.closeBattleActionPicker();
     window.removeEventListener('keydown', this.handleKeyDown);
     this.safeAudioHook('setBattleDucking', false);
     this.safeAudioHook('setFlowShimmer', false);

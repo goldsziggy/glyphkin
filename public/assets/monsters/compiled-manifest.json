@@ -2878,5 +2878,1605 @@
     "glyph": "Ω",
     "isStarter": false,
     "isBoss": false
+  },
+  {
+    "id": "gk_361",
+    "name": "Coralet",
+    "element": "Tide",
+    "glyph": "'",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_362",
+    "name": "Reeforse",
+    "element": "Tide",
+    "glyph": "'",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_363",
+    "name": "Coralsire",
+    "element": "Tide",
+    "glyph": "'",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_364",
+    "name": "Krillzap",
+    "element": "Volt",
+    "glyph": "'s",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_365",
+    "name": "Mantispark",
+    "element": "Volt",
+    "glyph": "'re",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_366",
+    "name": "Mantisurge",
+    "element": "Volt",
+    "glyph": "'ve",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_367",
+    "name": "Barnacub",
+    "element": "Terra",
+    "glyph": "'t",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_368",
+    "name": "Conchclad",
+    "element": "Terra",
+    "glyph": "n't",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_369",
+    "name": "Concholith",
+    "element": "Terra",
+    "glyph": "'d",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_370",
+    "name": "Ventprawn",
+    "element": "Ember",
+    "glyph": "'ll",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_371",
+    "name": "Brineclaw",
+    "element": "Ember",
+    "glyph": "'ll",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_372",
+    "name": "Brinepyre",
+    "element": "Ember",
+    "glyph": "'ll",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_373",
+    "name": "Cuttlink",
+    "element": "Gloom",
+    "glyph": "'m",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_374",
+    "name": "Nautishade",
+    "element": "Gloom",
+    "glyph": "'ve",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_375",
+    "name": "Sepiarch",
+    "element": "Gloom",
+    "glyph": ";",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_376",
+    "name": "Kelpfin",
+    "element": "Tide",
+    "glyph": ",",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_377",
+    "name": "Shoalglide",
+    "element": "Tide",
+    "glyph": ",",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_378",
+    "name": "Commaray",
+    "element": "Tide",
+    "glyph": ",",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_379",
+    "name": "Moraylet",
+    "element": "Volt",
+    "glyph": ":",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_380",
+    "name": "Voltmoray",
+    "element": "Volt",
+    "glyph": ":",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_381",
+    "name": "Moraystorm",
+    "element": "Volt",
+    "glyph": ":",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_382",
+    "name": "Clamlet",
+    "element": "Terra",
+    "glyph": ";",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_383",
+    "name": "Abalock",
+    "element": "Terra",
+    "glyph": ";",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_384",
+    "name": "Nacrehelm",
+    "element": "Terra",
+    "glyph": ";",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_385",
+    "name": "Buoygull",
+    "element": "Tide",
+    "glyph": ",",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_386",
+    "name": "Pelicomma",
+    "element": "Tide",
+    "glyph": ",",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_387",
+    "name": "Urchinder",
+    "element": "Ember",
+    "glyph": ":",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_388",
+    "name": "Anemopyre",
+    "element": "Ember",
+    "glyph": ":",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_389",
+    "name": "Anglerink",
+    "element": "Gloom",
+    "glyph": "\"",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_390",
+    "name": "Trenchquote",
+    "element": "Gloom",
+    "glyph": "\"\"",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_391",
+    "name": "Narwhelp",
+    "element": "Tide",
+    "glyph": "!",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_392",
+    "name": "Narwlance",
+    "element": "Tide",
+    "glyph": "!",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_393",
+    "name": "Shoalbolt",
+    "element": "Volt",
+    "glyph": "!",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_394",
+    "name": "Marlinarc",
+    "element": "Volt",
+    "glyph": "!?",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_395",
+    "name": "Scallopup",
+    "element": "Terra",
+    "glyph": "\"",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_396",
+    "name": "Scallokeel",
+    "element": "Terra",
+    "glyph": "\"\"",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_397",
+    "name": "Reeflare",
+    "element": "Ember",
+    "glyph": "!",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_398",
+    "name": "Coralmane",
+    "element": "Ember",
+    "glyph": "\"!",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_399",
+    "name": "Pearlfin",
+    "element": "Tide",
+    "glyph": "?!",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_400",
+    "name": "Pearlsiren",
+    "element": "Tide",
+    "glyph": "\"\"",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_401",
+    "name": "Torpedart",
+    "element": "Volt",
+    "glyph": "!!",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_402",
+    "name": "Kilnfen",
+    "element": "Ember",
+    "glyph": "K",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_403",
+    "name": "Saffrojack",
+    "element": "Ember",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_404",
+    "name": "Saffropyre",
+    "element": "Ember",
+    "glyph": "F",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_405",
+    "name": "Scarabip",
+    "element": "Terra",
+    "glyph": "B",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_406",
+    "name": "Dunescarab",
+    "element": "Terra",
+    "glyph": "D",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_407",
+    "name": "Amberolith",
+    "element": "Terra",
+    "glyph": "A",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_408",
+    "name": "Sandzip",
+    "element": "Volt",
+    "glyph": "Z",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_409",
+    "name": "Dunedart",
+    "element": "Volt",
+    "glyph": "V",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_410",
+    "name": "Velodune",
+    "element": "Volt",
+    "glyph": "»",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_411",
+    "name": "Mirasp",
+    "element": "Gloom",
+    "glyph": "M",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_412",
+    "name": "Duskobra",
+    "element": "Gloom",
+    "glyph": "H",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_413",
+    "name": "Vesperdune",
+    "element": "Gloom",
+    "glyph": "E",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_414",
+    "name": "Saffrocolt",
+    "element": "Ember",
+    "glyph": "C",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_415",
+    "name": "Glassdrom",
+    "element": "Ember",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_416",
+    "name": "Caravaglass",
+    "element": "Ember",
+    "glyph": "☀",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_417",
+    "name": "Oasispip",
+    "element": "Tide",
+    "glyph": "O",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_418",
+    "name": "Miraglade",
+    "element": "Tide",
+    "glyph": "W",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_419",
+    "name": "Oasisphinx",
+    "element": "Tide",
+    "glyph": "◈",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_420",
+    "name": "Silitort",
+    "element": "Terra",
+    "glyph": "T",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_421",
+    "name": "Quartzback",
+    "element": "Terra",
+    "glyph": "Q",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_422",
+    "name": "Ambermesa",
+    "element": "Terra",
+    "glyph": "◇",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_423",
+    "name": "Silthop",
+    "element": "Volt",
+    "glyph": "L",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_424",
+    "name": "Prismantis",
+    "element": "Volt",
+    "glyph": "P",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_425",
+    "name": "Fulgurex",
+    "element": "Volt",
+    "glyph": "⚡",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_426",
+    "name": "Kilngecko",
+    "element": "Ember",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_427",
+    "name": "Vitreodrake",
+    "element": "Ember",
+    "glyph": "V",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_428",
+    "name": "Siltadillo",
+    "element": "Terra",
+    "glyph": "R",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_429",
+    "name": "Glasspang",
+    "element": "Terra",
+    "glyph": "P",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_430",
+    "name": "Miradash",
+    "element": "Volt",
+    "glyph": "N",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_431",
+    "name": "Veloserif",
+    "element": "Volt",
+    "glyph": "›",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_432",
+    "name": "Dunescorp",
+    "element": "Gloom",
+    "glyph": "X",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_433",
+    "name": "Noctamber",
+    "element": "Gloom",
+    "glyph": "✦",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_434",
+    "name": "Oasibex",
+    "element": "Tide",
+    "glyph": "U",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_435",
+    "name": "Aquaserif",
+    "element": "Tide",
+    "glyph": "§",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_436",
+    "name": "Sunkest",
+    "element": "Ember",
+    "glyph": "Y",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_437",
+    "name": "Saffronroc",
+    "element": "Ember",
+    "glyph": "W",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_438",
+    "name": "Sandflare",
+    "element": "Ember",
+    "glyph": "I",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_439",
+    "name": "Amberward",
+    "element": "Terra",
+    "glyph": "❖",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_440",
+    "name": "Sandblitzer",
+    "element": "Volt",
+    "glyph": "⚡",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_441",
+    "name": "Serifinch",
+    "element": "Ember",
+    "glyph": "R",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_442",
+    "name": "Serifalcon",
+    "element": "Ember",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_443",
+    "name": "Helioglass",
+    "element": "Ember",
+    "glyph": "✶",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_444",
+    "name": "Voltphoenix",
+    "element": "Volt",
+    "glyph": "✦",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_445",
+    "name": "Bambud",
+    "element": "Terra",
+    "glyph": "B",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_446",
+    "name": "Stalkscribe",
+    "element": "Terra",
+    "glyph": "B",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_447",
+    "name": "Culmwarden",
+    "element": "Terra",
+    "glyph": "B",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_448",
+    "name": "Sumisprout",
+    "element": "Gloom",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_449",
+    "name": "Inkorchid",
+    "element": "Gloom",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_450",
+    "name": "Sumiplume",
+    "element": "Gloom",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_451",
+    "name": "Lotupip",
+    "element": "Tide",
+    "glyph": "L",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_452",
+    "name": "Padkoi",
+    "element": "Tide",
+    "glyph": "L",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_453",
+    "name": "Lotudrake",
+    "element": "Tide",
+    "glyph": "L",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_454",
+    "name": "Waxpetal",
+    "element": "Ember",
+    "glyph": "W",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_455",
+    "name": "Cinnabark",
+    "element": "Ember",
+    "glyph": "W",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_456",
+    "name": "Cinnacrest",
+    "element": "Ember",
+    "glyph": "W",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_457",
+    "name": "Ginkpip",
+    "element": "Volt",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_458",
+    "name": "Chimefan",
+    "element": "Volt",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_459",
+    "name": "Ginkgale",
+    "element": "Volt",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_460",
+    "name": "Frondlet",
+    "element": "Terra",
+    "glyph": "F",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_461",
+    "name": "Fernscroll",
+    "element": "Terra",
+    "glyph": "F",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_462",
+    "name": "Pteridrake",
+    "element": "Terra",
+    "glyph": "F",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_463",
+    "name": "Quirepip",
+    "element": "Gloom",
+    "glyph": "Q",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_464",
+    "name": "Parchglide",
+    "element": "Gloom",
+    "glyph": "Q",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_465",
+    "name": "Quireveil",
+    "element": "Gloom",
+    "glyph": "Q",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_466",
+    "name": "Willodew",
+    "element": "Tide",
+    "glyph": "Y",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_467",
+    "name": "Reedmist",
+    "element": "Tide",
+    "glyph": "Y",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_468",
+    "name": "Salixtide",
+    "element": "Tide",
+    "glyph": "Y",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_469",
+    "name": "Lichenpip",
+    "element": "Terra",
+    "glyph": "M",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_470",
+    "name": "Bonsaikeep",
+    "element": "Terra",
+    "glyph": "M",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_471",
+    "name": "Wistlet",
+    "element": "Gloom",
+    "glyph": "V",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_472",
+    "name": "Wisterloom",
+    "element": "Gloom",
+    "glyph": "V",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_473",
+    "name": "Dewlotl",
+    "element": "Tide",
+    "glyph": "C",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_474",
+    "name": "Dewtriton",
+    "element": "Tide",
+    "glyph": "C",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_475",
+    "name": "Hibiskip",
+    "element": "Ember",
+    "glyph": "H",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_476",
+    "name": "Chrysember",
+    "element": "Ember",
+    "glyph": "H",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_477",
+    "name": "Antherpip",
+    "element": "Volt",
+    "glyph": "P",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_478",
+    "name": "Corollavolt",
+    "element": "Volt",
+    "glyph": "P",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_479",
+    "name": "Sepalpip",
+    "element": "Terra",
+    "glyph": "K",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_480",
+    "name": "Calyxhorn",
+    "element": "Terra",
+    "glyph": "K",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_481",
+    "name": "Glosslet",
+    "element": "Gloom",
+    "glyph": "N",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_482",
+    "name": "Nocturnib",
+    "element": "Gloom",
+    "glyph": "N",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_483",
+    "name": "Sakubud",
+    "element": "Terra",
+    "glyph": "R",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_484",
+    "name": "Sakurasage",
+    "element": "Terra",
+    "glyph": "R",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_485",
+    "name": "Sablemantis",
+    "element": "Gloom",
+    "glyph": "R",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_486",
+    "name": "Vesperpip",
+    "element": "Gloom",
+    "glyph": "Vv",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_487",
+    "name": "Iridiplume",
+    "element": "Gloom",
+    "glyph": "Ir",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_488",
+    "name": "Spectraveil",
+    "element": "Gloom",
+    "glyph": "◈",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_489",
+    "name": "Halonymph",
+    "element": "Volt",
+    "glyph": "Hh",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_490",
+    "name": "Photodart",
+    "element": "Volt",
+    "glyph": "=>",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_491",
+    "name": "Zenitharc",
+    "element": "Volt",
+    "glyph": "⚡",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_492",
+    "name": "Heliogecko",
+    "element": "Ember",
+    "glyph": "△",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_493",
+    "name": "Spectraleon",
+    "element": "Ember",
+    "glyph": "Aa",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_494",
+    "name": "Coronadrake",
+    "element": "Ember",
+    "glyph": "☀",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_495",
+    "name": "Cirrofoal",
+    "element": "Tide",
+    "glyph": "Cc",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_496",
+    "name": "Nimbucamp",
+    "element": "Tide",
+    "glyph": "::",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_497",
+    "name": "Celestide",
+    "element": "Tide",
+    "glyph": "◎",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_498",
+    "name": "Facetling",
+    "element": "Terra",
+    "glyph": "◇",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_499",
+    "name": "Quartzolin",
+    "element": "Terra",
+    "glyph": "Qq",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_500",
+    "name": "Citadelith",
+    "element": "Terra",
+    "glyph": "❖",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_501",
+    "name": "Stellacub",
+    "element": "Gloom",
+    "glyph": "☆",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_502",
+    "name": "Aureolion",
+    "element": "Gloom",
+    "glyph": "✦",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_503",
+    "name": "Astrasphinx",
+    "element": "Gloom",
+    "glyph": "✴",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_504",
+    "name": "Luxswift",
+    "element": "Volt",
+    "glyph": "Xx",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_505",
+    "name": "Stratogale",
+    "element": "Volt",
+    "glyph": "Zz",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_506",
+    "name": "Spirekestrel",
+    "element": "Volt",
+    "glyph": "✧",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_507",
+    "name": "Prismacolt",
+    "element": "Ember",
+    "glyph": "Rr",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_508",
+    "name": "Solaricorn",
+    "element": "Ember",
+    "glyph": "☼",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_509",
+    "name": "Zenithkirin",
+    "element": "Ember",
+    "glyph": "✶",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_510",
+    "name": "Lustraglide",
+    "element": "Gloom",
+    "glyph": "Ll",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_511",
+    "name": "Borealcloak",
+    "element": "Gloom",
+    "glyph": "◊",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_512",
+    "name": "Prismoryx",
+    "element": "Volt",
+    "glyph": "Yy",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_513",
+    "name": "Zenithoryx",
+    "element": "Volt",
+    "glyph": "⟐",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_514",
+    "name": "Iridibis",
+    "element": "Tide",
+    "glyph": "Ii",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_515",
+    "name": "Auroribis",
+    "element": "Tide",
+    "glyph": "✦",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_516",
+    "name": "Solarshard",
+    "element": "Ember",
+    "glyph": "▲",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_517",
+    "name": "Heliospine",
+    "element": "Ember",
+    "glyph": "✴",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_518",
+    "name": "Quartzcalf",
+    "element": "Terra",
+    "glyph": "◇",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_519",
+    "name": "Beryltusk",
+    "element": "Terra",
+    "glyph": "❖",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_520",
+    "name": "Lumisepia",
+    "element": "Gloom",
+    "glyph": "◎",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_521",
+    "name": "Spectrahalo",
+    "element": "Gloom",
+    "glyph": "∞",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_522",
+    "name": "Halospark",
+    "element": "Volt",
+    "glyph": "✧",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_523",
+    "name": "Haloracle",
+    "element": "Gloom",
+    "glyph": "◈",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_524",
+    "name": "Tachyprism",
+    "element": "Volt",
+    "glyph": "⚡",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_525",
+    "name": "Crystawhelp",
+    "element": "Gloom",
+    "glyph": "◇",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_526",
+    "name": "Facetwyrm",
+    "element": "Gloom",
+    "glyph": "❖",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_527",
+    "name": "Crystaseraph",
+    "element": "Tide",
+    "glyph": "✦",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_528",
+    "name": "Novacrown",
+    "element": "Ember",
+    "glyph": "✶",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_529",
+    "name": "Verdantaur",
+    "element": "Terra",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_530",
+    "name": "Aegisadon",
+    "element": "Tide",
+    "glyph": "G",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_531",
+    "name": "Crestbolt",
+    "element": "Volt",
+    "glyph": "F",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_532",
+    "name": "Brazierex",
+    "element": "Ember",
+    "glyph": "L",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_533",
+    "name": "Vaultfang",
+    "element": "Terra",
+    "glyph": "D",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_534",
+    "name": "Shroudowl",
+    "element": "Gloom",
+    "glyph": "S",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_535",
+    "name": "Stormquiv",
+    "element": "Volt",
+    "glyph": "Q",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_536",
+    "name": "Galewing",
+    "element": "Tide",
+    "glyph": "P",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_537",
+    "name": "Umbralume",
+    "element": "Gloom",
+    "glyph": "N",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_538",
+    "name": "Pelagodon",
+    "element": "Tide",
+    "glyph": "O",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_539",
+    "name": "Lanternfly",
+    "element": "Tide",
+    "glyph": "J",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_540",
+    "name": "Keyfiend",
+    "element": "Volt",
+    "glyph": "K",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_541",
+    "name": "Glacielix",
+    "element": "Tide",
+    "glyph": "I",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_542",
+    "name": "Solaropal",
+    "element": "Ember",
+    "glyph": "O",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_543",
+    "name": "Shiftvalkyr",
+    "element": "Volt",
+    "glyph": "⇧",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_544",
+    "name": "Inkitsune",
+    "element": "Gloom",
+    "glyph": "9",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_545",
+    "name": "Pelaglyph",
+    "element": "Tide",
+    "glyph": ",",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_546",
+    "name": "Soliserif",
+    "element": "Ember",
+    "glyph": "☀",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_547",
+    "name": "Sylvascript",
+    "element": "Terra",
+    "glyph": "§",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_548",
+    "name": "Prismaxis",
+    "element": "Gloom",
+    "glyph": "◈",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_549",
+    "name": "Atollrex",
+    "element": "Tide",
+    "glyph": ":",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_550",
+    "name": "Quotakraken",
+    "element": "Gloom",
+    "glyph": "\"\"",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_551",
+    "name": "Miragolem",
+    "element": "Terra",
+    "glyph": "◇",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_552",
+    "name": "Siroccobolt",
+    "element": "Volt",
+    "glyph": "⚡",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_553",
+    "name": "Bamboogrif",
+    "element": "Terra",
+    "glyph": "竹",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_554",
+    "name": "Caligraffin",
+    "element": "Ember",
+    "glyph": "✒",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_555",
+    "name": "Auroravern",
+    "element": "Volt",
+    "glyph": "✦",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_556",
+    "name": "Refractitan",
+    "element": "Tide",
+    "glyph": "❖",
+    "isStarter": false,
+    "isBoss": true
+  },
+  {
+    "id": "gk_557",
+    "name": "Chromaling",
+    "element": "Volt",
+    "glyph": "✧",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_558",
+    "name": "Chromasovereign",
+    "element": "Volt",
+    "glyph": "✶",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_559",
+    "name": "Foliosprite",
+    "element": "Gloom",
+    "glyph": "❦",
+    "isStarter": false,
+    "isBoss": false
+  },
+  {
+    "id": "gk_560",
+    "name": "Omnifolio",
+    "element": "Gloom",
+    "glyph": "∞",
+    "isStarter": false,
+    "isBoss": false
   }
 ]

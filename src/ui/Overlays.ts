@@ -26,11 +26,23 @@ import {
 import { getDailySeed, type RunFinalizationSummary } from '../roguelike/runManager';
 import {
   STORE_CATALOG,
+  consumeEvolutionCatalyst,
   ensureSaveEconomy,
+  getOwnedEvolutionCatalysts,
   getStoreItem,
   isCalmBellActive,
   useFieldItem,
 } from '../economy/economyEngine';
+import {
+  applyMonsterEvolution,
+  deriveDexMetadata,
+  findCatalystEvolutionTarget,
+  formatHeightImperial,
+  formatWeightImperial,
+  resolveEvolutionTarget,
+} from '../data/evolutionCatalog';
+import { openLexidexViewerModal } from './LexidexViewerModal';
+import { playEvolutionCutscene } from './EvolutionCutscene';
 
 export type PauseTabId = 'party' | 'lexidex' | 'stats' | 'settings';
 
@@ -73,7 +85,7 @@ const ELEMENT_THEME: Record<
 
 const DOJO_TIPS: string[] = [
   'Rest your left index finger on F and right index finger on J—the tactile bumps anchor your eyes on the screen!',
-  'Drop a wild Glyphkin to 30% HP or lower, then type CATCH to launch the 3-word Soul-Binding ritual.',
+  'Drop a wild Glyphkin to 30% HP or lower, then type CATCH to throw a Glyph Orb and launch Soul-Binding! Stock up on Orbs at any Town Scribe Market.',
   'Complete all 3 Soul-Binding words with zero typos to earn a Pristine Bond: +5% Speed and a shimmering shiny palette!',
   'When the red Parry bar flashes, type the parry word quickly to cancel enemy damage and gain +20% Flow.',
   'Cross the wooden bridge east of the creek to encounter Lv. 4–6 Glyphkin practicing J, K, L, and semicolon keys.',
@@ -107,6 +119,10 @@ function biomeLabel(biomeId: string): string {
     TwinPeakCitadel: 'Twin-Peak Citadel',
     ClockworkFoundry: 'Clockwork Foundry',
     InkwellAbyss: 'The Inkwell Abyss',
+    CoralScriptReef: 'Coral-Script Reef',
+    AmberglassDunes: 'Amberglass Dunes',
+    VerdantScriptorium: 'Verdant Scriptorium',
+    PrismaticSpire: 'The Prismatic Spire',
   };
   return map[biomeId] ?? biomeId;
 }
@@ -1218,6 +1234,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
   let saveStatusIsError = false;
   let exportPreviewText = '';
   let satchelToast: { text: string; isError: boolean } | null = null;
+  let satchelTargetIdx = 0;
   let closed = false;
 
   ensureSaveEconomy(opts.save);
@@ -1300,6 +1317,35 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         .join(' ');
 
       const actions: string[] = [];
+      const ownedCatalysts = getOwnedEvolutionCatalysts(save).map((c) => c.item.id);
+      const readyEvo = def ? resolveEvolutionTarget(m, def) : null;
+      const catalystEvo = def ? findCatalystEvolutionTarget(m, def, ownedCatalysts) : null;
+      if (readyEvo && location === 'party') {
+        const evoToDef = contentRegistry.getMonster(readyEvo.toId);
+        actions.push(
+          `<button class="gk-btn gk-btn-sm gk-btn-amber" data-action="evolve-mon" data-uid="${escapeHtml(
+            m.uid
+          )}" title="Evolve into ${escapeHtml(evoToDef?.name ?? readyEvo.toId)}!">✦ EVOLVE!</button>`
+        );
+      }
+      if (
+        catalystEvo &&
+        catalystEvo.consumedCatalystId &&
+        (!readyEvo || catalystEvo.toId !== readyEvo.toId) &&
+        location === 'party'
+      ) {
+        const catItem = getStoreItem(catalystEvo.consumedCatalystId);
+        const evoToDef = contentRegistry.getMonster(catalystEvo.toId);
+        actions.push(
+          `<button class="gk-btn gk-btn-sm gk-btn-amber" data-action="evolve-mon" data-uid="${escapeHtml(
+            m.uid
+          )}" data-catalyst="${escapeHtml(
+            catalystEvo.consumedCatalystId
+          )}" title="Use ${escapeHtml(catItem?.name ?? 'Catalyst')} to awaken ${escapeHtml(
+            evoToDef?.name ?? catalystEvo.toId
+          )}!">${catItem?.icon ?? '💎'} CATALYST!</button>`
+        );
+      }
       if (location === 'party') {
         if (!isLead) {
           actions.push(
@@ -1439,6 +1485,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
              ${satchelItems
                .map((item) => {
                  const qty = eco.inventory[item.id] ?? 0;
+                 const isOrb = item.effectType === 'capture_orb';
                  return `
                    <div class="gk-satchel-card">
                      <div class="gk-satchel-icon">${escapeHtml(item.icon)}</div>
@@ -1451,12 +1498,16 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
                          ${escapeHtml(item.tagline)}
                        </div>
                      </div>
-                     <button
-                       type="button"
-                       class="gk-btn gk-btn-sm gk-btn-primary"
-                       data-action="use-satchel-item"
-                       data-item-id="${escapeHtml(item.id)}"
-                     >USE</button>
+                     ${
+                       isOrb
+                         ? `<span class="gk-tag-chip" style="font-size:9.5px;padding:3px 7px;flex-shrink:0;">IN BATTLE</span>`
+                         : `<button
+                             type="button"
+                             class="gk-btn gk-btn-sm gk-btn-primary"
+                             data-action="use-satchel-item"
+                             data-item-id="${escapeHtml(item.id)}"
+                           >USE</button>`
+                     }
                    </div>
                  `;
                })
@@ -1480,7 +1531,18 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         <div class="gk-satchel-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <h3 class="gk-section-heading" style="margin:0;">🎒 Field Satchel (${satchelItems.reduce((s, it) => s + (eco.inventory[it.id] ?? 0), 0)} Items)</h3>
-            <span style="font-size:11px;color:#9eb3ca;">Use Apothecary &amp; Field Gear directly on your squad</span>
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+              <span style="font-size:10.5px;color:#9eb3ca;">Target:</span>
+              ${save.party
+                .map((m, idx) => {
+                  const def = contentRegistry.getMonster(m.monsterId);
+                  const nm = m.nickname ?? def?.name ?? m.monsterId;
+                  const fainted = m.currentHp <= 0;
+                  const active = idx === Math.min(satchelTargetIdx, Math.max(0, save.party.length - 1));
+                  return `<button type="button" class="gk-btn gk-btn-sm ${active ? 'gk-btn-primary' : ''}" data-action="satchel-target" data-idx="${idx}" style="${fainted && !active ? 'border-color:#e57373;color:#ffc4c4;' : ''}">${idx + 1}. ${escapeHtml(nm)} ${fainted ? '(FAINTED)' : `(${m.currentHp}/${m.maxHp})`}</button>`;
+                })
+                .join('')}
+            </div>
           </div>
           ${
             activeBuffChips.length > 0
@@ -1721,8 +1783,14 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
       ${tagChips ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${tagChips}</div>` : ''}
 
       <p style="margin:0;font-size:11.5px;line-height:1.4;color:#d6e0ec;">
-        ${escapeHtml(selectedDef.description)}
+        ${escapeHtml(deriveDexMetadata(selectedDef).dexEntry)}
       </p>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:10.5px;background:#131b26;border:1px solid #35475e;border-radius:5px;padding:5px 7px;">
+        <div><span style="color:var(--gk-muted);">Height:</span> <strong class="gk-mono">${deriveDexMetadata(selectedDef).heightM.toFixed(1)}m (${formatHeightImperial(deriveDexMetadata(selectedDef).heightM)})</strong></div>
+        <div><span style="color:var(--gk-muted);">Weight:</span> <strong class="gk-mono">${deriveDexMetadata(selectedDef).weightKg.toFixed(1)}kg (${formatWeightImperial(deriveDexMetadata(selectedDef).weightKg)})</strong></div>
+        <div style="grid-column:1 / -1;color:#f0c259;font-weight:700;">${escapeHtml(deriveDexMetadata(selectedDef).category)}${selectedDef.evolution ? ` · Evolves Lv.${selectedDef.evolution.minLevel}` : ''}</div>
+      </div>
 
       <div style="display:flex;flex-direction:column;gap:3px;">
         ${stats
@@ -1745,13 +1813,16 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         <div style="display:flex;gap:4px;flex-wrap:wrap;">${movesHtml}</div>
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:auto;padding-top:6px;border-top:1px solid #304054;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;margin-top:auto;padding-top:6px;border-top:1px solid #304054;flex-wrap:wrap;">
+        <button type="button" class="gk-btn gk-btn-sm gk-btn-primary" data-action="open-full-dex" data-id="${escapeHtml(
+          selectedDef.id
+        )}">📖 Full Entry</button>
         <button type="button" class="gk-btn gk-btn-sm ${detailPristinePreview ? 'gk-btn-primary' : ''}" data-action="toggle-pristine-preview" data-id="${escapeHtml(
           selectedDef.id
-        )}">${detailPristinePreview ? '★ Pristine: ON' : '★ Toggle Pristine'}</button>
+        )}">${detailPristinePreview ? '★ ON' : '★ Shiny'}</button>
         <button type="button" class="gk-btn gk-btn-sm gk-btn-amber" data-action="play-cry" data-id="${escapeHtml(
           selectedDef.id
-        )}">Play Cry</button>
+        )}">🔊 Cry</button>
       </div>
     `;
   };
@@ -2006,6 +2077,13 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         </label>
         <label class="gk-setting-row" style="cursor:pointer;">
           <div>
+            <div style="font-weight:700;">Auto-Heal &amp; Revive After Battle</div>
+            <div style="font-size:12px;color:var(--gk-muted);">OFF (Default): HP &amp; fainted states persist between battles—heal with Potions, Revives &amp; Dojo Clinic. ON: Auto-heals squad after battles &amp; makes Dojo healing free.</div>
+          </div>
+          <input type="checkbox" data-setting="autoHealAfterBattle" ${s.autoHealAfterBattle ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
+        </label>
+        <label class="gk-setting-row" style="cursor:pointer;">
+          <div>
             <div style="font-weight:700;">Adaptive Tempo</div>
             <div style="font-size:12px;color:var(--gk-muted);">Automatically scales enemy speed to match your rolling WPM.</div>
           </div>
@@ -2238,11 +2316,29 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         });
       });
 
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-action="satchel-target"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.idx);
+          if (Number.isFinite(idx) && idx >= 0 && idx < opts.save.party.length) {
+            satchelTargetIdx = idx;
+            soundManager.playSfx('ui_click');
+            render();
+          }
+        });
+      });
+
       backdrop.querySelectorAll<HTMLButtonElement>('[data-action="use-satchel-item"]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const itemId = btn.dataset.itemId;
           if (!itemId) return;
-          const res = useFieldItem(opts.save, itemId, 0);
+          const itemDef = getStoreItem(itemId);
+          let targetIdx = Math.min(satchelTargetIdx, Math.max(0, opts.save.party.length - 1));
+          // Smart fallback: if using a Revive on a living ally, auto-pick a fainted ally if one exists
+          if (itemDef?.effectType === 'revive_hp_pct' && (opts.save.party[targetIdx]?.currentHp ?? 0) > 0) {
+            const faintedIdx = opts.save.party.findIndex((m) => m.currentHp <= 0);
+            if (faintedIdx >= 0) targetIdx = faintedIdx;
+          }
+          const res = useFieldItem(opts.save, itemId, targetIdx);
           satchelToast = { text: res.message, isError: !res.ok };
           if (res.ok) {
             soundManager.playSfx('dojo_heal', { gain: 0.85 });
@@ -2251,6 +2347,46 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             soundManager.playSfx('typo_thud', { gain: 0.5 });
           }
           render();
+        });
+      });
+
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-action="evolve-mon"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const uid = btn.dataset.uid;
+          const pIdx = opts.save.party.findIndex((m) => m.uid === uid);
+          if (pIdx < 0) return;
+          const mon = opts.save.party[pIdx];
+          const fromDef = contentRegistry.getMonster(mon.monsterId);
+          if (!fromDef) return;
+          const catalystId = btn.dataset.catalyst;
+          const target = resolveEvolutionTarget(
+            mon,
+            fromDef,
+            catalystId ? { catalystItemId: catalystId } : undefined
+          );
+          if (!target) return;
+          const toDef = contentRegistry.getMonster(target.toId);
+          if (!toDef) return;
+          if (target.consumedCatalystId) {
+            const consumed = consumeEvolutionCatalyst(opts.save, target.consumedCatalystId);
+            if (!consumed) return;
+          }
+
+          const record = applyMonsterEvolution(mon, fromDef, toDef, pIdx, target.isSplit);
+          const prev = opts.save.lexidex[toDef.id];
+          opts.save.lexidex[toDef.id] = {
+            seen: true,
+            caught: true,
+            pristine: Boolean(prev?.pristine || mon.pristineBond),
+            caughtCount: (prev?.caughtCount ?? 0) + 1,
+          };
+          if (!opts.save.soulMementos.includes(toDef.id)) {
+            opts.save.soulMementos.push(toDef.id);
+          }
+          persistAndNotify(opts.save);
+          void playEvolutionCutscene(record).then(() => {
+            if (!closed) render();
+          });
         });
       });
 
@@ -2286,6 +2422,18 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
 
       const wireDetailActions = () => {
         if (!detailEl) return;
+        detailEl.querySelector<HTMLButtonElement>('[data-action="open-full-dex"]')?.addEventListener('click', (ev) => {
+          const id = (ev.currentTarget as HTMLButtonElement).dataset.id;
+          if (!id) return;
+          soundManager.playSfx('ui_click');
+          openLexidexViewerModal({
+            save: opts.save,
+            initialMonsterId: id,
+            onClose: () => {
+              // Returns directly to Pause Menu cleanly
+            },
+          });
+        });
         detailEl.querySelector<HTMLButtonElement>('[data-action="play-cry"]')?.addEventListener('click', (ev) => {
           const id = (ev.currentTarget as HTMLButtonElement).dataset.id;
           if (!id) return;
@@ -2442,6 +2590,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             if (key === 'cozyMode') opts.save.settings.cozyMode = input.checked;
             if (key === 'veteranMode') opts.save.settings.veteranMode = input.checked;
             if (key === 'adaptiveTempo') opts.save.settings.adaptiveTempo = input.checked;
+            if (key === 'autoHealAfterBattle') opts.save.settings.autoHealAfterBattle = input.checked;
             soundManager.playSfx('ui_click');
             persistAndNotify(opts.save);
             gameRuntime.notifyPacingChanged(opts.save.settings);
@@ -3485,7 +3634,8 @@ export function openSoulDraftOverlay(opts: OpenSoulDraftOverlayOptions): Overlay
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;margin-top:8px;border-top:2px solid rgba(184,138,74,0.4);">
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="gk-tab-btn ${selectedMode === 'spire' ? 'active' : ''}" data-action="pick-mode" data-mode="spire">6-Act Spire</button>
+            <button class="gk-tab-btn ${selectedMode === 'spire' ? 'active' : ''}" data-action="pick-mode" data-mode="spire">6-Act Mainland</button>
+            <button class="gk-tab-btn ${selectedMode === 'archipelago' ? 'active' : ''}" data-action="pick-mode" data-mode="archipelago">🏝️ Archipelago (Acts 7–10)</button>
             <button class="gk-tab-btn ${selectedMode === 'daily_seeded' ? 'active' : ''}" data-action="pick-mode" data-mode="daily_seeded">Daily Seed (#${getDailySeed() % 100000})</button>
             <button class="gk-tab-btn ${selectedMode === 'endless_abyss' ? 'active' : ''}" data-action="pick-mode" data-mode="endless_abyss">Endless Abyss</button>
           </div>

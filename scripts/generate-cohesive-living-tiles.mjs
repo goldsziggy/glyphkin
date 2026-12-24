@@ -46,6 +46,25 @@ const MAPS = [
   { id: 'Route5B_PistonViaduct', biomeId: 'ClockworkFoundry', file: 'route5b_piston_viaduct.webp', isTown: false, hasWater: false, grassMode: 'foundry_planter' },
   { id: 'Route6_StarlightRoad', biomeId: 'InkwellAbyss', file: 'route6_starlight_road.webp', isTown: false, hasWater: true, grassMode: 'abyss' },
   { id: 'Route6B_NebulaAscent', biomeId: 'InkwellAbyss', file: 'route6b_nebula_ascent.webp', isTown: false, hasWater: true, grassMode: 'abyss' },
+  // 4 Archipelago Cities
+  { id: 'CoralScriptReef', biomeId: 'CoralScriptReef', file: 'map_coral_script_reef.webp', isTown: true, hasWater: true, grassMode: 'meadow' },
+  { id: 'AmberglassDunes', biomeId: 'AmberglassDunes', file: 'map_amberglass_dunes.webp', isTown: true, hasWater: true, grassMode: 'alpine' },
+  { id: 'VerdantScriptorium', biomeId: 'VerdantScriptorium', file: 'map_verdant_scriptorium.webp', isTown: true, hasWater: true, grassMode: 'meadow' },
+  { id: 'PrismaticSpire', biomeId: 'PrismaticSpire', file: 'map_prismatic_spire.webp', isTown: true, hasWater: false, grassMode: 'abyss' },
+  // 4 Archipelago Outpost Towns
+  { id: 'Town_Shellpress', biomeId: 'CoralScriptReef', file: 'town_shellpress.webp', isTown: true, hasWater: true, grassMode: 'meadow' },
+  { id: 'Town_Kilnspire', biomeId: 'AmberglassDunes', file: 'town_kilnspire.webp', isTown: true, hasWater: false, grassMode: 'alpine' },
+  { id: 'Town_Mossbind', biomeId: 'VerdantScriptorium', file: 'town_mossbind.webp', isTown: true, hasWater: true, grassMode: 'meadow' },
+  { id: 'Town_RefractionWatch', biomeId: 'PrismaticSpire', file: 'town_refraction_watch.webp', isTown: true, hasWater: false, grassMode: 'abyss' },
+  // 8 Archipelago Wilderness Routes
+  { id: 'Route7_LagoonRibbon', biomeId: 'CoralScriptReef', file: 'route7_lagoon_ribbon.webp', isTown: false, hasWater: true, grassMode: 'meadow' },
+  { id: 'Route7B_KelpAtoll', biomeId: 'CoralScriptReef', file: 'route7b_kelp_atoll.webp', isTown: false, hasWater: true, grassMode: 'meadow' },
+  { id: 'Route8_SaffronRoad', biomeId: 'AmberglassDunes', file: 'route8_saffron_road.webp', isTown: false, hasWater: false, grassMode: 'alpine' },
+  { id: 'Route8B_MirageBasin', biomeId: 'AmberglassDunes', file: 'route8b_mirage_basin.webp', isTown: false, hasWater: true, grassMode: 'alpine' },
+  { id: 'Route9_CalligraphyTerraces', biomeId: 'VerdantScriptorium', file: 'route9_calligraphy_terraces.webp', isTown: false, hasWater: true, grassMode: 'meadow' },
+  { id: 'Route9B_BambooHollow', biomeId: 'VerdantScriptorium', file: 'route9b_bamboo_hollow.webp', isTown: false, hasWater: false, grassMode: 'meadow' },
+  { id: 'Route10_RainbowCauseway', biomeId: 'PrismaticSpire', file: 'route10_rainbow_causeway.webp', isTown: false, hasWater: false, grassMode: 'abyss' },
+  { id: 'Route10B_ZenithCloudwalk', biomeId: 'PrismaticSpire', file: 'route10b_zenith_cloudwalk.webp', isTown: false, hasWater: false, grassMode: 'abyss' },
 ];
 
 // Hand-verified sandy-path Home-Row keycap stone coordinates (guaranteed on dirt roads, NEVER on wooden bridges!)

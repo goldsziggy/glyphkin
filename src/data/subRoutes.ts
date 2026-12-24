@@ -18,7 +18,19 @@ export type SubRouteId =
   | '5C'
   | '6A'
   | '6B'
-  | '6C';
+  | '6C'
+  | '7A'
+  | '7B'
+  | '7C'
+  | '8A'
+  | '8B'
+  | '8C'
+  | '9A'
+  | '9B'
+  | '9C'
+  | '10A'
+  | '10B'
+  | '10C';
 
 export type SubRouteSlot = 'A' | 'B' | 'C';
 
@@ -289,6 +301,170 @@ export const SUB_ROUTES: SubRouteMetadata[] = [
     alphaWardenId: 'gk_336',
     scribeAceId: 'gk_342',
     levelBand: [24, 29],
+  },
+
+  // Act 7 — Coral-Script Reef (Unbound Archipelago)
+  {
+    id: '7A',
+    biome: 'CoralScriptReef',
+    actIndex: 7,
+    slot: 'A',
+    name: 'Lagoon Ribbon',
+    pedagogicalFocus: "Contractions & Apostrophes (don't · we'll)",
+    wordPackId: 'sub_7a',
+    wildIds: rangeIds(361, 374),
+    alphaWardenId: 'gk_545',
+    scribeAceId: 'gk_545',
+    levelBand: [26, 30],
+  },
+  {
+    id: '7B',
+    biome: 'CoralScriptReef',
+    actIndex: 7,
+    slot: 'B',
+    name: 'Kelp-Type Atoll',
+    pedagogicalFocus: 'Commas, Colons & Rhythm Clauses',
+    wordPackId: 'sub_7b',
+    wildIds: rangeIds(375, 388),
+    alphaWardenId: 'gk_549',
+    scribeAceId: 'gk_545',
+    levelBand: [28, 32],
+  },
+  {
+    id: '7C',
+    biome: 'CoralScriptReef',
+    actIndex: 7,
+    slot: 'C',
+    name: 'Tideglass Trench',
+    pedagogicalFocus: 'Dialogue Quotes & Exclamations',
+    wordPackId: 'sub_7c',
+    wildIds: rangeIds(389, 401),
+    alphaWardenId: 'gk_550',
+    scribeAceId: 'gk_545',
+    levelBand: [30, 34],
+  },
+
+  // Act 8 — Amberglass Dunes (Unbound Archipelago)
+  {
+    id: '8A',
+    biome: 'AmberglassDunes',
+    actIndex: 8,
+    slot: 'A',
+    name: 'Saffron Caravan Road',
+    pedagogicalFocus: 'Alternating-Hand Speed Sprints',
+    wordPackId: 'sub_8a',
+    wildIds: rangeIds(402, 416),
+    alphaWardenId: 'gk_546',
+    scribeAceId: 'gk_546',
+    levelBand: [31, 35],
+  },
+  {
+    id: '8B',
+    biome: 'AmberglassDunes',
+    actIndex: 8,
+    slot: 'B',
+    name: 'Mirage Glass-Basin',
+    pedagogicalFocus: 'Rapid Short-Burst Combo Chains',
+    wordPackId: 'sub_8b',
+    wildIds: rangeIds(417, 430),
+    alphaWardenId: 'gk_551',
+    scribeAceId: 'gk_546',
+    levelBand: [33, 37],
+  },
+  {
+    id: '8C',
+    biome: 'AmberglassDunes',
+    actIndex: 8,
+    slot: 'C',
+    name: 'Sunserif Canyon',
+    pedagogicalFocus: 'Pinky & Ring-Finger Endurance',
+    wordPackId: 'sub_8c',
+    wildIds: rangeIds(431, 444),
+    alphaWardenId: 'gk_552',
+    scribeAceId: 'gk_546',
+    levelBand: [35, 39],
+  },
+
+  // Act 9 — Verdant Scriptorium (Unbound Archipelago)
+  {
+    id: '9A',
+    biome: 'VerdantScriptorium',
+    actIndex: 9,
+    slot: 'A',
+    name: 'Calligraphy Terraces',
+    pedagogicalFocus: 'Two-Word Phrases & Spacebar Cadence',
+    wordPackId: 'sub_9a',
+    wildIds: rangeIds(445, 458),
+    alphaWardenId: 'gk_547',
+    scribeAceId: 'gk_547',
+    levelBand: [36, 40],
+  },
+  {
+    id: '9B',
+    biome: 'VerdantScriptorium',
+    actIndex: 9,
+    slot: 'B',
+    name: 'Whisper-Bamboo Hollow',
+    pedagogicalFocus: 'Literary & Botanical Vocabulary',
+    wordPackId: 'sub_9b',
+    wildIds: rangeIds(459, 472),
+    alphaWardenId: 'gk_553',
+    scribeAceId: 'gk_547',
+    levelBand: [38, 42],
+  },
+  {
+    id: '9C',
+    biome: 'VerdantScriptorium',
+    actIndex: 9,
+    slot: 'C',
+    name: 'Folio Conservatory',
+    pedagogicalFocus: 'Precision Long-Word Mastery (9–14 Chars)',
+    wordPackId: 'sub_9c',
+    wildIds: rangeIds(473, 485),
+    alphaWardenId: 'gk_554',
+    scribeAceId: 'gk_547',
+    levelBand: [40, 44],
+  },
+
+  // Act 10 — The Prismatic Spire (Unbound Archipelago)
+  {
+    id: '10A',
+    biome: 'PrismaticSpire',
+    actIndex: 10,
+    slot: 'A',
+    name: 'Rainbow Causeway',
+    pedagogicalFocus: 'Mixed-Case & Code-Prose Synthesis',
+    wordPackId: 'sub_10a',
+    wildIds: rangeIds(486, 500),
+    alphaWardenId: 'gk_548',
+    scribeAceId: 'gk_548',
+    levelBand: [41, 45],
+  },
+  {
+    id: '10B',
+    biome: 'PrismaticSpire',
+    actIndex: 10,
+    slot: 'B',
+    name: 'Zenith Cloudwalk',
+    pedagogicalFocus: 'Tricky Bigrams & Homophones',
+    wordPackId: 'sub_10b',
+    wildIds: rangeIds(501, 514),
+    alphaWardenId: 'gk_555',
+    scribeAceId: 'gk_548',
+    levelBand: [43, 47],
+  },
+  {
+    id: '10C',
+    biome: 'PrismaticSpire',
+    actIndex: 10,
+    slot: 'C',
+    name: 'Refraction Summit',
+    pedagogicalFocus: 'Grandmaster Marathon Chants',
+    wordPackId: 'sub_10c',
+    wildIds: rangeIds(515, 528),
+    alphaWardenId: 'gk_556',
+    scribeAceId: 'gk_548',
+    levelBand: [45, 50],
   },
 ];
 

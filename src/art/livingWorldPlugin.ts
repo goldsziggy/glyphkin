@@ -90,6 +90,10 @@ const GRASS_PARTICLE_TINT_BY_BIOME: Record<BiomeId, number> = {
   TwinPeakCitadel: 0x8cc9b6,
   ClockworkFoundry: 0xaab863,
   InkwellAbyss: 0x8ea6f2,
+  CoralScriptReef: 0x4be3cf,
+  AmberglassDunes: 0xf4b95a,
+  VerdantScriptorium: 0x5cd67b,
+  PrismaticSpire: 0xd99bff,
 };
 
 // ============================================================================

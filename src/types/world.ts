@@ -61,6 +61,8 @@ export interface PlayerSettings {
   cozyMode: boolean;
   veteranMode: boolean;
   adaptiveTempo: boolean;
+  /** When false (default), HP & fainted states persist between battles so Potions & Revives matter */
+  autoHealAfterBattle?: boolean;
   tempoScale: number; // 0.5..2.0, default 1.0
   catchMode: CatchMode; // default 'chance'
   screenShake?: ScreenShakeLevel; // 'full' | 'subtle' | 'off', default 'subtle'

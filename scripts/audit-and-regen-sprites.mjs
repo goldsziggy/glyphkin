@@ -263,15 +263,15 @@ async function main() {
   const args = process.argv.slice(2);
   const verifyOnly = args.includes('--verify-only');
   const rangeArg = args.find((a) => a.startsWith('--range='));
+  const monsters = JSON.parse(fs.readFileSync(MONSTERS_JSON, 'utf8'));
   let minDex = 1;
-  let maxDex = 360;
+  let maxDex = monsters.length;
   if (rangeArg) {
     const [a, b] = rangeArg.slice(8).split('-').map((n) => Number.parseInt(n, 10));
     if (Number.isFinite(a)) minDex = a;
     if (Number.isFinite(b)) maxDex = b;
   }
 
-  const monsters = JSON.parse(fs.readFileSync(MONSTERS_JSON, 'utf8'));
   const targetMonsters = monsters.filter((m) => m.dexNumber >= minDex && m.dexNumber <= maxDex);
 
   // Gate 6: Check for stale on-disk *_pristine.webp files

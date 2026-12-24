@@ -88,12 +88,12 @@ import type { ElementType, MilestoneEvent } from '../src/types';
 
 const ROOT = path.resolve(__dirname, '..');
 
-describe('Glyphkin v2.0 Canonical Data, 360 Lexidex & Sanitized K-3 Dictionary', () => {
+describe('Glyphkin v3.0 Canonical Data, 560 Lexidex & Sanitized K-3 Dictionary', () => {
   beforeEach(() => {
     contentRegistry.resetToBase();
   });
 
-  it('loads all 100 master moves, 360 Lexidex monsters, 48 traits, 24 relics, 16 stickers, 4 classes & 8 upgrades', () => {
+  it('loads all 100 master moves, 560 Lexidex monsters, 48 traits, 24 relics, 16 stickers, 4 classes & 8 upgrades', () => {
     const moves = contentRegistry.listMoves();
     const monsters = contentRegistry.listMonsters();
     const traits = contentRegistry.listTraits();
@@ -104,13 +104,13 @@ describe('Glyphkin v2.0 Canonical Data, 360 Lexidex & Sanitized K-3 Dictionary',
     const packs = contentRegistry.listWordPacks();
 
     expect(moves).toHaveLength(100);
-    expect(monsters).toHaveLength(360);
+    expect(monsters).toHaveLength(560);
     expect(traits).toHaveLength(48);
     expect(relics).toHaveLength(24);
     expect(stickers).toHaveLength(16);
     expect(classes).toHaveLength(4);
     expect(upgrades).toHaveLength(8);
-    expect(packs.length).toBeGreaterThanOrEqual(25);
+    expect(packs.length).toBeGreaterThanOrEqual(41);
 
     const moveIds = new Set(moves.map((m) => m.id));
     const traitIds = new Set(traits.map((t) => t.id));
@@ -612,6 +612,23 @@ describe('Roguelite 6-Act Procedural Trail Generator (500 Seeds), Trait Drafting
       'public/assets/world/route6_starlight_road.webp',
       'public/assets/world/route6b_nebula_ascent.webp',
       'public/assets/world/world_region_map.webp',
+      'public/assets/world/world_archipelago_map.webp',
+      'public/assets/world/map_coral_script_reef.webp',
+      'public/assets/world/map_amberglass_dunes.webp',
+      'public/assets/world/map_verdant_scriptorium.webp',
+      'public/assets/world/map_prismatic_spire.webp',
+      'public/assets/world/town_shellpress.webp',
+      'public/assets/world/town_kilnspire.webp',
+      'public/assets/world/town_mossbind.webp',
+      'public/assets/world/town_refraction_watch.webp',
+      'public/assets/world/route7_lagoon_ribbon.webp',
+      'public/assets/world/route7b_kelp_atoll.webp',
+      'public/assets/world/route8_saffron_road.webp',
+      'public/assets/world/route8b_mirage_basin.webp',
+      'public/assets/world/route9_calligraphy_terraces.webp',
+      'public/assets/world/route9b_bamboo_hollow.webp',
+      'public/assets/world/route10_rainbow_causeway.webp',
+      'public/assets/world/route10b_zenith_cloudwalk.webp',
       'public/assets/world/gym_interior.webp',
       'public/assets/world/dojo_interior.webp',
       'public/assets/ui/tray_frame.webp',
@@ -641,10 +658,10 @@ describe('Roguelite 6-Act Procedural Trail Generator (500 Seeds), Trait Drafting
     expect(REGION_H).toBe(1350);
 
     const regionList = Object.values(WORLD_REGIONS);
-    expect(regionList).toHaveLength(6);
-    expect(WORLD_TOWN_ORDER).toHaveLength(12);
+    expect(regionList).toHaveLength(10);
+    expect(WORLD_TOWN_ORDER).toHaveLength(20);
     const allMaps = Object.values(ALL_OVERWORLD_MAPS);
-    expect(allMaps).toHaveLength(24);
+    expect(allMaps).toHaveLength(40);
 
     // Verify all 6 biomes spread their wild Glyphkin across their 4 distinct maps!
     for (const region of regionList) {
@@ -732,10 +749,10 @@ describe('Roguelite 6-Act Procedural Trail Generator (500 Seeds), Trait Drafting
   });
 });
 
-describe('Full 360 Compiled ElevenLabs Sprites, 360 Cries, 68+ SFX & Stereo Music Audit', () => {
-  it('verifies ALL 360 compiled WebP atlases, ZERO on-disk pristine duplicates, 48x48 icons/silhouettes & y = 58 baseline', async () => {
+describe('Full 560 Compiled Sprites, 560 Cries, 68+ SFX & Stereo Music Audit', () => {
+  it('verifies ALL 560 compiled WebP atlases, ZERO on-disk pristine duplicates, 48x48 icons/silhouettes & y = 58 baseline', async () => {
     const monsters = contentRegistry.listMonsters();
-    expect(monsters).toHaveLength(360);
+    expect(monsters).toHaveLength(560);
 
     for (const m of monsters) {
       const atlasPath = path.join(ROOT, 'public/assets/monsters', `${m.id}.webp`);
@@ -761,6 +778,7 @@ describe('Full 360 Compiled ElevenLabs Sprites, 360 Cries, 68+ SFX & Stereo Musi
       'gk_001', 'gk_002', 'gk_009', 'gk_026', 'gk_042', 'gk_058',
       'gk_074', 'gk_090', 'gk_106', 'gk_110', 'gk_111', 'gk_120',
       'gk_121', 'gk_124', 'gk_240', 'gk_360',
+      'gk_361', 'gk_450', 'gk_529', 'gk_545', 'gk_560',
     ];
     for (const id of sampleIds) {
       const atlasPath = path.join(ROOT, 'public/assets/monsters', `${id}.webp`);
@@ -797,7 +815,7 @@ describe('Full 360 Compiled ElevenLabs Sprites, 360 Cries, 68+ SFX & Stereo Musi
     expect(battleMusic.sampleRate).toBe(48000);
     expect(Math.abs((battleMusic.lufs as number) - -19)).toBeLessThanOrEqual(2.5);
 
-    for (const id of ['gk_001', 'gk_050', 'gk_120']) {
+    for (const id of ['gk_001', 'gk_050', 'gk_120', 'gk_361', 'gk_445', 'gk_560']) {
       const crySample = inspectAudioFile(path.join(ROOT, 'public/assets/audio/cries', `${id}.ogg`));
       expect(crySample.codec).toBe('opus');
       expect(crySample.channels).toBe(1);
@@ -1016,13 +1034,13 @@ describe('Extended Open MCP API, v1->v2 Save Migration & Neutral Host Event Bus'
 });
 
 describe('Trainer & Scribe Master Cinematics, Embossed Seals & Combat Juice Engine', () => {
-  it('validates all 6 Scribe Masters + 12 Rival/Apprentice Trainers, portraits, seals & Mono/Stereo audio', () => {
+  it('validates all 10 Scribe Masters + 20 Rival/Apprentice Trainers, portraits, seals & Mono/Stereo audio', () => {
     const allTrainers = contentRegistry.listTrainers();
-    expect(allTrainers).toHaveLength(18);
+    expect(allTrainers).toHaveLength(30);
     const bosses = allTrainers.filter((t) => t.rank === 'scribe_boss');
     const apprentices = allTrainers.filter((t) => t.rank === 'trainer');
-    expect(bosses).toHaveLength(6);
-    expect(apprentices).toHaveLength(12);
+    expect(bosses).toHaveLength(10);
+    expect(apprentices).toHaveLength(20);
 
     const expectedAceByBiome: Record<BiomeId, string> = {
       HomeRowMeadows: 'gk_106',
@@ -1031,6 +1049,10 @@ describe('Trainer & Scribe Master Cinematics, Embossed Seals & Combat Juice Engi
       TwinPeakCitadel: 'gk_109',
       ClockworkFoundry: 'gk_110',
       InkwellAbyss: 'gk_111',
+      CoralScriptReef: 'gk_545',
+      AmberglassDunes: 'gk_546',
+      VerdantScriptorium: 'gk_547',
+      PrismaticSpire: 'gk_548',
     };
 
     for (const biome of Object.keys(expectedAceByBiome) as BiomeId[]) {
@@ -1376,12 +1398,14 @@ describe('Glyphkin v2.0 — Living Overworld Atlas, WPM Clamp, 6 Human Scribe Ma
     expect(computeWordWpm(3, 600)).toBeLessThanOrEqual(95);
     expect(smoothWordWpm(45, 95, 0.35)).toBeLessThanOrEqual(70);
 
-    // 6 Human Scribe Masters cleanly separated from monster aces
+    // 10 Human Scribe Masters cleanly separated from monster aces
     const manual = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/manual.json'), 'utf8'));
-    expect(manual.version).toBe('2.0.0');
-    expect(manual.scribeMasters).toHaveLength(6);
+    expect(manual.version).toBe('3.0.0');
+    expect(manual.scribeMasters).toHaveLength(10);
     expect(manual.scribeMasters[0].master).toBe('Warden Clavis');
     expect(manual.scribeMasters[0].aceName).toBe('Typorex');
+    expect(manual.scribeMasters[9].master).toBe('Grand Illuminator Aurelia');
+    expect(manual.scribeMasters[9].aceName).toBe('Prismaxis');
 
     // Runtime Pristine remapper shifts bright body pixels while preserving 1px #1C222D dark outline
     const rgba = new Uint8ClampedArray([
@@ -1503,6 +1527,10 @@ describe('Pass 5 & Pass 6 — Safe Mini-Towns vs Wild Zones, Copper Nibs Faucet/
       TwinPeakCitadel: 'Alpine Bastion',
       ClockworkFoundry: 'Gearworks Crossing',
       InkwellAbyss: 'Astral Quay',
+      CoralScriptReef: 'Tidequill Harbor',
+      AmberglassDunes: 'Sunserif Oasis',
+      VerdantScriptorium: 'Folio Grove',
+      PrismaticSpire: 'Aurora Crown',
     };
 
     for (const biome of BIOME_ORDER) {
@@ -1535,9 +1563,9 @@ describe('Pass 5 & Pass 6 — Safe Mini-Towns vs Wild Zones, Copper Nibs Faucet/
       ).toBe(true);
     }
 
-    // All 12 Wilderness Routes spawn wilds & have marketDoor === null
+    // All 20 Wilderness Routes spawn wilds & have marketDoor === null
     const wildRoutes = Object.values(ALL_OVERWORLD_MAPS).filter((m) => isWildernessRouteMap(m.mapId));
-    expect(wildRoutes).toHaveLength(12);
+    expect(wildRoutes).toHaveLength(20);
     for (const route of wildRoutes) {
       expect(route.marketDoor).toBeNull();
       expect(
@@ -1730,16 +1758,490 @@ describe('In-Place Tall-Grass Encounters & 33% Perfect-Catch Shiny Pristine Bond
     expect(rematch2.level).toBe(10);
     expect(rematch2.rematchTier).toBe(2);
 
-    // High rematch count caps cleanly at MAX_LEVEL = 30
+    // High rematch count caps cleanly at MAX_LEVEL = 50
     const rematchHigh = computeTrainerRematchSpec({
       baseLevel: 4,
       baseEnemyIds: ['gk_001'],
-      wins: 15,
+      wins: 20,
       biomeSpawns: meadowsSpawns,
       resolveMonster: (id) => contentRegistry.getMonster(id),
     });
-    expect(rematchHigh.level).toBe(30);
-    // Starter Ashkit (gk_001) auto-evolves all the way to Stage 3 Lanternox (gk_003) at Lv. 30!
+    expect(rematchHigh.level).toBe(50);
+    // Starter Ashkit (gk_001) auto-evolves all the way to Stage 3 Lanternox (gk_003) at Lv. 50!
     expect(rematchHigh.enemyIds[0]).toBe('gk_003');
   });
+});
+
+describe('Playtest Polish — Capture Orb Economy Sink & World Region Monster Roster', () => {
+  it('enforces Glyph Orb starter supply, bulk market purchases, consumption down to zero without regen, and tier capture bonuses', async () => {
+    const {
+      DEFAULT_STARTING_GLYPH_ORBS,
+      consumeCaptureOrb,
+      createDefaultEconomyState,
+      getTotalCaptureOrbs,
+      normalizeEconomyState,
+      purchaseStoreItem,
+      purchaseStoreItemBulk,
+      resolveActiveCaptureOrb,
+    } = await import('../src/economy/economyEngine');
+    const { computeCaptureChancePct, rollPerfectCatchShiny } = await import('../src/combat/formulas');
+
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+    save.economy = createDefaultEconomyState();
+    expect(getTotalCaptureOrbs(save)).toBe(DEFAULT_STARTING_GLYPH_ORBS);
+    expect(resolveActiveCaptureOrb(save)?.def.id).toBe('item_glyph_orb');
+
+    // Spend all 5 starter Glyph Orbs one by one
+    for (let i = DEFAULT_STARTING_GLYPH_ORBS; i > 0; i--) {
+      const res = consumeCaptureOrb(save, 'item_glyph_orb');
+      expect(res.ok).toBe(true);
+      expect(res.totalRemaining).toBe(i - 1);
+    }
+    expect(getTotalCaptureOrbs(save)).toBe(0);
+    expect(consumeCaptureOrb(save).ok).toBe(false);
+
+    // Reloading/normalizing a save that already received starter orbs stays at 0 (no free infinite orbs!)
+    save.economy = normalizeEconomyState(save.economy);
+    expect(getTotalCaptureOrbs(save)).toBe(0);
+
+    // Bulk buy x5 Glyph Orbs (75 Nibs) + 1 Ultra Prism Orb (70 Nibs -> insufficient with 45 left)
+    const bulkOk = purchaseStoreItemBulk(save, 'item_glyph_orb', 5);
+    expect(bulkOk.ok).toBe(true);
+    expect(bulkOk.purchased).toBe(5);
+    expect(bulkOk.totalCost).toBe(75);
+    expect(bulkOk.remainingNibs).toBe(45);
+    expect(getTotalCaptureOrbs(save)).toBe(5);
+
+    const buyGreat = purchaseStoreItem(save, 'item_great_orb');
+    expect(buyGreat.ok).toBe(true);
+    expect(buyGreat.remainingNibs).toBe(10);
+    expect(getTotalCaptureOrbs(save)).toBe(6);
+
+    const buyUltraFail = purchaseStoreItem(save, 'item_ultra_orb');
+    expect(buyUltraFail.ok).toBe(false);
+    expect(buyUltraFail.reason).toBe('insufficient_funds');
+
+    // Great/Ultra Orb bonuses meaningfully boost non-perfect catch odds & shiny odds
+    const baseChance = computeCaptureChancePct({
+      catchMode: 'chance',
+      enemyHpRatio: 0.25,
+      enemyStaggered: false,
+      wordsCompleted: 2,
+      perfectWordsCompleted: 1,
+      totalTypos: 2,
+      orbBonusPct: 0,
+    });
+    const greatChance = computeCaptureChancePct({
+      catchMode: 'chance',
+      enemyHpRatio: 0.25,
+      enemyStaggered: false,
+      wordsCompleted: 2,
+      perfectWordsCompleted: 1,
+      totalTypos: 2,
+      orbBonusPct: 18,
+    });
+    expect(greatChance).toBeGreaterThan(baseChance);
+    expect(rollPerfectCatchShiny(true, () => 0.4, 0)).toBe(false);
+    expect(rollPerfectCatchShiny(true, () => 0.4, 0.15)).toBe(true);
+  });
+
+  it('computes accurate World Map region & route monster rosters with caught, seen, missing & pristine counts', async () => {
+    const { getRegionMonsterRoster } = await import('../src/world/worldRegions');
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+    save.lexidex.gk_010 = { seen: true, caught: true, pristine: true, caughtCount: 1 };
+    save.lexidex.gk_012 = { seen: true, caught: true, pristine: false, caughtCount: 1 };
+    save.lexidex.gk_014 = { seen: true, caught: false, pristine: false, caughtCount: 0 };
+
+    const meadowsSpawns = contentRegistry.getBiomeSpawns('HomeRowMeadows');
+    const townRoster = getRegionMonsterRoster('HomeRowMeadows', meadowsSpawns, save);
+    expect(townRoster.coreTotalCount).toBe(16);
+    expect(townRoster.regionTotalCount).toBeGreaterThanOrEqual(48);
+    expect(townRoster.regionCaughtCount).toBe(2);
+    expect(townRoster.regionSeenCount).toBe(3);
+    expect(townRoster.regionPristineCount).toBe(1);
+
+    const routeRoster = getRegionMonsterRoster('Route1_WhisperingPath', meadowsSpawns, save);
+    expect(routeRoster.localTotalCount).toBeGreaterThan(0);
+    expect(routeRoster.localSpecies.every((s) => s.source === 'roaming')).toBe(true);
+    expect(routeRoster.regionCaughtCount).toBe(2);
+  });
+
+  it('enriches all 560 Glyphkins with Pokédex metadata, validates evolution chains & split evolutions, and enforces Potion/Revive + no-auto-heal rules', async () => {
+    const {
+      applyMonsterEvolution,
+      buildEvolutionFamilyGraph,
+      deriveDexMetadata,
+      resolveEvolutionTarget,
+    } = await import('../src/data/evolutionCatalog');
+    const {
+      computeDojoClinicFee,
+      createDefaultEconomyState,
+      getOwnedBattleItems,
+      purchaseStoreItem,
+      useFieldItem,
+    } = await import('../src/economy/economyEngine');
+    const { createDefaultSettings, createPartyMonster } = await import('../src/storage/saveStore');
+
+    // 1. Default setting disables auto-heal / auto-revive
+    const defaultSettings = createDefaultSettings();
+    expect(defaultSettings.autoHealAfterBattle).toBe(false);
+
+    // 2. All 560 monsters have rich Pokédex metadata (category, heightM, weightKg, dexEntry)
+    const allMonsters = contentRegistry.listMonsters();
+    expect(allMonsters).toHaveLength(560);
+    for (const m of allMonsters) {
+      const meta = deriveDexMetadata(m);
+      expect(meta.category.length).toBeGreaterThan(3);
+      expect(meta.heightM).toBeGreaterThan(0);
+      expect(meta.weightKg).toBeGreaterThan(0);
+      expect(meta.dexEntry.length).toBeGreaterThan(20);
+    }
+
+    // 3. New 3-stage chains + Mythical Spacewhale chain + Starter Pristine split evolutions
+    const chronoGraph = buildEvolutionFamilyGraph('gk_025', allMonsters);
+    expect(chronoGraph.nodes.map((n) => n.monster.id)).toEqual(['gk_025', 'gk_074', 'gk_104']);
+
+    const foxGraph = buildEvolutionFamilyGraph('gk_161', allMonsters);
+    expect(foxGraph.nodes.map((n) => n.monster.id)).toEqual(['gk_161', 'gk_177', 'gk_242']);
+
+    const whaleGraph = buildEvolutionFamilyGraph('gk_115', allMonsters);
+    expect(whaleGraph.nodes.map((n) => n.monster.id)).toEqual(['gk_115', 'gk_348']);
+
+    const starterGraph = buildEvolutionFamilyGraph('gk_001', allMonsters);
+    expect(starterGraph.nodes.map((n) => n.monster.id)).toContain('gk_127'); // Pristine Split Hearthox
+
+    // Evaluate split evolution vs normal evolution on Candling (gk_002) at Lv. 22
+    const candlingDef = contentRegistry.getMonster('gk_002')!;
+    const normalCandling = createPartyMonster(candlingDef, 22, { pristineBond: false });
+    expect(resolveEvolutionTarget(normalCandling, candlingDef, { accuracyPct: 88 })?.toId).toBe('gk_003');
+    expect(resolveEvolutionTarget(normalCandling, candlingDef, { accuracyPct: 97 })?.toId).toBe('gk_127');
+
+    const pristineCandling = createPartyMonster(candlingDef, 22, { pristineBond: true });
+    const splitTarget = resolveEvolutionTarget(pristineCandling, candlingDef);
+    expect(splitTarget?.toId).toBe('gk_127');
+    expect(splitTarget?.isSplit).toBe(true);
+    const evoRec = applyMonsterEvolution(
+      pristineCandling,
+      candlingDef,
+      contentRegistry.getMonster('gk_127')!,
+      0,
+      true
+    );
+    expect(pristineCandling.monsterId).toBe('gk_127');
+    expect(evoRec.newStats.maxHp).toBeGreaterThan(evoRec.oldStats.maxHp);
+
+    // 4. Potions refuse fainted targets; Revives revive fainted targets; Dojo Clinic charges fee when autoHeal is OFF
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+    save.economy = createDefaultEconomyState();
+    expect(getOwnedBattleItems(save).some((e) => e.item.id === 'item_scribe_potion')).toBe(true);
+    expect(getOwnedBattleItems(save).some((e) => e.item.id === 'item_ink_revive')).toBe(true);
+
+    save.party[0].currentHp = 0;
+    expect(computeDojoClinicFee(save).feeNibs).toBe(15);
+    expect(useFieldItem(save, 'item_scribe_potion', 0).ok).toBe(false); // Cannot potion a fainted mon!
+    const revRes = useFieldItem(save, 'item_ink_revive', 0);
+    expect(revRes.ok).toBe(true);
+    expect(save.party[0].currentHp).toBeGreaterThan(0);
+    expect(save.party[0].currentHp).toBeLessThan(save.party[0].maxHp);
+
+    const potRes = useFieldItem(save, 'item_scribe_potion', 0);
+    expect(potRes.ok).toBe(true);
+    expect(save.party[0].currentHp).toBe(save.party[0].maxHp);
+
+    // Buying Super Potion & Max Revive deducts Copper Nibs cleanly
+    save.economy.copperNibs = 200;
+    expect(purchaseStoreItem(save, 'item_super_potion').ok).toBe(true);
+    expect(purchaseStoreItem(save, 'item_max_revive').ok).toBe(true);
+    expect(save.economy.copperNibs).toBe(45);
+
+    // Toggling autoHealAfterBattle ON makes Dojo Clinic free
+    save.party[0].currentHp = 0;
+    save.settings.autoHealAfterBattle = true;
+    expect(computeDojoClinicFee(save).feeNibs).toBe(0);
+  });
+
+  it('strictly forbids capturing enemy monsters during any trainer or boss battle while permitting wild catches', async () => {
+    const { isEnemyCatchableInBattle } = await import('../src/combat/formulas');
+
+    // Wild & wild alpha encounters are catchable when alive
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: false,
+        hasTrainer: false,
+        mode: 'wild',
+        encounterRank: 'wild',
+      })
+    ).toBe(true);
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: false,
+        hasTrainer: false,
+        mode: 'alpha',
+        encounterRank: 'alpha',
+      })
+    ).toBe(true);
+    // Fainting blocks capture even in wild battles
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 0,
+        enemyIsBoss: false,
+        hasTrainer: false,
+        mode: 'wild',
+        encounterRank: 'wild',
+      })
+    ).toBe(false);
+
+    // Route trainers & Gym Acolytes (trial + trainer)
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: false,
+        hasTrainer: true,
+        mode: 'trial',
+        encounterRank: 'trainer',
+      })
+    ).toBe(false);
+
+    // Story villain / Team Redact trainer battles (mode: 'alpha' + trainer)
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: false,
+        hasTrainer: true,
+        mode: 'alpha',
+        encounterRank: 'trainer',
+      })
+    ).toBe(false);
+    // Even if hasTrainer wasn't hydrated yet, encounterRank === 'trainer' or mode === 'trial' blocks capture
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: false,
+        hasTrainer: false,
+        mode: 'wild',
+        encounterRank: 'trainer',
+      })
+    ).toBe(false);
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: false,
+        hasTrainer: false,
+        mode: 'trial',
+      })
+    ).toBe(false);
+
+    // Gym Masters / Scribe Bosses
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: true,
+        hasTrainer: true,
+        mode: 'boss',
+        encounterRank: 'scribe_boss',
+      })
+    ).toBe(false);
+    expect(
+      isEnemyCatchableInBattle({
+        enemyCurrentHp: 12,
+        enemyIsBoss: false,
+        hasTrainer: false,
+        mode: 'boss',
+        encounterRank: 'scribe_boss',
+      })
+    ).toBe(false);
+  });
+});
+
+describe('Glyphkin v3.0 — The Unbound Archipelago Expansion (Acts 7–10, +200 Evolutions, Velocity Splits & Catalysts)', () => {
+  it('verifies 560-monster evolution architecture: 55 three-stage chains, 11 split families, 16 Cross-Gen evos, and evolving Mythicals', async () => {
+    const {
+      buildEvolutionFamilyGraph,
+      findCatalystEvolutionTarget,
+      getEvolutionFamilySummary,
+      resolveEvolutionTarget,
+    } = await import('../src/data/evolutionCatalog');
+    const { createPartyMonster } = await import('../src/storage/saveStore');
+    const {
+      consumeEvolutionCatalyst,
+      createDefaultEconomyState,
+      getOwnedEvolutionCatalysts,
+      purchaseStoreItem,
+      resolveActiveCaptureOrb,
+    } = await import('../src/economy/economyEngine');
+    const { computeCaptureChancePct } = await import('../src/combat/formulas');
+
+    const allMonsters = contentRegistry.listMonsters();
+    expect(allMonsters).toHaveLength(560);
+
+    // Verify evolution family totals across all 560 species
+    const seenRoots = new Set<string>();
+    let threeStageFamilies = 0;
+    let twoStageFamilies = 0;
+    let splitFamilies = 0;
+    let crossGenCount = 0;
+    for (const m of allMonsters) {
+      if (m.isCrossGenEvo) crossGenCount += 1;
+      const graph = buildEvolutionFamilyGraph(m.id, allMonsters);
+      if (seenRoots.has(graph.rootId)) continue;
+      seenRoots.add(graph.rootId);
+      const summary = getEvolutionFamilySummary(m.id, allMonsters);
+      if (summary.hasSplit) splitFamilies += 1;
+      if (summary.maxStageDepth >= 3) threeStageFamilies += 1;
+      else if (summary.maxStageDepth === 2) twoStageFamilies += 1;
+    }
+    expect(threeStageFamilies).toBe(55);
+    expect(twoStageFamilies).toBe(141);
+    expect(splitFamilies).toBe(11);
+    expect(crossGenCount).toBe(16);
+
+    // Cross-Gen Stage-3 chain: Salsaur (gk_011) -> Verdantaur (gk_529)
+    const salsaurGraph = buildEvolutionFamilyGraph('gk_010', allMonsters);
+    expect(salsaurGraph.nodes.map((n) => n.monster.id)).toContain('gk_529');
+    const salsaurDef = contentRegistry.getMonster('gk_011')!;
+    const salsaurLv28 = createPartyMonster(salsaurDef, 28);
+    expect(resolveEvolutionTarget(salsaurLv28, salsaurDef)?.toId).toBe('gk_529');
+    // Catalyst Stone triggers evolution up to 4 levels early (Lv. 24 for minLevel 28)!
+    const salsaurLv24 = createPartyMonster(salsaurDef, 24);
+    expect(resolveEvolutionTarget(salsaurLv24, salsaurDef)).toBeNull();
+    expect(findCatalystEvolutionTarget(salsaurLv24, salsaurDef, ['item_prism_inkstone'])?.toId).toBe('gk_529');
+
+    // Velocity-Split (115%+ WPM) vs Accuracy-Split (95%+ Acc / Pristine) on Pearlfin (gk_399)
+    const pearlfinDef = contentRegistry.getMonster('gk_399')!;
+    const pearlfinLv30 = createPartyMonster(pearlfinDef, 30, { pristineBond: false });
+    expect(resolveEvolutionTarget(pearlfinLv30, pearlfinDef, { accuracyPct: 90, wpmRatio: 1.2 })?.toId).toBe('gk_401');
+    expect(resolveEvolutionTarget(pearlfinLv30, pearlfinDef, { accuracyPct: 97, wpmRatio: 1.0 })?.toId).toBe('gk_400');
+    expect(findCatalystEvolutionTarget(pearlfinLv30, pearlfinDef, ['item_sunserif_quill'])?.toId).toBe('gk_401');
+    expect(findCatalystEvolutionTarget(pearlfinLv30, pearlfinDef, ['item_tideglass_lens'])?.toId).toBe('gk_400');
+
+    // Evolving Mythical pairs (#557->#558, #559->#560)
+    const chromalingDef = contentRegistry.getMonster('gk_557')!;
+    const chromalingLv41 = createPartyMonster(chromalingDef, 41);
+    expect(buildEvolutionFamilyGraph('gk_557', allMonsters).nodes.map((n) => n.monster.id)).toEqual(['gk_557', 'gk_558']);
+    expect(buildEvolutionFamilyGraph('gk_559', allMonsters).nodes.map((n) => n.monster.id)).toEqual(['gk_559', 'gk_560']);
+    expect(findCatalystEvolutionTarget(chromalingLv41, chromalingDef, ['item_prism_inkstone'])?.toId).toBe('gk_558');
+
+    // Economy: Purchase Catalyst Stones & Master Folio Orb, verify consumption & capture bonus
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+    save.economy = createDefaultEconomyState();
+    save.economy.copperNibs = 800;
+    expect(purchaseStoreItem(save, 'item_tideglass_lens').ok).toBe(true);
+    expect(purchaseStoreItem(save, 'item_sunserif_quill').ok).toBe(true);
+    expect(purchaseStoreItem(save, 'item_prism_inkstone').ok).toBe(true);
+    expect(purchaseStoreItem(save, 'item_master_orb').ok).toBe(true);
+    expect(getOwnedEvolutionCatalysts(save)).toHaveLength(3);
+    expect(consumeEvolutionCatalyst(save, 'item_prism_inkstone')).toBe(true);
+    expect(getOwnedEvolutionCatalysts(save)).toHaveLength(2);
+
+    // Master Folio Orb has higher capture bonus than standard Glyph Orb
+    const activeOrb = resolveActiveCaptureOrb(save, 'item_master_orb');
+    expect(activeOrb?.def.id).toBe('item_master_orb');
+    const masterBonus = activeOrb?.def.catchBonusPct ?? 0;
+    expect(masterBonus).toBe(50);
+    expect(
+      computeCaptureChancePct({
+        catchMode: 'chance',
+        enemyHpRatio: 0.3,
+        enemyStaggered: false,
+        wordsCompleted: 3,
+        perfectWordsCompleted: 3,
+        totalTypos: 0,
+        orbBonusPct: masterBonus,
+      })
+    ).toBe(100);
+  });
+
+  it('verifies Archipelago 16 word packs, 4 stereo regional themes, Story Chapters 7–10, and Roguelite Archipelago mode (Acts 7–10)', async () => {
+    const { ARCHIPELAGO_BIOME_ORDER, getContinentForBiome } = await import('../src/data/biomes');
+    const { STORY_BEATS, getCurrentQuestObjective, markStoryBeatCompleted } = await import('../src/story/storyData');
+    const { createExpeditionRun, advanceToNextAct } = await import('../src/roguelike/runManager');
+
+    expect(ARCHIPELAGO_BIOME_ORDER).toEqual([
+      'CoralScriptReef',
+      'AmberglassDunes',
+      'VerdantScriptorium',
+      'PrismaticSpire',
+    ]);
+    expect(getContinentForBiome('HomeRowMeadows')).toBe('mainland');
+    expect(getContinentForBiome('CoralScriptReef')).toBe('archipelago');
+
+    // Verify all 4 Archipelago stereo music themes exist & meet -19 LUFS stereo spec
+    for (const track of [
+      'coral_script_reef',
+      'amberglass_dunes',
+      'verdant_scriptorium',
+      'prismatic_spire',
+    ]) {
+      const info = inspectAudioFile(path.join(ROOT, 'public/assets/audio/music', `${track}.ogg`));
+      expect(info.codec).toBe('opus');
+      expect(info.channels).toBe(2);
+      expect(info.sampleRate).toBe(48000);
+      expect(info.lufs).not.toBeNull();
+      expect(Math.abs((info.lufs as number) - -19)).toBeLessThanOrEqual(3.0);
+    }
+
+    // Verify 16 Archipelago word packs exist with clean, collision-free buckets
+    for (const packId of [
+      'coral_punctuation',
+      'amber_velocity',
+      'verdant_phrases',
+      'prismatic_grandmaster',
+      'sub_7a', 'sub_7b', 'sub_7c',
+      'sub_8a', 'sub_8b', 'sub_8c',
+      'sub_9a', 'sub_9b', 'sub_9c',
+      'sub_10a', 'sub_10b', 'sub_10c',
+    ]) {
+      const pack = contentRegistry.getWordPack(packId);
+      expect(pack, `Missing Archipelago word pack ${packId}`).toBeDefined();
+      const bucketCount =
+        (pack?.parry?.length ?? 0) +
+        (pack?.short?.length ?? 0) +
+        (pack?.medium?.length ?? 0) +
+        (pack?.skill?.length ?? 0);
+      expect(bucketCount, `Archipelago pack ${packId} too small`).toBeGreaterThanOrEqual(24);
+    }
+
+    // Story Chapters 7-10 progression once Mainland story beats + 6 Mainland seals are earned
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+    save.flags.biomeSeals = {
+      HomeRowMeadows: true,
+      CanopyReach: true,
+      SunkenCaverns: true,
+      TwinPeakCitadel: true,
+      ClockworkFoundry: true,
+      InkwellAbyss: true,
+    };
+    for (const b of STORY_BEATS.filter((x) => x.chapter <= 6)) markStoryBeatCompleted(save, b.id);
+    expect(getCurrentQuestObjective(save).chapter).toBe(7);
+    for (const b of STORY_BEATS.filter((x) => x.chapter === 7)) markStoryBeatCompleted(save, b.id);
+    save.flags.biomeSeals.CoralScriptReef = true;
+    expect(getCurrentQuestObjective(save).chapter).toBe(8);
+    for (const b of STORY_BEATS.filter((x) => x.chapter === 8)) markStoryBeatCompleted(save, b.id);
+    save.flags.biomeSeals.AmberglassDunes = true;
+    expect(getCurrentQuestObjective(save).chapter).toBe(9);
+    for (const b of STORY_BEATS.filter((x) => x.chapter === 9)) markStoryBeatCompleted(save, b.id);
+    save.flags.biomeSeals.VerdantScriptorium = true;
+    expect(getCurrentQuestObjective(save).chapter).toBe(10);
+
+    // Roguelite Archipelago Expedition spans Acts 7 -> 8 -> 9 -> 10
+    const run = createExpeditionRun(save, {
+      mode: 'archipelago',
+      seed: 3030,
+    });
+    expect(run.mode).toBe('archipelago');
+    expect(run.currentActIndex).toBe(7);
+    expect(run.actMap.biomeId).toBe('CoralScriptReef');
+    expect(advanceToNextAct(save, run)).toBe(true);
+    expect(run.currentActIndex).toBe(8);
+    expect(run.actMap.biomeId).toBe('AmberglassDunes');
+    expect(advanceToNextAct(save, run)).toBe(true);
+    expect(run.currentActIndex).toBe(9);
+    expect(run.actMap.biomeId).toBe('VerdantScriptorium');
+    expect(advanceToNextAct(save, run)).toBe(true);
+    expect(run.currentActIndex).toBe(10);
+    expect(run.actMap.biomeId).toBe('PrismaticSpire');
+    expect(advanceToNextAct(save, run)).toBe(false);
+  }, 30_000);
 });

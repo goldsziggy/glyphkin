@@ -18,7 +18,9 @@ export interface BiomeMetadata {
   levelBand: [number, number];
 }
 
-export const BIOME_ORDER: BiomeId[] = [
+export type ContinentId = 'mainland' | 'archipelago';
+
+export const MAINLAND_BIOME_ORDER: BiomeId[] = [
   'HomeRowMeadows',
   'CanopyReach',
   'SunkenCaverns',
@@ -26,6 +28,22 @@ export const BIOME_ORDER: BiomeId[] = [
   'ClockworkFoundry',
   'InkwellAbyss',
 ];
+
+export const ARCHIPELAGO_BIOME_ORDER: BiomeId[] = [
+  'CoralScriptReef',
+  'AmberglassDunes',
+  'VerdantScriptorium',
+  'PrismaticSpire',
+];
+
+export const BIOME_ORDER: BiomeId[] = [
+  ...MAINLAND_BIOME_ORDER,
+  ...ARCHIPELAGO_BIOME_ORDER,
+];
+
+export function getContinentForBiome(biome: BiomeId): ContinentId {
+  return ARCHIPELAGO_BIOME_ORDER.includes(biome) ? 'archipelago' : 'mainland';
+}
 
 export const BIOME_METADATA: Record<BiomeId, BiomeMetadata> = {
   HomeRowMeadows: {
@@ -124,6 +142,70 @@ export const BIOME_METADATA: Record<BiomeId, BiomeMetadata> = {
     accentHex: '#a78bfa',
     levelBand: [22, 30],
   },
+  CoralScriptReef: {
+    id: 'CoralScriptReef',
+    actIndex: 7,
+    name: 'Coral-Script Reef',
+    keyboardFocusLabel: 'Punctuation & Contractions',
+    wordPackId: 'coral_punctuation',
+    battleBackdropKey: 'bg_coral_script_reef_battle',
+    battleBackdropPath: './assets/backgrounds/coral_script_reef_battle.webp',
+    trailBackdropKey: 'trail_coral_script_reef',
+    trailBackdropPath: './assets/backgrounds/coral_script_reef_trail.webp',
+    exploreMusicTrack: 'coral_script_reef',
+    bossId: 'gk_545',
+    bossName: 'Pelaglyph',
+    accentHex: '#2dd4bf',
+    levelBand: [26, 34],
+  },
+  AmberglassDunes: {
+    id: 'AmberglassDunes',
+    actIndex: 8,
+    name: 'Amberglass Dunes',
+    keyboardFocusLabel: 'Burst Speed & Hand Balance',
+    wordPackId: 'amber_velocity',
+    battleBackdropKey: 'bg_amberglass_dunes_battle',
+    battleBackdropPath: './assets/backgrounds/amberglass_dunes_battle.webp',
+    trailBackdropKey: 'trail_amberglass_dunes',
+    trailBackdropPath: './assets/backgrounds/amberglass_dunes_trail.webp',
+    exploreMusicTrack: 'amberglass_dunes',
+    bossId: 'gk_546',
+    bossName: 'Soliserif',
+    accentHex: '#fb923c',
+    levelBand: [31, 39],
+  },
+  VerdantScriptorium: {
+    id: 'VerdantScriptorium',
+    actIndex: 9,
+    name: 'Verdant Scriptorium',
+    keyboardFocusLabel: 'Multi-Word Phrases & Vocabulary',
+    wordPackId: 'verdant_phrases',
+    battleBackdropKey: 'bg_verdant_scriptorium_battle',
+    battleBackdropPath: './assets/backgrounds/verdant_scriptorium_battle.webp',
+    trailBackdropKey: 'trail_verdant_scriptorium',
+    trailBackdropPath: './assets/backgrounds/verdant_scriptorium_trail.webp',
+    exploreMusicTrack: 'verdant_scriptorium',
+    bossId: 'gk_547',
+    bossName: 'Sylvascript',
+    accentHex: '#4ade80',
+    levelBand: [36, 44],
+  },
+  PrismaticSpire: {
+    id: 'PrismaticSpire',
+    actIndex: 10,
+    name: 'The Prismatic Spire',
+    keyboardFocusLabel: 'Grandmaster Synthesis',
+    wordPackId: 'prismatic_grandmaster',
+    battleBackdropKey: 'bg_prismatic_spire_battle',
+    battleBackdropPath: './assets/backgrounds/prismatic_spire_battle.webp',
+    trailBackdropKey: 'trail_prismatic_spire',
+    trailBackdropPath: './assets/backgrounds/prismatic_spire_trail.webp',
+    exploreMusicTrack: 'prismatic_spire',
+    bossId: 'gk_548',
+    bossName: 'Prismaxis',
+    accentHex: '#f472b6',
+    levelBand: [41, 50],
+  },
 };
 
 export function getBiomeByActIndex(actIndex: number): BiomeMetadata {
@@ -159,6 +241,17 @@ export const ENDGAME_MYTHICAL_IDS: string[] = [
   'gk_358',
   'gk_359',
   'gk_360',
+  'gk_557',
+  'gk_558',
+  'gk_559',
+  'gk_560',
+];
+
+export const ARCHIPELAGO_MYTHICAL_IDS: string[] = [
+  'gk_557',
+  'gk_558',
+  'gk_559',
+  'gk_560',
 ];
 
 export const ALPHA_WARDEN_IDS: string[] = [
@@ -174,6 +267,14 @@ export const ALPHA_WARDEN_IDS: string[] = [
   'gk_334',
   'gk_335',
   'gk_336',
+  'gk_549',
+  'gk_550',
+  'gk_551',
+  'gk_552',
+  'gk_553',
+  'gk_554',
+  'gk_555',
+  'gk_556',
 ];
 
 export const ASCENSION_ACE_IDS: string[] = [
@@ -345,6 +446,30 @@ export const DEFAULT_BIOME_SPAWNS: Record<BiomeId, BiomeSpawnEntry[]> = {
     ...buildSubRouteWildSpawns('6C', 10),
     { monsterId: 'gk_111', weight: 100, minLevel: 28, maxLevel: 28, zone: 'boss' },
   ],
+  CoralScriptReef: [
+    ...buildSubRouteWildSpawns('7A', 14),
+    ...buildSubRouteWildSpawns('7B', 11),
+    ...buildSubRouteWildSpawns('7C', 10),
+    { monsterId: 'gk_545', weight: 100, minLevel: 34, maxLevel: 34, zone: 'boss' },
+  ],
+  AmberglassDunes: [
+    ...buildSubRouteWildSpawns('8A', 14),
+    ...buildSubRouteWildSpawns('8B', 11),
+    ...buildSubRouteWildSpawns('8C', 10),
+    { monsterId: 'gk_546', weight: 100, minLevel: 39, maxLevel: 39, zone: 'boss' },
+  ],
+  VerdantScriptorium: [
+    ...buildSubRouteWildSpawns('9A', 14),
+    ...buildSubRouteWildSpawns('9B', 11),
+    ...buildSubRouteWildSpawns('9C', 10),
+    { monsterId: 'gk_547', weight: 100, minLevel: 44, maxLevel: 44, zone: 'boss' },
+  ],
+  PrismaticSpire: [
+    ...buildSubRouteWildSpawns('10A', 14),
+    ...buildSubRouteWildSpawns('10B', 11),
+    ...buildSubRouteWildSpawns('10C', 10),
+    { monsterId: 'gk_548', weight: 100, minLevel: 50, maxLevel: 50, zone: 'boss' },
+  ],
 };
 
 export const BIOME_WORD_PACK_MAP: Record<BiomeId, string> = {
@@ -354,6 +479,10 @@ export const BIOME_WORD_PACK_MAP: Record<BiomeId, string> = {
   TwinPeakCitadel: 'shift_caps',
   ClockworkFoundry: 'foundry_symbols',
   InkwellAbyss: 'inkwell_lexicon',
+  CoralScriptReef: 'coral_punctuation',
+  AmberglassDunes: 'amber_velocity',
+  VerdantScriptorium: 'verdant_phrases',
+  PrismaticSpire: 'prismatic_grandmaster',
 };
 
 export function getDefaultBiomeTable(biomeId: BiomeId): BiomeSpawnTable {
@@ -371,6 +500,10 @@ export const BIOME_SPAWN_TABLES: Record<BiomeId, BiomeSpawnTable> = {
   TwinPeakCitadel: getDefaultBiomeTable('TwinPeakCitadel'),
   ClockworkFoundry: getDefaultBiomeTable('ClockworkFoundry'),
   InkwellAbyss: getDefaultBiomeTable('InkwellAbyss'),
+  CoralScriptReef: getDefaultBiomeTable('CoralScriptReef'),
+  AmberglassDunes: getDefaultBiomeTable('AmberglassDunes'),
+  VerdantScriptorium: getDefaultBiomeTable('VerdantScriptorium'),
+  PrismaticSpire: getDefaultBiomeTable('PrismaticSpire'),
 };
 
 export function getSubRouteSpawnTable(subRouteId: SubRouteId): BiomeSpawnTable {

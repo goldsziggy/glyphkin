@@ -25,7 +25,12 @@ export type MusicTrackId =
   | 'meadow_living_breeze_96bpm'
   | 'rival_pip_duel_122bpm'
   | 'shifting_margins_groove_126bpm'
-  | 'first_codex_finale_140bpm';
+  | 'first_codex_finale_140bpm'
+  // 4 v3.0 Unbound Archipelago Regional Exploration Themes
+  | 'coral_script_reef'
+  | 'amberglass_dunes'
+  | 'verdant_scriptorium'
+  | 'prismatic_spire';
 
 export type SfxId =
   // 31 Base SFX
@@ -307,6 +312,10 @@ const MUSIC_FILE_MAP: Record<MusicTrackId, string> = {
   rival_pip_duel_122bpm: './assets/audio/music/rival_pip_duel_122bpm.ogg',
   shifting_margins_groove_126bpm: './assets/audio/music/shifting_margins_groove_126bpm.ogg',
   first_codex_finale_140bpm: './assets/audio/music/first_codex_finale_140bpm.ogg',
+  coral_script_reef: './assets/audio/music/coral_script_reef.ogg',
+  amberglass_dunes: './assets/audio/music/amberglass_dunes.ogg',
+  verdant_scriptorium: './assets/audio/music/verdant_scriptorium.ogg',
+  prismatic_spire: './assets/audio/music/prismatic_spire.ogg',
 };
 
 const MUSIC_FALLBACK_MAP: Partial<Record<MusicTrackId, MusicTrackId[]>> = {
@@ -322,6 +331,10 @@ const MUSIC_FALLBACK_MAP: Partial<Record<MusicTrackId, MusicTrackId[]>> = {
   trainer_eyes_meet: ['battle_early_rhodes_114bpm', 'battle_theme'],
   victory_trainer_fanfare: ['sanctuary_meadows', 'title_dojo'],
   victory_gym_seal_anthem: ['victory_trainer_fanfare', 'sanctuary_meadows'],
+  coral_script_reef: ['canopy_reach', 'sanctuary_meadows'],
+  amberglass_dunes: ['citadel_foundry', 'sunken_caverns'],
+  verdant_scriptorium: ['sanctuary_meadows', 'canopy_reach'],
+  prismatic_spire: ['inkwell_abyss', 'first_codex_finale_140bpm'],
 };
 
 const CROSSFADE_DURATION_SEC = 0.35;

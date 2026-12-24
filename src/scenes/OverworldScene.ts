@@ -5,13 +5,31 @@ import type {
   BiomeId,
   CharacterDirection,
   PlayerSaveData,
+  TrainerPersonaDef,
   ZoneBuildingMarker,
   ZoneInfoSnapshot,
 } from '../types';
-import { ensureSaveEconomy, isCalmBellActive } from '../economy/economyEngine';
+import {
+  computeDojoClinicFee,
+  ensureSaveEconomy,
+  getOwnedEvolutionCatalysts,
+  getTotalCaptureOrbs,
+  isCalmBellActive,
+} from '../economy/economyEngine';
+import {
+  findCatalystEvolutionTarget,
+  resolveEvolutionTarget,
+} from '../data/evolutionCatalog';
 import { openTownStoreModal } from '../ui/TownStoreModal';
+import { openLexidexViewerModal } from '../ui/LexidexViewerModal';
+import { playEvolutionSequence } from '../ui/EvolutionCutscene';
 import { contentRegistry } from '../data/registry';
-import { BIOME_ORDER, BIOME_WORD_PACK_MAP } from '../data/biomes';
+import {
+  BIOME_ORDER,
+  BIOME_WORD_PACK_MAP,
+  getContinentForBiome,
+  type ContinentId,
+} from '../data/biomes';
 import { createNewSave, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
@@ -50,6 +68,9 @@ import {
   ALL_OVERWORLD_MAP_PATHS,
   ALL_OVERWORLD_MAPS,
   ALL_WORLD_TOWNS,
+  ARCHIPELAGO_ROUTE_ORDER,
+  ARCHIPELAGO_TOWN_CONNECTIONS,
+  ARCHIPELAGO_TOWN_ORDER,
   DOJO_INTERIOR_KEY,
   DOJO_INTERIOR_PATH,
   DOJO_INTERIOR_POINTS,
@@ -58,10 +79,15 @@ import {
   GYM_INTERIOR_POINTS,
   INTERIOR_H,
   INTERIOR_W,
+  MAINLAND_ROUTE_ORDER,
+  MAINLAND_TOWN_ORDER,
   REGION_H,
   REGION_W,
+  WORLD_ARCHIPELAGO_MAP_PATH,
   WORLD_REGIONS,
   WORLD_REGION_MAP_PATH,
+  WORLD_ROUTE_ORDER,
+  WORLD_ROUTES,
   WORLD_TOWN_CONNECTIONS,
   WORLD_TOWN_ORDER,
   computeTrainerRematchSpec,
@@ -69,6 +95,7 @@ import {
   getLocalWildSpeciesIds,
   getNextMythicalId,
   getOverworldMapConfig,
+  getRegionMonsterRoster,
   getRegionUnlockRequirement,
   getTrainerWinCount,
   hasRegionSeal,
@@ -538,6 +565,31 @@ function ensureOverworldStyles(): void {
       box-shadow: inset 0 1px 0 rgba(255, 232, 158, 0.25);
       white-space: nowrap;
     }
+    .gk-orbs-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #3e1d26 0%, #241016 100%);
+      border: 2px solid #ef7670;
+      color: #ffe0de;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 90ms ease, border-color 110ms ease;
+    }
+    .gk-orbs-pill:hover {
+      transform: translateY(-1px);
+      border-color: #ffb2ad;
+    }
+    .gk-orbs-pill.empty {
+      background: linear-gradient(180deg, #571919 0%, #330f0f 100%);
+      border-color: #ff5c5c;
+      color: #ffd0cc;
+    }
     .gk-nibs-unit {
       font-size: 10px;
       letter-spacing: 0.08em;
@@ -595,32 +647,63 @@ function ensureOverworldStyles(): void {
       text-align: center;
     }
     /* Interactive Pokémon Town Map Modal (Direction C Carved Walnut Frame) */
+    @keyframes gkBeaconPulse {
+      0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0.92; }
+      75% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
+      100% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
+    }
+    @keyframes gkBeaconBob {
+      0%, 100% { transform: translate(-50%, 0); }
+      50% { transform: translate(-50%, -5px); }
+    }
     .gk-worldmap-shell {
-      width: min(1040px, 96vw);
-      max-height: min(700px, 94vh);
+      width: min(1140px, 97vw);
+      max-height: min(740px, 95vh);
       display: flex;
       flex-direction: column;
-      padding: 14px 16px 16px;
-      gap: 12px;
+      padding: 12px 15px 14px;
+      gap: 10px;
       overflow: hidden;
       background: #1b2a3c !important;
       border-style: solid !important;
-      border-width: 24px !important;
-      border-image: url('./assets/ui/tray_frame.webp') 52 / 24px stretch !important;
+      border-width: 22px !important;
+      border-image: url('./assets/ui/tray_frame.webp') 52 / 22px stretch !important;
       border-radius: 18px !important;
       box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
     }
+    .gk-worldmap-loc-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #1d4a34 0%, #122e20 100%);
+      border: 2px solid #3cf08c;
+      color: #e4fff0;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      box-shadow: 0 2px 8px rgba(34, 214, 118, 0.25);
+    }
     .gk-worldmap-grid {
       display: grid;
-      grid-template-columns: 1.55fr 1fr;
-      gap: 14px;
+      grid-template-columns: 1.38fr 1.08fr;
+      gap: 13px;
       align-items: stretch;
       min-height: 0;
+      flex: 1;
     }
-    @media (max-width: 820px) {
+    @media (max-width: 860px) {
       .gk-worldmap-grid {
         grid-template-columns: 1fr;
+        overflow-y: auto;
       }
+    }
+    .gk-worldmap-canvas-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
     }
     .gk-worldmap-canvas {
       position: relative;
@@ -629,15 +712,34 @@ function ensureOverworldStyles(): void {
       background: #141d29;
       border: 3px solid var(--gk-brass-mid);
       border-radius: 8px;
-      overflow: hidden;
+      overflow: visible;
       box-shadow: inset 0 0 0 2px #10161f;
     }
-    .gk-worldmap-canvas img {
+    .gk-worldmap-canvas-bg {
+      position: absolute;
+      inset: 0;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .gk-worldmap-canvas-bg img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
       image-rendering: auto;
+    }
+    .gk-worldmap-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: #131c28;
+      border: 1.5px solid #35475e;
+      font-size: 10.5px;
+      color: #b7cae0;
     }
     .gk-worldmap-routes {
       position: absolute;
@@ -650,13 +752,13 @@ function ensureOverworldStyles(): void {
       position: absolute;
       transform: translate(-50%, -50%);
       min-width: 30px;
-      height: 28px;
-      padding: 0 8px;
-      border-radius: 14px;
+      height: 26px;
+      padding: 0 7px;
+      border-radius: 13px;
       border: 2px solid #f5efe0;
       background: #1e2a3a;
       color: #f5efe0;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 800;
       letter-spacing: 0.03em;
       cursor: pointer;
@@ -667,74 +769,314 @@ function ensureOverworldStyles(): void {
       box-shadow: 0 3px 0 #0e141c;
       transition: transform 100ms ease, border-color 100ms ease;
       white-space: nowrap;
+      z-index: 4;
     }
     .gk-map-pin.outpost {
-      height: 23px;
-      padding: 0 7px;
-      border-radius: 12px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 11px;
       font-size: 9.5px;
       background: #172736;
       border-color: #93c4e6;
       color: #dff1ff;
     }
+    .gk-map-pin-dex {
+      font-family: var(--gk-font-mono, monospace);
+      font-size: 8.5px;
+      padding: 1px 4px;
+      border-radius: 999px;
+      background: rgba(12, 19, 28, 0.85);
+      color: #95f2bc;
+      border: 1px solid rgba(92, 214, 146, 0.45);
+    }
+    .gk-map-route-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: 999px;
+      border: 2px solid #f7c95c;
+      background: #23331f;
+      color: #ffe89e;
+      font-family: var(--gk-font-mono, monospace);
+      font-size: 8.5px;
+      font-weight: 900;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 0 #0e141c;
+      transition: transform 100ms ease, border-color 100ms ease;
+      z-index: 3;
+    }
+    .gk-map-route-pin:hover {
+      transform: translate(-50%, -50%) scale(1.18);
+      z-index: 9;
+    }
+    .gk-map-route-pin.selected {
+      border-color: #3cf08c;
+      background: #1c4d32;
+      box-shadow: 0 0 0 3px rgba(60, 240, 140, 0.45), 0 2px 0 #0e141c;
+      z-index: 8;
+    }
+    .gk-map-route-pin.locked {
+      background: #1a2029;
+      border-color: #5e6d80;
+      color: #7d8da1;
+    }
     .gk-map-pin:hover {
       transform: translate(-50%, -50%) scale(1.08);
-      z-index: 6;
+      z-index: 9;
     }
     .gk-map-pin.selected {
       border-color: #2ee877;
       box-shadow: 0 0 0 3px rgba(46, 232, 119, 0.45), 0 3px 0 #0e141c;
-      z-index: 5;
+      z-index: 7;
     }
-    .gk-map-pin.current {
+    .gk-map-pin.current,
+    .gk-map-route-pin.current {
       border-color: #ffd754;
-      background: #2b4a33;
-      z-index: 4;
+      background: #225438;
+      box-shadow: 0 0 0 3px rgba(255, 215, 84, 0.55), 0 3px 0 #0e141c;
+      z-index: 6;
     }
     .gk-map-pin.locked {
       background: #1a1f28;
       border-color: #5e6d80;
       color: #96a7bc;
     }
-    .gk-habitat-strip {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-top: 4px;
+    /* Unmistakable Animated Player Location Beacon */
+    .gk-map-player-beacon {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 15;
     }
-    .gk-habitat-chip {
+    .gk-map-beacon-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 3px solid #3cf08c;
+      background: rgba(60, 240, 140, 0.16);
+      animation: gkBeaconPulse 1.75s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+    }
+    .gk-map-beacon-ring.delay {
+      border-color: #ffd754;
+      animation-delay: 0.85s;
+    }
+    .gk-map-beacon-tag {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 3px 6px 3px 4px;
+      padding: 2px 7px 2px 3px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffdf6b 0%, #e5a928 100%);
+      border: 2px solid #16221c;
+      color: #161f1a;
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+      animation: gkBeaconBob 1.35s ease-in-out infinite;
+    }
+    .gk-map-beacon-tag::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      transform: translateX(-50%);
+      border-width: 6px 5px 0 5px;
+      border-style: solid;
+      border-color: #e5a928 transparent transparent transparent;
+    }
+    .gk-map-beacon-avatar {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #182633;
+      border: 1.5px solid #16221c;
+      object-fit: cover;
+      image-rendering: pixelated;
+    }
+    /* Region Monster Roster UI inside Inspector */
+    .gk-map-roster-box {
+      background: #121a25;
+      border: 1.5px solid #35475e;
+      border-radius: 7px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-height: 0;
+      flex: 1;
+    }
+    .gk-map-progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #0d131c;
+      border: 1px solid #33465d;
+      overflow: hidden;
+    }
+    .gk-map-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #28d97c 0%, #72f5ad 60%, #ffe066 100%);
+      border-radius: 999px;
+    }
+    .gk-map-filter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .gk-map-pill-group {
+      display: inline-flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .gk-map-filter-btn {
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid #445973;
+      background: #1a2534;
+      color: #a9bed6;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .gk-map-filter-btn.active {
+      background: #214536;
+      border-color: #3cf08c;
+      color: #dbffea;
+    }
+    .gk-roster-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+      overflow-y: auto;
+      max-height: 220px;
+      padding-right: 3px;
+    }
+    .gk-roster-grid::-webkit-scrollbar {
+      width: 6px;
+    }
+    .gk-roster-grid::-webkit-scrollbar-track {
+      background: #0e151f;
+      border-radius: 4px;
+    }
+    .gk-roster-grid::-webkit-scrollbar-thumb {
+      background: #485d77;
+      border-radius: 4px;
+    }
+    .gk-roster-card {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: #182332;
+      border: 1.5px solid #34475e;
+      min-width: 0;
+    }
+    .gk-roster-card.caught {
+      background: #142b22;
+      border-color: #3ec47c;
+    }
+    .gk-roster-card.pristine {
+      background: linear-gradient(180deg, #2d2614 0%, #1d190e 100%);
+      border-color: #f0c259;
+    }
+    .gk-roster-card.seen {
+      background: #23221c;
+      border-color: #c29b4a;
+    }
+    .gk-roster-icon {
+      width: 30px;
+      height: 30px;
       border-radius: 5px;
-      background: #192434;
-      border: 1px solid #3c5069;
-      font-size: 10.5px;
-      font-weight: 700;
-      color: #dce8f7;
+      background: #101722;
+      border: 1px solid #2e4056;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
     }
-    .gk-habitat-chip.caught {
-      border-color: #46b877;
-      background: #162e24;
-      color: #c8f7da;
-    }
-    .gk-habitat-chip img {
-      width: 24px;
-      height: 24px;
+    .gk-roster-icon img {
+      width: 28px;
+      height: 28px;
       image-rendering: pixelated;
       object-fit: contain;
+    }
+    .gk-roster-meta {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .gk-roster-name {
+      font-size: 11px;
+      font-weight: 800;
+      color: #f3ede0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gk-roster-sub {
+      font-size: 9.5px;
+      color: #9ab0c9;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gk-roster-badge {
+      font-family: var(--gk-font-mono, monospace);
+      font-size: 8.5px;
+      font-weight: 900;
+      padding: 1px 4px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .gk-roster-badge.caught {
+      background: #194d32;
+      color: #9effc7;
+    }
+    .gk-roster-badge.pristine {
+      background: #4f3a11;
+      color: #ffe89e;
+    }
+    .gk-roster-badge.seen {
+      background: #473717;
+      color: #ffde8a;
+    }
+    .gk-roster-badge.missing {
+      background: #232f40;
+      color: #8fa4bd;
     }
     .gk-worldmap-inspector {
       background: #17212e;
       border: 2px solid #485b73;
       border-radius: 8px;
-      padding: 12px 14px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       overflow-y: auto;
+      min-height: 0;
     }
     .gk-dialog-box {
       width: min(640px, 94vw);
@@ -1011,8 +1353,16 @@ export class OverworldScene extends Phaser.Scene {
       }
 
       if (battleResult.outcome === 'lost') {
-        // Classic Pokémon blackout-to-Center loop: heal 100% HP & cleanse Ink Blot inside local Town Dojo!
-        this.healPartyFully();
+        const autoHealOn = Boolean(
+          this.save.settings?.autoHealAfterBattle || this.save.settings?.cozyMode
+        );
+        if (autoHealOn) {
+          this.healPartyFully();
+        } else if (this.save.party[0] && this.save.party[0].currentHp <= 0) {
+          // Default difficulty blackout: only stabilize lead to 35% HP; rest stay fainted until revived!
+          this.save.party[0].currentHp = Math.max(1, Math.ceil(this.save.party[0].maxHp * 0.35));
+          void saveStore.save(this.save);
+        }
         const localTownBiome = getOverworldMapConfig(this.currentMapId).biomeId;
         const townRegion = WORLD_REGIONS[localTownBiome];
         this.currentMapId = localTownBiome;
@@ -1160,49 +1510,65 @@ export class OverworldScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.cleanup());
 
-    // Show post-battle summary if returning from combat
+    // Show post-battle summary (and Pokémon-style Evolution Mini Cutscenes!) if returning from combat
     if (battleResult) {
       this.setHudVisible(false);
+      const finishPostBattle = () => {
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+        this.refreshHud();
+        this.refreshFollowerTexture();
+        if (this.viewMode === 'gym') {
+          this.renderCurrentView();
+        } else if (this.viewMode === 'exterior') {
+          this.rebuildStoryActors();
+        }
+
+        if (completedStoryBeat?.battle?.victoryDialogue?.length) {
+          this.openStoryDialogueModal(completedStoryBeat.battle.victoryDialogue, () => {
+            this.rebuildStoryActors();
+            this.refreshHud();
+            this.checkAutoEnterStoryBeats();
+          });
+          return;
+        }
+
+        if (sealJustEarned) {
+          const total = getEarnedSealCount(this.save);
+          this.showToast(
+            `★ Earned the ${sealJustEarned.sealName}! (${total}/6 Gym Seals — check [M] World Map for newly unlocked routes!)`,
+            5200
+          );
+        } else if (battleResult.outcome === 'lost') {
+          const dojoLabel =
+            WORLD_REGIONS[this.currentBiome].dojoDoor?.label ??
+            `${WORLD_REGIONS[this.currentBiome].townName} Dojo`;
+          const autoHealOn = Boolean(
+            this.save.settings?.autoHealAfterBattle || this.save.settings?.cozyMode
+          );
+          this.showToast(
+            autoHealOn
+              ? `Restored at ${dojoLabel} — 100% HP & Ink Blot cleansed!`
+              : `Returned to ${dojoLabel} — lead stabilized at 35% HP. Stock up on Potions & Revives at the Market!`,
+            4200
+          );
+        } else {
+          this.checkAutoEnterStoryBeats();
+        }
+      };
+
       this.activeOverlay = openPostBattleSummary({
         result: battleResult,
         homeRowSealJustEarned,
         onDismiss: () => {
           this.activeOverlay = null;
-          this.setHudVisible(true);
-          this.refreshHud();
-          this.refreshFollowerTexture();
-          if (this.viewMode === 'gym') {
-            this.renderCurrentView();
-          } else if (this.viewMode === 'exterior') {
-            this.rebuildStoryActors();
-          }
-
-          if (completedStoryBeat?.battle?.victoryDialogue?.length) {
-            this.openStoryDialogueModal(completedStoryBeat.battle.victoryDialogue, () => {
-              this.rebuildStoryActors();
-              this.refreshHud();
-              this.checkAutoEnterStoryBeats();
+          if (battleResult.evolutions && battleResult.evolutions.length > 0) {
+            void playEvolutionSequence(battleResult.evolutions).then(() => {
+              if (!this.cleanedUp) finishPostBattle();
             });
             return;
           }
-
-          if (sealJustEarned) {
-            const total = getEarnedSealCount(this.save);
-            this.showToast(
-              `★ Earned the ${sealJustEarned.sealName}! (${total}/6 Gym Seals — check [M] World Map for newly unlocked routes!)`,
-              5200
-            );
-          } else if (battleResult.outcome === 'lost') {
-            const dojoLabel =
-              WORLD_REGIONS[this.currentBiome].dojoDoor?.label ??
-              `${WORLD_REGIONS[this.currentBiome].townName} Dojo`;
-            this.showToast(
-              `Restored at ${dojoLabel} — 100% HP & Ink Blot cleansed!`,
-              3800
-            );
-          } else {
-            this.checkAutoEnterStoryBeats();
-          }
+          finishPostBattle();
         },
       });
     } else {
@@ -3154,10 +3520,17 @@ export class OverworldScene extends Phaser.Scene {
           <span class="gk-mono" data-role="nibs-count">120</span>
           <span class="gk-nibs-unit">NIBS</span>
         </div>
+        <button class="gk-orbs-pill" data-action="open-menu" data-role="orbs-pill" title="Capture Orbs carried — Buy more at any Town Scribe Market">
+          <span>🔴</span>
+          <span class="gk-mono" data-role="orbs-count">×5</span>
+        </button>
+        <button class="gk-btn gk-btn-sm gk-btn-amber" data-action="open-menu" data-role="evolve-ready-pill" style="display:none;padding:3px 8px;font-size:10.5px;font-weight:900;" title="A Glyphkin in your party is ready to evolve! Click to open Party.">
+          ✦ EVOLVE!
+        </button>
         <div class="gk-hud-divider"></div>
-        <button class="gk-lexidex-btn" data-action="open-lexidex" title="Open 120-Entry Lexidex">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:var(--gk-brass-light);">LEXIDEX</div>
-          <div class="gk-mono" style="font-size:13px;font-weight:800;" data-role="lexidex-count">1/120</div>
+        <button class="gk-lexidex-btn" data-action="open-lexidex" title="Open Illustrated Lexidex Encyclopedia (L)">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:var(--gk-brass-light);">[L] LEXIDEX</div>
+          <div class="gk-mono" style="font-size:13px;font-weight:800;" data-role="lexidex-count">1/560</div>
         </button>
         <button class="gk-btn gk-btn-sm gk-btn-amber" data-action="open-map">[M] MAP</button>
         <button class="gk-btn gk-btn-sm" data-action="open-menu">[ESC] MENU</button>
@@ -3171,6 +3544,8 @@ export class OverworldScene extends Phaser.Scene {
         <span><span class="gk-keycap" style="height:18px;font-size:10px;">SPACE</span> = INTERACT</span>
         <span style="opacity:0.45;">·</span>
         <span><span class="gk-keycap" style="height:18px;font-size:10px;">M</span> = WORLD MAP</span>
+        <span style="opacity:0.45;">·</span>
+        <span><span class="gk-keycap" style="height:18px;font-size:10px;">L</span> = LEXIDEX</span>
         <span style="opacity:0.45;">·</span>
         <span><span class="gk-keycap" style="height:18px;font-size:10px;">ESC</span> = MENU</span>
       </div>
@@ -3190,7 +3565,7 @@ export class OverworldScene extends Phaser.Scene {
 
     hud.querySelector('[data-action="open-lexidex"]')?.addEventListener('click', () => {
       if (!this.activeOverlay && !this.transitioning) {
-        this.openPauseMenu('lexidex');
+        this.openLexidexEncyclopedia();
       }
     });
 
@@ -3248,9 +3623,41 @@ export class OverworldScene extends Phaser.Scene {
       nibsCountEl.textContent = String(ensureSaveEconomy(this.save).copperNibs);
     }
 
+    const totalOrbs = getTotalCaptureOrbs(this.save);
+    const orbsCountEl = this.hudEl.querySelector('[data-role="orbs-count"]');
+    const orbsPillEl = this.hudEl.querySelector('[data-role="orbs-pill"]');
+    if (orbsCountEl) {
+      orbsCountEl.textContent = `×${totalOrbs}`;
+    }
+    if (orbsPillEl) {
+      orbsPillEl.classList.toggle('empty', totalOrbs <= 0);
+      orbsPillEl.setAttribute(
+        'title',
+        totalOrbs > 0
+          ? `${totalOrbs} Capture Orb${totalOrbs === 1 ? '' : 's'} in Satchel — Click to view Satchel`
+          : '0 Capture Orbs left! Visit any Town Scribe Market to buy Glyph Orbs.'
+      );
+    }
+
     const sealCountEl = this.hudEl.querySelector('[data-role="seal-count"]');
     if (sealCountEl) {
-      sealCountEl.textContent = `${getEarnedSealCount(this.save)}/6`;
+      sealCountEl.textContent = `${getEarnedSealCount(this.save)}/${BIOME_ORDER.length}`;
+    }
+
+    const evoReadyEl = this.hudEl.querySelector<HTMLButtonElement>('[data-role="evolve-ready-pill"]');
+    if (evoReadyEl) {
+      const ownedCatalysts = getOwnedEvolutionCatalysts(this.save).map((c) => c.item.id);
+      const readyCount = this.save.party.filter((m) => {
+        const def = contentRegistry.getMonster(m.monsterId);
+        if (!def) return false;
+        return Boolean(
+          resolveEvolutionTarget(m, def) || findCatalystEvolutionTarget(m, def, ownedCatalysts)
+        );
+      }).length;
+      evoReadyEl.style.display = readyCount > 0 ? 'inline-flex' : 'none';
+      if (readyCount > 0) {
+        evoReadyEl.textContent = readyCount > 1 ? `✦ EVOLVE (${readyCount})!` : '✦ EVOLVE!';
+      }
     }
 
     const quest = getCurrentQuestObjective(this.save);
@@ -3364,9 +3771,12 @@ export class OverworldScene extends Phaser.Scene {
     backdrop.setAttribute('aria-modal', 'true');
     backdrop.setAttribute('aria-label', 'Glyphkin World Region Map');
 
-    let selectedTownId: TownMapId = isTownMap(this.currentMapId)
-      ? this.currentMapId
-      : this.currentBiome;
+    let selectedMapId: OverworldMapId = this.currentMapId;
+    let activeContinent: ContinentId = getContinentForBiome(
+      getOverworldMapConfig(this.currentMapId).biomeId
+    );
+    let rosterScope: 'local' | 'core' | 'all' = isWildernessRouteMap(this.currentMapId) ? 'local' : 'all';
+    let rosterFilter: 'all' | 'caught' | 'missing' = 'all';
     let closed = false;
 
     const cleanup = () => {
@@ -3401,20 +3811,53 @@ export class OverworldScene extends Phaser.Scene {
     const earnedSeals = getEarnedSealCount(this.save);
     const visitedMaps = getVisitedMaps(this.save);
     const quest = getCurrentQuestObjective(this.save);
+    const currentCfg = getOverworldMapConfig(this.currentMapId);
+    const playerPresetId = this.save.playerAppearance?.presetId || 'boy_cobalt';
+    const playerChar = contentRegistry.getCharacter(playerPresetId);
+    const playerPortrait = playerChar?.portraitPath ?? './assets/characters/boy_cobalt_portrait.webp';
+    const currentWhereSuffix =
+      this.viewMode === 'dojo'
+        ? ' · Inside Scribe Dojo'
+        : this.viewMode === 'gym'
+          ? ' · Inside Gym'
+          : isWildernessRouteMap(this.currentMapId)
+            ? ' · Wild Route'
+            : ' · Safe Town';
+
+    const ELEMENT_DOT: Record<string, string> = {
+      Ember: '#ff7b3b',
+      Tide: '#48b3ff',
+      Volt: '#ffd43b',
+      Terra: '#65c957',
+      Gloom: '#a78bfa',
+    };
 
     const renderMap = () => {
-      const town = ALL_WORLD_TOWNS[selectedTownId];
-      const biomeRegion = WORLD_REGIONS[town.biomeId];
-      const isGymCity = Boolean(town.gymDoor);
-      const unlocked = isRegionUnlocked(this.save, town.biomeId);
+      const selectedCfg = getOverworldMapConfig(selectedMapId);
+      const selectedIsTown = isTownMap(selectedMapId);
+      const selectedIsRoute = isWildernessRouteMap(selectedMapId);
+      const biomeRegion = WORLD_REGIONS[selectedCfg.biomeId];
+      const isGymCity = Boolean(selectedCfg.gymDoor);
+      const unlocked = isRegionUnlocked(this.save, selectedCfg.biomeId);
       const visited =
-        visitedMaps.has(selectedTownId) || Boolean(this.save.settings?.veteranMode);
-      const canFastTravel = unlocked && visited;
-      const sealEarned = hasRegionSeal(this.save, town.biomeId);
-      const reqSeals = getRegionUnlockRequirement(town.biomeId);
-      const isHere = this.currentMapId === selectedTownId && this.viewMode === 'exterior';
+        visitedMaps.has(selectedMapId) || Boolean(this.save.settings?.veteranMode);
+      const canFastTravel = selectedIsTown && unlocked && visited;
+      const sealEarned = hasRegionSeal(this.save, selectedCfg.biomeId);
+      const reqSeals = getRegionUnlockRequirement(selectedCfg.biomeId);
+      const isHere = this.currentMapId === selectedMapId;
+      const playerContinent = getContinentForBiome(currentCfg.biomeId);
+      const isArchipelagoTab = activeContinent === 'archipelago';
+      const activeTownOrder = isArchipelagoTab ? ARCHIPELAGO_TOWN_ORDER : MAINLAND_TOWN_ORDER;
+      const activeRouteOrder = isArchipelagoTab ? ARCHIPELAGO_ROUTE_ORDER : MAINLAND_ROUTE_ORDER;
+      const activeConnections = isArchipelagoTab
+        ? ARCHIPELAGO_TOWN_CONNECTIONS
+        : WORLD_TOWN_CONNECTIONS;
+      const activeAtlasPath = isArchipelagoTab
+        ? WORLD_ARCHIPELAGO_MAP_PATH
+        : WORLD_REGION_MAP_PATH;
+      const routeStartNum = isArchipelagoTab ? 13 : 1;
 
-      const svgLines = WORLD_TOWN_CONNECTIONS.map(([fromId, toId]) => {
+      const svgLines = activeConnections.map(([fromId, toId]) => {
         const a = ALL_WORLD_TOWNS[fromId].worldMapPin;
         const b = ALL_WORLD_TOWNS[toId].worldMapPin;
         const routeOpen =
@@ -3432,20 +3875,34 @@ export class OverworldScene extends Phaser.Scene {
         `;
       }).join('');
 
-      const pinButtons = WORLD_TOWN_ORDER.map((townId) => {
+      // Pre-compute caught totals per biome for Gym City badges
+      const biomeRosterCache = new Map<BiomeId, ReturnType<typeof getRegionMonsterRoster>>();
+      const getCachedRegionSummary = (mId: OverworldMapId) => {
+        const cfg = getOverworldMapConfig(mId);
+        const spawns = contentRegistry.getBiomeSpawns(cfg.biomeId);
+        if (isTownMap(mId) && cfg.gymDoor) {
+          let cached = biomeRosterCache.get(cfg.biomeId);
+          if (!cached) {
+            cached = getRegionMonsterRoster(mId, spawns, this.save);
+            biomeRosterCache.set(cfg.biomeId, cached);
+          }
+          return cached;
+        }
+        return getRegionMonsterRoster(mId, spawns, this.save);
+      };
+
+      const pinButtons = activeTownOrder.map((townId) => {
         const t = ALL_WORLD_TOWNS[townId];
         const pinIsGymCity = Boolean(t.gymDoor);
         const pinUnlocked = isRegionUnlocked(this.save, t.biomeId);
         const pinVisited = visitedMaps.has(townId) || Boolean(this.save.settings?.veteranMode);
         const pinSeal = pinIsGymCity && hasRegionSeal(this.save, t.biomeId);
-        const isCurrentTown =
-          this.currentMapId === townId ||
-          (!isTownMap(this.currentMapId) && pinIsGymCity && t.biomeId === this.currentBiome);
+        const isExactHere = this.currentMapId === townId;
         const classes = [
           'gk-map-pin',
           !pinIsGymCity ? 'outpost' : '',
-          townId === selectedTownId ? 'selected' : '',
-          isCurrentTown ? 'current' : '',
+          townId === selectedMapId ? 'selected' : '',
+          isExactHere ? 'current' : '',
           !pinUnlocked ? 'locked' : '',
         ]
           .filter(Boolean)
@@ -3462,144 +3919,351 @@ export class OverworldScene extends Phaser.Scene {
                 ? '◆'
                 : '◇';
         const shortName = t.townName.split(' ')[0];
+        const gymRoster = pinIsGymCity ? getCachedRegionSummary(townId) : null;
+        const dexBadge =
+          gymRoster && pinUnlocked
+            ? `<span class="gk-map-pin-dex">${gymRoster.regionCaughtCount}/${gymRoster.regionTotalCount}</span>`
+            : '';
         return `
           <button
             class="${classes}"
             data-pin="${townId}"
             style="left:${t.worldMapPin.xPct}%;top:${t.worldMapPin.yPct}%;"
             title="${escapeHtml(t.townName)} (${pinIsGymCity ? 'Gym City' : 'Outpost Town'}) — ${escapeHtml(t.routeLabel)}${
-              pinUnlocked && !pinVisited ? ' (Walk Route to Discover)' : ''
-            }"
+              gymRoster ? ` · Caught ${gymRoster.regionCaughtCount}/${gymRoster.regionTotalCount}` : ''
+            }${pinUnlocked && !pinVisited ? ' (Walk Route to Discover)' : ''}"
           >
             <span style="color:${pinSeal ? '#ffd754' : t.accentHex};">${icon}</span>
             <span>${escapeHtml(shortName)}</span>
+            ${dexBadge}
           </button>
         `;
       }).join('');
 
-      const statusBadgeText =
-        isGymCity && sealEarned
-          ? `★ ${escapeHtml(town.sealName)}`
+      const routeButtons = activeRouteOrder.map((routeId, rIdx) => {
+        const r = WORLD_ROUTES[routeId];
+        const rUnlocked = isRegionUnlocked(this.save, r.biomeId);
+        const isExactHere = this.currentMapId === routeId;
+        const classes = [
+          'gk-map-route-pin',
+          routeId === selectedMapId ? 'selected' : '',
+          isExactHere ? 'current' : '',
+          !rUnlocked ? 'locked' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const shortTag = `R${routeStartNum + rIdx}`;
+        return `
+          <button
+            class="${classes}"
+            data-pin="${routeId}"
+            style="left:${r.worldMapPin.xPct}%;top:${r.worldMapPin.yPct}%;"
+            title="${escapeHtml(r.townName)} (${escapeHtml(r.levelRangeLabel)}) — Click to inspect wild Glyphkin on this route"
+          >
+            ${shortTag}
+          </button>
+        `;
+      }).join('');
+
+      // Unmistakable animated Player Beacon right on the player's exact Town OR Wilderness Route!
+      const curPin = currentCfg.worldMapPin;
+      const playerBeaconHtml =
+        playerContinent === activeContinent
+          ? `
+        <div
+          class="gk-map-player-beacon"
+          data-role="player-beacon"
+          style="left:${curPin.xPct}%;top:${curPin.yPct}%;"
+        >
+          <span class="gk-map-beacon-ring"></span>
+          <span class="gk-map-beacon-ring delay"></span>
+          <div class="gk-map-beacon-tag">
+            <img class="gk-map-beacon-avatar" src="${escapeHtml(playerPortrait)}" alt="You" onerror="this.style.display='none';" />
+            <span>YOU</span>
+          </div>
+        </div>
+      `
+          : '';
+
+      const statusBadgeText = isHere
+        ? '📍 YOU ARE HERE'
+        : isGymCity && sealEarned
+          ? `★ ${escapeHtml(selectedCfg.sealName)}`
           : !unlocked
             ? `LOCKED (${reqSeals} SEALS)`
-            : visited
-              ? 'DISCOVERED'
-              : 'ROUTE OPEN · UNVISITED';
+            : selectedIsRoute
+              ? 'WILD ROUTE'
+              : visited
+                ? 'DISCOVERED'
+                : 'ROUTE OPEN · UNVISITED';
 
-      const dojoText = town.dojoDoor?.label ?? `${town.townName} Dojo`;
-      const marketText = town.marketDoor?.label ?? null;
-      const gymText = town.gymDoor?.label ?? null;
-      const localSpeciesIds = getLocalWildSpeciesIds(
-        selectedTownId,
-        contentRegistry.getBiomeSpawns(town.biomeId)
+      const roster = getRegionMonsterRoster(
+        selectedMapId,
+        contentRegistry.getBiomeSpawns(selectedCfg.biomeId),
+        this.save
       );
-      const habitatChipsHtml = localSpeciesIds
-        .map((speciesId) => {
-          const def = contentRegistry.getMonster(speciesId);
-          const dex = this.save.lexidex?.[speciesId];
-          const caught = Boolean(dex?.caught);
-          const seen = Boolean(dex?.seen || caught);
-          const iconPath = seen
-            ? `./assets/icons/${encodeURIComponent(speciesId)}.webp`
-            : `./assets/icons/${encodeURIComponent(speciesId)}_sil.webp`;
-          const label = seen && def ? def.name : '???';
-          return `
-            <span class="gk-habitat-chip ${caught ? 'caught' : ''}" title="${escapeHtml(
-              seen && def ? `${def.name} (${def.element})${caught ? ' · Caught' : ' · Seen'}` : 'Undiscovered Local Wild'
-            )}">
-              <img src="${iconPath}" alt="${escapeHtml(label)}" onerror="this.style.display='none';" />
-              <span>${escapeHtml(label)}${caught ? ' ★' : ''}</span>
-            </span>
-          `;
-        })
-        .join('');
+      const pctCaught =
+        roster.regionTotalCount > 0
+          ? Math.round((roster.regionCaughtCount / roster.regionTotalCount) * 100)
+          : 0;
+
+      // Ensure scope matches Town vs Route capabilities
+      if (selectedIsTown && rosterScope === 'local') {
+        rosterScope = 'core';
+      } else if (selectedIsRoute && rosterScope === 'core') {
+        rosterScope = 'local';
+      }
+
+      const activeScopeEntries =
+        rosterScope === 'local'
+          ? roster.localSpecies
+          : rosterScope === 'core'
+            ? roster.coreSpecies
+            : roster.regionSpecies;
+
+      const filteredEntries = activeScopeEntries.filter((entry) => {
+        if (rosterFilter === 'caught') return entry.caught;
+        if (rosterFilter === 'missing') return !entry.caught;
+        return true;
+      });
+
+      const rosterCardsHtml =
+        filteredEntries.length > 0
+          ? filteredEntries
+              .map((entry) => {
+                const def = contentRegistry.getMonster(entry.monsterId);
+                const iconPath = entry.seen
+                  ? `./assets/icons/${encodeURIComponent(entry.monsterId)}.webp`
+                  : `./assets/icons/${encodeURIComponent(entry.monsterId)}_sil.webp`;
+                const monName = def?.name ?? entry.monsterId;
+                const elem = def?.element ?? '';
+                const elemColor = ELEMENT_DOT[elem] ?? '#9fb6cf';
+                const cardClass = entry.pristine
+                  ? 'pristine'
+                  : entry.caught
+                    ? 'caught'
+                    : entry.seen
+                      ? 'seen'
+                      : '';
+                const badgeClass = entry.pristine
+                  ? 'pristine'
+                  : entry.caught
+                    ? 'caught'
+                    : entry.seen
+                      ? 'seen'
+                      : 'missing';
+                const badgeText = entry.pristine
+                  ? '★ SHINY'
+                  : entry.caught
+                    ? '✓ CAUGHT'
+                    : entry.seen
+                      ? '👁 SEEN'
+                      : 'NEW';
+                const lvText =
+                  entry.minLevel && entry.maxLevel
+                    ? entry.minLevel === entry.maxLevel
+                      ? `Lv.${entry.minLevel}`
+                      : `Lv.${entry.minLevel}–${entry.maxLevel}`
+                    : '';
+                const subTag = [entry.subRouteLabel, lvText].filter(Boolean).join(' · ');
+                return `
+                  <div class="gk-roster-card ${cardClass}" title="${escapeHtml(
+                    `${monName} (${elem}) · ${subTag || 'Wild'} · ${
+                      entry.pristine ? 'Pristine Caught' : entry.caught ? 'Caught' : entry.seen ? 'Seen (Uncaught)' : 'Available in Region (Uncaught)'
+                    }`
+                  )}">
+                    <div class="gk-roster-icon">
+                      <img src="${iconPath}" alt="${escapeHtml(monName)}" onerror="this.style.display='none';" />
+                    </div>
+                    <div class="gk-roster-meta">
+                      <div class="gk-roster-name">
+                        <span style="display:inline-block;width:6px;height:6px;border-radius:999px;background:${elemColor};margin-right:4px;vertical-align:middle;"></span>${escapeHtml(monName)}
+                      </div>
+                      <div class="gk-roster-sub">${escapeHtml(subTag || elem)}</div>
+                    </div>
+                    <span class="gk-roster-badge ${badgeClass}">${badgeText}</span>
+                  </div>
+                `;
+              })
+              .join('')
+          : `<div style="grid-column:1 / -1;text-align:center;color:#93a8c1;font-size:11.5px;padding:18px 8px;">
+              ${
+                rosterFilter === 'caught'
+                  ? 'No Glyphkin caught in this view yet — explore the wild routes with Glyph Orbs!'
+                  : 'All Glyphkin in this view have been caught! ★'
+              }
+            </div>`;
+
+      const connectedRoutes = selectedCfg.routeExits
+        .filter((ex) => isWildernessRouteMap(ex.targetMapId))
+        .map((ex) => ({ id: ex.targetMapId, cfg: getOverworldMapConfig(ex.targetMapId) }));
+
+      const connectedRoutesHtml =
+        selectedIsTown && connectedRoutes.length > 0
+          ? `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:#b2c7de;">
+               <span style="font-weight:800;color:#ffe382;">Nearby Wild Routes:</span>
+               ${connectedRoutes
+                 .map(
+                   (cr) => `
+                     <button type="button" class="gk-map-filter-btn" data-pin="${cr.id}" style="border-color:#d9ab4f;color:#ffeab0;">
+                       🌿 ${escapeHtml(cr.cfg.townName)}
+                     </button>
+                   `
+                 )
+                 .join('')}
+             </div>`
+          : '';
+
+      const dojoText = selectedCfg.dojoDoor?.label ?? `${selectedCfg.townName} Dojo`;
+      const marketText = selectedCfg.marketDoor?.label ?? null;
+      const gymText = selectedCfg.gymDoor?.label ?? null;
+      const totalOrbs = getTotalCaptureOrbs(this.save);
 
       backdrop.innerHTML = `
         <div class="gk-panel gk-worldmap-shell">
-          <div class="gk-modal-header" style="margin-bottom:0;">
-            <div>
-              <h2 class="gk-modal-title">GLYPHKIN WORLD REGION MAP</h2>
-              <div style="font-size:12px;color:var(--gk-muted);display:flex;flex-direction:column;gap:2px;">
-                <div>
-                  12 Towns &amp; 12 Wilderness Routes (24 Maps) · <strong style="color:#ffd754;">${earnedSeals}/6 Gym Seals</strong>
-                  ${this.save.settings.veteranMode ? ' · <span style="color:var(--gk-emerald);">Veteran Mode (All Fly Unlocked)</span>' : ''}
-                </div>
-                <div style="color:#f6ebd2;">
-                  <strong style="color:#ffd754;">📖 Ch. ${quest.chapter} · ${escapeHtml(quest.chapterTitle)}:</strong>
-                  ${escapeHtml(quest.objective)}
-                </div>
+          <div class="gk-modal-header" style="margin-bottom:0;flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <h2 class="gk-modal-title" style="font-size:18px;">GLYPHKIN WORLD REGION MAP</h2>
+                <span class="gk-worldmap-loc-banner" data-role="you-are-here-banner">
+                  <span>📍 YOU ARE HERE:</span>
+                  <span>${escapeHtml(currentCfg.townName)}${escapeHtml(currentWhereSuffix)}</span>
+                </span>
+              </div>
+              <div style="font-size:11.5px;color:var(--gk-muted);display:flex;gap:10px;flex-wrap:wrap;margin-top:3px;">
+                <span><strong style="color:#ffd754;">★ ${earnedSeals}/${BIOME_ORDER.length} Seals</strong></span>
+                <span>·</span>
+                <span><strong style="color:#ffb3ad;">🔴 ×${totalOrbs} Orbs</strong></span>
+                <span>·</span>
+                <span style="color:#f6ebd2;">
+                  <strong style="color:#ffd754;">📖 Ch. ${quest.chapter}:</strong> ${escapeHtml(quest.objective)}
+                </span>
               </div>
             </div>
-            <button class="gk-btn gk-btn-sm" data-action="close-map">Close (M / ESC)</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button
+                type="button"
+                class="gk-btn gk-btn-sm ${!isArchipelagoTab ? 'gk-btn-primary' : ''}"
+                data-continent="mainland"
+              >
+                🗺️ Mainland (Acts 1–6)${playerContinent === 'mainland' ? ' ●' : ''}
+              </button>
+              <button
+                type="button"
+                class="gk-btn gk-btn-sm ${isArchipelagoTab ? 'gk-btn-primary' : ''}"
+                data-continent="archipelago"
+              >
+                🏝️ Archipelago (Acts 7–10)${playerContinent === 'archipelago' ? ' ●' : ''}
+              </button>
+              ${
+                !isHere || playerContinent !== activeContinent
+                  ? `<button class="gk-btn gk-btn-sm gk-btn-amber" data-action="jump-here">📍 My Location</button>`
+                  : ''
+              }
+              <button class="gk-btn gk-btn-sm" data-action="close-map">Close (M / ESC)</button>
+            </div>
           </div>
 
           <div class="gk-worldmap-grid">
-            <div class="gk-worldmap-canvas">
-              <img
-                src="${WORLD_REGION_MAP_PATH}"
-                alt="Glyphkin 12-Town World Atlas"
-                onerror="this.style.opacity='0.12';"
-              />
-              <svg class="gk-worldmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none">
-                ${svgLines}
-              </svg>
-              ${pinButtons}
+            <div class="gk-worldmap-canvas-col">
+              <div class="gk-worldmap-canvas">
+                <div class="gk-worldmap-canvas-bg">
+                  <img
+                    src="${activeAtlasPath}"
+                    alt="${isArchipelagoTab ? 'Unbound Archipelago World Atlas (Acts 7–10)' : 'Glyphkin Mainland World Atlas (Acts 1–6)'}"
+                    onerror="this.style.opacity='0.12';"
+                  />
+                </div>
+                <svg class="gk-worldmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  ${svgLines}
+                </svg>
+                ${routeButtons}
+                ${pinButtons}
+                ${playerBeaconHtml}
+              </div>
+              <div class="gk-worldmap-legend">
+                <span><strong style="color:#ffd754;">● YOU</strong> = Current Location</span>
+                <span><strong style="color:#95f2bc;">${isArchipelagoTab ? '7–10' : '1–6'}</strong> = Gym Cities (Region Caught)</span>
+                <span><strong style="color:#93c4e6;">◆</strong> = Outpost Towns</span>
+                <span><strong style="color:#f7c95c;">${isArchipelagoTab ? 'R13–R20' : 'R1–R12'}</strong> = Wild Routes (Click to inspect!)</span>
+              </div>
             </div>
 
             <div class="gk-worldmap-inspector">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:${town.accentHex};">
-                  REGION ${town.actNumber} · ${isGymCity ? 'GYM CITY' : 'OUTPOST TOWN'} · ${escapeHtml(town.keyboardTierShort.toUpperCase())}
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:10.5px;font-weight:800;letter-spacing:0.07em;color:${selectedCfg.accentHex};">
+                  REGION ${selectedCfg.actNumber} · ${
+                    selectedIsRoute ? 'WILDERNESS ROUTE' : isGymCity ? 'GYM CITY' : 'OUTPOST TOWN'
+                  } · ${escapeHtml(selectedCfg.keyboardTierShort.toUpperCase())}
                 </span>
-                <span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:4px;border:1px solid ${
-                  isGymCity && sealEarned ? '#ffd754' : canFastTravel ? '#4e698a' : '#5e6d80'
-                };background:${isGymCity && sealEarned ? '#4f3812' : '#1d2a3a'};color:${
-                  isGymCity && sealEarned ? '#ffe382' : canFastTravel ? '#dce8f7' : '#96a7bc'
+                <span style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:4px;border:1px solid ${
+                  isHere ? '#3cf08c' : isGymCity && sealEarned ? '#ffd754' : canFastTravel ? '#4e698a' : '#5e6d80'
+                };background:${
+                  isHere ? '#17402c' : isGymCity && sealEarned ? '#4f3812' : '#1d2a3a'
+                };color:${
+                  isHere ? '#c9ffe1' : isGymCity && sealEarned ? '#ffe382' : canFastTravel ? '#dce8f7' : '#96a7bc'
                 };">
                   ${statusBadgeText}
                 </span>
               </div>
 
               <div>
-                <div style="font-size:19px;font-weight:800;color:var(--gk-ivory);">${escapeHtml(town.townName)}</div>
-                <div style="font-size:12.5px;color:var(--gk-brass-light);font-weight:700;">${escapeHtml(town.routeLabel)}</div>
-              </div>
-
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
-                <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:7px 9px;">
-                  <div style="color:var(--gk-muted);font-size:10px;text-transform:uppercase;">Wild Levels</div>
-                  <div class="gk-mono" style="font-weight:800;color:var(--gk-ivory);">${escapeHtml(town.levelRangeLabel)}</div>
-                </div>
-                <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:7px 9px;">
-                  <div style="color:var(--gk-muted);font-size:10px;text-transform:uppercase;">${isGymCity ? 'Scribe Master' : 'Region Gym'}</div>
-                  <div style="font-weight:800;color:#ffe382;">${
-                    isGymCity
-                      ? `${escapeHtml(town.gymMaster.name.replace('Scribe Master ', ''))} Lv.${town.gymMaster.level}`
-                      : escapeHtml(biomeRegion.townName)
-                  }</div>
+                <div style="font-size:18px;font-weight:800;color:var(--gk-ivory);">${escapeHtml(selectedCfg.townName)}</div>
+                <div style="font-size:12px;color:var(--gk-brass-light);font-weight:700;">
+                  ${escapeHtml(selectedCfg.routeLabel)} · <span class="gk-mono" style="color:#d6f5e3;">${escapeHtml(selectedCfg.levelRangeLabel)}</span>
                 </div>
               </div>
 
-              <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:8px 10px;font-size:12px;">
-                <div style="color:var(--gk-muted);font-size:10px;text-transform:uppercase;margin-bottom:2px;">Local Wild Glyphkin Habitat</div>
-                <div class="gk-habitat-strip">${habitatChipsHtml}</div>
+              <div class="gk-map-roster-box">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                  <div style="font-size:10.5px;font-weight:900;letter-spacing:0.06em;text-transform:uppercase;color:#ffe382;">
+                    ${escapeHtml(biomeRegion.routeLabel.split('·')[0].trim())} · REGION MONSTERS
+                  </div>
+                  <div class="gk-mono" style="font-size:11px;font-weight:800;color:#9effc7;">
+                    ${roster.regionCaughtCount}/${roster.regionTotalCount} CAUGHT (${pctCaught}%)
+                  </div>
+                </div>
+                <div class="gk-map-progress-track">
+                  <div class="gk-map-progress-fill" style="width:${pctCaught}%;"></div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#a8bdd4;">
+                  <span>✓ Caught: <strong style="color:#9effc7;">${roster.regionCaughtCount}</strong></span>
+                  <span>👁 Seen: <strong style="color:#ffe299;">${roster.regionSeenCount}</strong></span>
+                  <span>Missing: <strong style="color:#dce8f5;">${Math.max(0, roster.regionTotalCount - roster.regionCaughtCount)}</strong></span>
+                  <span>★ Pristine: <strong style="color:#ffd754;">${roster.regionPristineCount}</strong></span>
+                </div>
+
+                <div class="gk-map-filter-row">
+                  <div class="gk-map-pill-group">
+                    ${
+                      selectedIsRoute
+                        ? `<button type="button" class="gk-map-filter-btn ${rosterScope === 'local' ? 'active' : ''}" data-scope="local">This Route (${roster.localCaughtCount}/${roster.localTotalCount})</button>`
+                        : `<button type="button" class="gk-map-filter-btn ${rosterScope === 'core' ? 'active' : ''}" data-scope="core">Core Wilds (${roster.coreCaughtCount}/${roster.coreTotalCount})</button>`
+                    }
+                    <button type="button" class="gk-map-filter-btn ${rosterScope === 'all' ? 'active' : ''}" data-scope="all">All Region (${roster.regionCaughtCount}/${roster.regionTotalCount})</button>
+                  </div>
+                  <div class="gk-map-pill-group">
+                    <button type="button" class="gk-map-filter-btn ${rosterFilter === 'all' ? 'active' : ''}" data-filter="all">All</button>
+                    <button type="button" class="gk-map-filter-btn ${rosterFilter === 'caught' ? 'active' : ''}" data-filter="caught">Caught</button>
+                    <button type="button" class="gk-map-filter-btn ${rosterFilter === 'missing' ? 'active' : ''}" data-filter="missing">Missing</button>
+                  </div>
+                </div>
+
+                <div class="gk-roster-grid" data-role="region-roster-grid">
+                  ${rosterCardsHtml}
+                </div>
+                ${connectedRoutesHtml}
               </div>
 
-              <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:8px 10px;font-size:12px;color:#cbd9ea;">
-                <div>• <strong>Keys:</strong> <span style="color:#d6f5e3;">${escapeHtml(town.keyboardFocus)}</span></div>
-                <div>• <strong>Dojo:</strong> ${escapeHtml(dojoText)} (Free 100% Heal &amp; Box)</div>
+              <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:6px 9px;font-size:11px;color:#cbd9ea;line-height:1.45;">
+                <div>• <strong>Keys:</strong> <span style="color:#d6f5e3;">${escapeHtml(selectedCfg.keyboardFocus)}</span></div>
                 ${
-                  marketText
-                    ? `<div>• <strong>Market:</strong> ${escapeHtml(marketText)} (Tea, Gear &amp; Outfits)</div>`
-                    : ''
+                  selectedIsTown
+                    ? `<div>• <strong>Services:</strong> ${escapeHtml(dojoText)} (${this.save.settings?.autoHealAfterBattle || this.save.settings?.cozyMode ? 'Free Heal' : 'Scribe Clinic'})${marketText ? ` · ${escapeHtml(marketText)} (Orbs, Potions &amp; Gear)` : ''}${gymText ? ` · ${escapeHtml(gymText)}` : ''}</div>`
+                    : `<div>• <strong>Wild Zone:</strong> Roaming Glyphkin &amp; hidden tall-grass encounters · Bring Glyph Orbs!</div>`
                 }
                 ${
-                  gymText
-                    ? `<div>• <strong>Gym:</strong> ${escapeHtml(gymText)} (2 Acolytes + Master)</div>`
-                    : `<div>• <strong>Outpost:</strong> Safe rest hub &amp; outfitter stall</div>`
-                }
-                ${
-                  town.mythicalAltar
+                  selectedCfg.mythicalAltar
                     ? '<div style="color:#d7c7ff;">• <strong>Mythical Altar:</strong> Battle &amp; Catch #112–#120!</div>'
                     : ''
                 }
@@ -3607,17 +4271,21 @@ export class OverworldScene extends Phaser.Scene {
 
               <div style="margin-top:auto;display:flex;gap:8px;">
                 ${
-                  canFastTravel
-                    ? `<button class="gk-btn gk-btn-primary" style="flex:1;" data-action="fast-travel">
-                        ${isHere ? 'Return to Town Plaza' : `Fast Travel to ${escapeHtml(town.townName)}`}
+                  selectedIsTown
+                    ? canFastTravel
+                      ? `<button class="gk-btn gk-btn-primary" style="flex:1;" data-action="fast-travel">
+                          ${isHere && this.viewMode === 'exterior' ? 'Return to Town Plaza' : `Fast Travel to ${escapeHtml(selectedCfg.townName)}`}
+                        </button>`
+                      : unlocked
+                        ? `<button class="gk-btn" style="flex:1;opacity:0.65;cursor:not-allowed;" disabled>
+                            Walk Route to Discover
+                          </button>`
+                        : `<button class="gk-btn" style="flex:1;opacity:0.55;cursor:not-allowed;" disabled>
+                            Earn ${reqSeals} Gym Seal${reqSeals === 1 ? '' : 's'} to Unlock
+                          </button>`
+                    : `<button class="gk-btn gk-btn-amber" style="flex:1;" data-pin="${selectedCfg.biomeId}">
+                        Inspect ${escapeHtml(biomeRegion.townName)} (Region Hub)
                       </button>`
-                    : unlocked
-                      ? `<button class="gk-btn" style="flex:1;opacity:0.65;cursor:not-allowed;" disabled>
-                          Walk Route to Discover
-                        </button>`
-                      : `<button class="gk-btn" style="flex:1;opacity:0.55;cursor:not-allowed;" disabled>
-                          Earn ${reqSeals} Gym Seal${reqSeals === 1 ? '' : 's'} to Unlock
-                        </button>`
                 }
               </div>
             </div>
@@ -3626,11 +4294,55 @@ export class OverworldScene extends Phaser.Scene {
       `;
 
       backdrop.querySelector('[data-action="close-map"]')?.addEventListener('click', closeModal);
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-continent]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextCont = btn.dataset.continent as ContinentId | undefined;
+          if (!nextCont || nextCont === activeContinent) return;
+          activeContinent = nextCont;
+          selectedMapId =
+            nextCont === playerContinent
+              ? this.currentMapId
+              : nextCont === 'archipelago'
+                ? 'CoralScriptReef'
+                : 'HomeRowMeadows';
+          rosterScope = isWildernessRouteMap(selectedMapId) ? 'local' : 'all';
+          soundManager.playSfx('ui_click');
+          renderMap();
+        });
+      });
+      backdrop.querySelector('[data-action="jump-here"]')?.addEventListener('click', () => {
+        activeContinent = playerContinent;
+        selectedMapId = this.currentMapId;
+        rosterScope = isWildernessRouteMap(this.currentMapId) ? 'local' : 'all';
+        soundManager.playSfx('ui_click');
+        renderMap();
+      });
       backdrop.querySelectorAll<HTMLButtonElement>('[data-pin]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const id = btn.dataset.pin as TownMapId;
-          if (ALL_WORLD_TOWNS[id]) {
-            selectedTownId = id;
+          const id = btn.dataset.pin as OverworldMapId;
+          if (ALL_OVERWORLD_MAPS[id]) {
+            selectedMapId = id;
+            rosterScope = isWildernessRouteMap(id) ? 'local' : 'all';
+            soundManager.playSfx('ui_click');
+            renderMap();
+          }
+        });
+      });
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-scope]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sc = btn.dataset.scope as 'local' | 'core' | 'all' | undefined;
+          if (sc) {
+            rosterScope = sc;
+            soundManager.playSfx('ui_click');
+            renderMap();
+          }
+        });
+      });
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fl = btn.dataset.filter as 'all' | 'caught' | 'missing' | undefined;
+          if (fl) {
+            rosterFilter = fl;
             soundManager.playSfx('ui_click');
             renderMap();
           }
@@ -3638,12 +4350,13 @@ export class OverworldScene extends Phaser.Scene {
       });
 
       backdrop.querySelector('[data-action="fast-travel"]')?.addEventListener('click', () => {
-        const dest = ALL_WORLD_TOWNS[selectedTownId];
+        if (!isTownMap(selectedMapId)) return;
+        const dest = ALL_WORLD_TOWNS[selectedMapId];
         cleanup();
         this.activeOverlay = null;
         this.setHudVisible(true);
         this.transitionToView({
-          mapId: selectedTownId,
+          mapId: selectedMapId,
           biomeId: dest.biomeId,
           view: 'exterior',
           spawn: { ...dest.spawnPoint },
@@ -3831,6 +4544,27 @@ export class OverworldScene extends Phaser.Scene {
           };
 
           const battleRegion = WORLD_REGIONS[battleSpec.biomeId];
+          const isRival = battleSpec.kind === 'rival';
+          const storyPortrait = isRival
+            ? './assets/characters/rival_02_portrait.webp'
+            : './assets/characters/boss_trainer_inkwell_portrait.webp';
+          const storyTrainerOverride: Partial<TrainerPersonaDef> = {
+            id: `story_${beat.id}`,
+            name: battleSpec.title,
+            title: isRival ? 'Crimson Scribe Rival' : 'Team Redact',
+            rank: 'trainer',
+            biome: battleSpec.biomeId,
+            actIndex: battleRegion.actNumber,
+            portraitAsset: storyPortrait,
+            accentColor: isRival ? '#ff6b6b' : '#b78cff',
+            introTaunt: beat.dialogue[beat.dialogue.length - 1]?.text ?? `Prepare to battle ${battleSpec.title}!`,
+            acePhaseQuote: isRival
+              ? 'No holding back! My ace is giving everything!'
+              : 'Witness Team Redact’s final strike!',
+            defeatQuote: isRival
+              ? 'Whoa—your typing rhythm keeps getting sharper! Next time I’ll catch up!'
+              : 'Impossible! Clean keystrokes shattered our redaction!',
+          };
           this.startBattleTransition(
             {
               enemyMonsterId: enemyIds[0],
@@ -3841,7 +4575,10 @@ export class OverworldScene extends Phaser.Scene {
               wordPackId: BIOME_WORD_PACK_MAP[battleSpec.biomeId],
               actIndex: battleRegion.actNumber,
               returnScene: 'OverworldScene',
+              trainerId: isRival ? 'trn_act6_rook' : undefined,
+              trainerOverride: storyTrainerOverride,
               encounterRank: 'trainer',
+              skipPreBattleTaunt: true,
             },
             { isStoryBattle: true }
           );
@@ -3983,6 +4720,25 @@ export class OverworldScene extends Phaser.Scene {
     this.activeOverlay = { close: cleanup };
   }
 
+  private openLexidexEncyclopedia(initialMonsterId?: string): void {
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
+    this.pressedKeys.clear();
+    this.setHudVisible(false);
+    soundManager.playSfx('ui_click');
+    this.activeOverlay = openLexidexViewerModal({
+      save: this.save,
+      initialMonsterId: initialMonsterId ?? this.save.party[0]?.monsterId,
+      onClose: () => {
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+        this.refreshHud();
+      },
+    });
+  }
+
   private openPauseMenu(initialTab: PauseTabId): void {
     if (this.activeOverlay) {
       this.activeOverlay.close();
@@ -4047,6 +4803,14 @@ export class OverworldScene extends Phaser.Scene {
         e.preventDefault();
         if (!e.repeat) {
           this.openWorldRegionMapModal();
+        }
+        return;
+      }
+
+      if (e.code === 'KeyL') {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.openLexidexEncyclopedia();
         }
         return;
       }
@@ -4123,6 +4887,41 @@ export class OverworldScene extends Phaser.Scene {
    */
   private playDojoHealChoreography(): void {
     if (this.healChoreographyActive) return;
+    const clinic = computeDojoClinicFee(this.save);
+    if (!clinic.needsCare) {
+      soundManager.playSfx('ui_click');
+      this.showToast('Your Glyphkin squad is already at 100% HP!', 2200);
+      return;
+    }
+
+    const eco = ensureSaveEconomy(this.save);
+    if (clinic.feeNibs > 0) {
+      if (eco.copperNibs < clinic.feeNibs) {
+        const anyAlive = this.save.party.some((m) => m.currentHp > 0);
+        if (!anyAlive && this.save.party[0]) {
+          // Anti-softlock Emergency First Aid when completely out of funds & living monsters
+          this.save.party[0].currentHp = Math.max(1, Math.ceil(this.save.party[0].maxHp * 0.5));
+          void saveStore.save(this.save);
+          this.refreshHud();
+          soundManager.playSfx('dojo_heal', { gain: 0.7 });
+          this.showToast(
+            `Emergency First Aid stabilized your lead to 50% HP! Earn Nibs to buy Potions & Revives.`,
+            3600
+          );
+          return;
+        }
+        soundManager.playSfx('typo_thud', { gain: 0.55 });
+        this.showToast(
+          `Dojo Clinic fee is ${clinic.feeNibs} Nibs (you have ${eco.copperNibs}). Use Potions/Revives or toggle Auto-Heal in Settings!`,
+          3400
+        );
+        return;
+      }
+      eco.copperNibs -= clinic.feeNibs;
+      eco.lifetimeNibsSpent += clinic.feeNibs;
+      eco.transactionsCount += 1;
+    }
+
     this.healChoreographyActive = true;
     this.pressedKeys.clear();
     this.clickPath = [];
@@ -4311,29 +5110,40 @@ export class OverworldScene extends Phaser.Scene {
     }
 
     if (target.kind === 'mythical_altar') {
-      const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+      const altarBiome: BiomeId =
+        this.currentBiome === 'PrismaticSpire' ? 'PrismaticSpire' : 'InkwellAbyss';
+      const isArchipelagoAltar = altarBiome === 'PrismaticSpire';
+      const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor, altarBiome);
       const def = contentRegistry.getMonster(nextMythic.monsterId);
       const dexStr = def ? `#${String(def.dexNumber).padStart(3, '0')}` : '#112';
+      const altarLv = isArchipelagoAltar ? 42 : 26;
+      const altarTitle = isArchipelagoAltar
+        ? 'Prismatic Mythical Altar'
+        : 'Mythical Lexicon Altar';
       this.openDialogueModal({
-        speaker: `Mythical Lexicon Altar · ${def?.name ?? nextMythic.monsterId} (${dexStr})`,
+        speaker: `${altarTitle} · ${def?.name ?? nextMythic.monsterId} (${dexStr})`,
         subtitle: nextMythic.allCaught
-          ? 'All 9 Endgame Lexicon Mythicals Bound — Rematch Any Mythical!'
-          : `${nextMythic.uncaughtCount} of 9 Lexicon Mythicals Remaining · Catchable in Battle!`,
-        body: `Astral ink gathers around the altar! ${
-          def?.name ?? nextMythic.monsterId
-        } descends from the Great Lexicon. Drop it below 30% HP and type CATCH to bind this Mythical!`,
-        accentColor: '#c7b8ff',
-        primaryLabel: `Summon ${def?.name ?? 'Mythical'} (Lv. 26)`,
+          ? `All ${nextMythic.totalCount} ${isArchipelagoAltar ? 'Archipelago Evolving' : 'Lexicon'} Mythicals Bound — Rematch Anytime!`
+          : `${nextMythic.uncaughtCount} of ${nextMythic.totalCount} Mythicals Remaining · Catchable in Battle!`,
+        body: isArchipelagoAltar
+          ? `Prismatic starlight refracts around the summit altar! ${
+              def?.name ?? nextMythic.monsterId
+            } descends—bind it and raise it to Lv. 45 (or use a Prism Inkstone) to witness its Mythical Ascension!`
+          : `Astral ink gathers around the altar! ${
+              def?.name ?? nextMythic.monsterId
+            } descends from the Great Lexicon. Drop it below 30% HP and type CATCH to bind this Mythical!`,
+        accentColor: isArchipelagoAltar ? '#f472b6' : '#c7b8ff',
+        primaryLabel: `Summon ${def?.name ?? 'Mythical'} (Lv. ${altarLv})`,
         onPrimary: () => {
-          mythicalAltarCursor = (mythicalAltarCursor + 1) % 9;
+          mythicalAltarCursor = (mythicalAltarCursor + 1) % Math.max(1, nextMythic.totalCount);
           this.startBattleTransition(
             {
               enemyMonsterId: nextMythic.monsterId,
-              enemyLevel: 26,
+              enemyLevel: altarLv,
               mode: 'wild',
-              biomeId: 'InkwellAbyss',
-              wordPackId: BIOME_WORD_PACK_MAP.InkwellAbyss,
-              actIndex: 6,
+              biomeId: altarBiome,
+              wordPackId: BIOME_WORD_PACK_MAP[altarBiome],
+              actIndex: isArchipelagoAltar ? 10 : 6,
               returnScene: 'OverworldScene',
             },
             { isMythicalAltar: true }
@@ -4581,6 +5391,60 @@ export class OverworldScene extends Phaser.Scene {
    * Opens either a first-time Trainer battle dialog (mandatory when spotted on sight!)
    * or an escalating higher-level Rematch dialog whenever the player talks to a defeated trainer.
    */
+  /**
+   * Resolves a battle TrainerPersonaDef that ALWAYS matches the overworld NPC's true name,
+   * role title, intro dialogue, and actual LPC portrait (preventing mismatched personas like Sky Scout Lena).
+   */
+  private resolveOverworldTrainerPersona(opts: {
+    id: string;
+    name: string;
+    introLine: string;
+    locationLabel: string;
+    actNumber: number;
+    accentFallback?: string;
+    enemyIds: readonly string[];
+    level: number;
+  }): { baseTrainerId?: string; persona: TrainerPersonaDef } {
+    const normName = opts.name.trim().toLowerCase();
+    const allTrainers = contentRegistry.listTrainers();
+    const exactMatch = allTrainers.find(
+      (t) => t.rank === 'trainer' && t.name.trim().toLowerCase() === normName
+    );
+
+    const variant: NpcSpriteVariant = opts.id.includes('acolyte') ? 'acolyte' : 'trainer';
+    const lpcCharId = this.resolveLpcIdForNpc(opts.id, variant);
+    const lpcPortrait = `./assets/characters/${lpcCharId}_portrait.webp`;
+    const biomeMeta = WORLD_REGIONS[this.currentBiome];
+    const accent = exactMatch?.accentColor ?? opts.accentFallback ?? biomeMeta?.accentHex ?? '#ff9b73';
+
+    const partySpec = opts.enemyIds.map((monsterId, idx) => ({
+      monsterId,
+      level: idx === opts.enemyIds.length - 1 ? opts.level : Math.max(1, opts.level - 1),
+      isAce: idx === opts.enemyIds.length - 1,
+    }));
+
+    const persona: TrainerPersonaDef = {
+      id: exactMatch?.id ?? opts.id,
+      name: opts.name,
+      title: exactMatch?.title ?? opts.locationLabel,
+      rank: 'trainer',
+      biome: this.currentBiome,
+      actIndex: opts.actNumber,
+      portraitAsset: lpcPortrait,
+      accentColor: accent,
+      introTaunt: opts.introLine || exactMatch?.introTaunt || 'Let us test our typing rhythm in battle!',
+      acePhaseQuote:
+        exactMatch?.acePhaseQuote ??
+        `${opts.name.split(' ')[0]}: Not done yet—here comes my strongest partner!`,
+      defeatQuote:
+        exactMatch?.defeatQuote ??
+        'Awesome accuracy! Your clean cadence completely outpaced my squad!',
+      partySpec,
+    };
+
+    return { baseTrainerId: exactMatch?.id, persona };
+  }
+
   private openTrainerBattleDialog(opts: {
     id: string;
     name: string;
@@ -4603,9 +5467,16 @@ export class OverworldScene extends Phaser.Scene {
       biomeSpawns: contentRegistry.getBiomeSpawns(this.currentBiome),
       resolveMonster: (id) => contentRegistry.getMonster(id),
     });
-    const biomeTrainers = contentRegistry.getTrainersForBiome(this.currentBiome);
-    const hashIdx = opts.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    const persona = biomeTrainers.length > 0 ? biomeTrainers[hashIdx % biomeTrainers.length] : undefined;
+    const { baseTrainerId, persona } = this.resolveOverworldTrainerPersona({
+      id: opts.id,
+      name: opts.name,
+      introLine: opts.introLine,
+      locationLabel: opts.locationLabel,
+      actNumber: opts.actNumber,
+      accentFallback: opts.accentFallback,
+      enemyIds: spec.enemyIds,
+      level: spec.level,
+    });
 
     if (!opts.skipExclamation) {
       this.triggerTrainerExclamationBadge(opts.x, opts.y - 54);
@@ -4613,15 +5484,15 @@ export class OverworldScene extends Phaser.Scene {
 
     const bodyLine = spec.isRematch
       ? `You beat me ${wins} time${wins === 1 ? '' : 's'}—so I trained my ${spec.enemyIds.length}-Glyphkin squad up to Lv. ${spec.level}! Ready for a tougher rematch?`
-      : (persona?.introTaunt ?? opts.introLine);
+      : persona.introTaunt;
 
     this.openDialogueModal({
-      speaker: persona ? `${persona.title} ${persona.name}` : opts.name,
+      speaker: opts.name,
       subtitle: spec.isRematch
         ? `${opts.locationLabel} · Rematch #${wins} · Lv. ${spec.level} (${spec.enemyIds.length} Glyphkin)`
         : `${opts.locationLabel} · Lv. ${spec.level}`,
       body: bodyLine,
-      accentColor: persona?.accentColor ?? opts.accentFallback ?? '#ff9b73',
+      accentColor: persona.accentColor,
       primaryLabel: spec.isRematch
         ? `Rematch (Lv. ${spec.level})!`
         : opts.mandatory
@@ -4639,7 +5510,8 @@ export class OverworldScene extends Phaser.Scene {
             wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
             actIndex: opts.actNumber,
             returnScene: 'OverworldScene',
-            trainerId: persona?.id,
+            trainerId: baseTrainerId,
+            trainerOverride: persona,
             encounterRank: 'trainer',
             skipPreBattleTaunt: true,
             rematchTier: spec.rematchTier,
@@ -5457,14 +6329,20 @@ export class OverworldScene extends Phaser.Scene {
         prompt: `Step Outside to ${mapCfg.townName}`,
       });
 
-      // Healing Fountain Counter
+      // Healing Fountain Counter (Free when Auto-Heal/Cozy is ON; paid Scribe Clinic on default difficulty)
       const dFountain = Math.hypot(
         this.playerX - DOJO_INTERIOR_POINTS.fountainInteract.x,
         this.playerY - DOJO_INTERIOR_POINTS.fountainInteract.y
       );
+      const clinic = computeDojoClinicFee(this.save);
+      const fountainPrompt = !clinic.needsCare
+        ? 'Scribe Fountain (Squad Already at 100% HP)'
+        : clinic.feeNibs > 0
+          ? `Scribe Clinic Care — ${clinic.feeNibs} Nibs (100% HP & Revive)`
+          : 'Heal Party at Scribe Fountain (Free 100% HP & Cleanse)';
       consider(dFountain, DOJO_INTERIOR_POINTS.fountainInteract.radius, {
         kind: 'dojo_fountain',
-        prompt: 'Heal Party at Scribe Fountain (100% HP & Cleanse)',
+        prompt: fountainPrompt,
       });
 
       // Traveler's Mirror (Boy / Girl Trainer Wardrobe)

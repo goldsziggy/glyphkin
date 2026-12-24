@@ -554,6 +554,204 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
       },
     ],
   },
+
+  // ── CHAPTER 7: SAILING TO THE UNBOUND ARCHIPELAGO (Coral-Script Reef) ─────
+  {
+    id: 'ch7_ferry_to_reef',
+    chapter: 7,
+    chapterTitle: 'Chapter 7 · The Unbound Archipelago',
+    title: 'Landfall at Tidequill Harbor',
+    objectiveText: 'Explore Route 13: Lagoon Ribbon & challenge Captain Marina at Tidequill Reef Gym!',
+    mapId: 'CoralScriptReef',
+    autoOnEnterMap: true,
+    dialogue: [
+      {
+        speaker: 'Professor Quill',
+        role: 'mentor',
+        text: 'Welcome to Tidequill Harbor, gateway of the Unbound Archipelago! Two hundred newly discovered Glyphkin live across these four islands—almost all of them thriving in rare 2-stage, 3-stage, and split evolution families!',
+      },
+      {
+        speaker: 'Professor Quill',
+        role: 'mentor',
+        text: 'Stock up on Master Folio Orbs and Evolution Catalysts at the Harbor Market, master Contractions & Punctuation along Lagoon Ribbon, and challenge Captain Marina for the Tide-Comma Seal!',
+      },
+    ],
+  },
+  {
+    id: 'ch7_proofreader_lagoon',
+    chapter: 7,
+    chapterTitle: 'Chapter 7 · The Unbound Archipelago',
+    title: 'The Unbound Proofreaders Strike!',
+    objectiveText: 'Defeat Captain Marina at Tidequill Reef Gym to earn the Tide-Comma Seal!',
+    mapId: 'Route7_LagoonRibbon',
+    requiresBeats: ['ch7_ferry_to_reef'],
+    triggerPos: { x: 840, y: 500 },
+    triggerRadius: 110,
+    actorMarker: { name: 'Proofreader Margin', role: 'villain', x: 840, y: 500 },
+    dialogue: [
+      {
+        speaker: 'Proofreader Margin',
+        role: 'villain',
+        text: 'Halt! Evolution is messy, unpredictable prose! The Unbound Proofreaders are locking every Archipelago Glyphkin into a single static stage!',
+      },
+      {
+        speaker: 'Proofreader Margin',
+        role: 'villain',
+        text: 'Let us strike out your party’s evolution line right here on Lagoon Ribbon!',
+      },
+    ],
+    battle: {
+      kind: 'villain',
+      title: 'Proofreader Margin',
+      biomeId: 'CoralScriptReef',
+      level: 30,
+      fixedEnemyIds: ['gk_365', 'gk_386', 'gk_530'],
+      victoryDialogue: [
+        {
+          speaker: 'Proofreader Margin',
+          role: 'villain',
+          text: 'Impossible! Your punctuation precision broke our Stasis Lock! Chief Serif will hear of this in Amberglass Dunes!',
+        },
+      ],
+    },
+  },
+
+  // ── CHAPTER 8: VELOCITY IN THE AMBERGLASS DUNES ───────────────────────────
+  {
+    id: 'ch8_rival_dunes',
+    chapter: 8,
+    chapterTitle: 'Chapter 8 · Velocity of the Dunes',
+    title: 'Rival Rook’s Velocity Split',
+    objectiveText: 'Cross Saffron Caravan Road & defeat Nomad Zahir at Sunserif Glass Gym!',
+    mapId: 'AmberglassDunes',
+    autoOnEnterMap: true,
+    requiresSeals: ['CoralScriptReef'],
+    dialogue: [
+      {
+        speaker: 'Rival Rook',
+        role: 'rival',
+        text: 'Haha, beat you to Sunserif Oasis! Out here, high-speed typing awakens special Velocity-Split evolutions—and my partner just unlocked its full Archipelago power!',
+      },
+      {
+        speaker: 'Rival Rook',
+        role: 'rival',
+        text: 'Show me your alternating-hand speed right here before we challenge Nomad Zahir!',
+      },
+    ],
+    battle: {
+      kind: 'rival',
+      stage: 3,
+      title: 'Rival Rook',
+      biomeId: 'AmberglassDunes',
+      level: 36,
+      extraEnemyIds: ['gk_404', 'gk_440'],
+      victoryDialogue: [
+        {
+          speaker: 'Rival Rook',
+          role: 'rival',
+          text: 'Whoa—even my Velocity Split couldn’t outrun your clean bursts! Go claim the Sun-Serif Seal from Nomad Zahir and meet me in Folio Grove!',
+        },
+      ],
+    },
+  },
+
+  // ── CHAPTER 9: VERDANT SCRIPTORIUM & THE EVOLUTION CONSERVATORY ───────────
+  {
+    id: 'ch9_proofreader_terraces',
+    chapter: 9,
+    chapterTitle: 'Chapter 9 · The Evolution Conservatory',
+    title: 'Chief Proofreader Serif’s Lockdown',
+    objectiveText: 'Defeat Archivist Linnea at Verdant Scriptorium Gym for the Botanical Folio Seal!',
+    mapId: 'Route9_CalligraphyTerraces',
+    requiresSeals: ['AmberglassDunes'],
+    triggerPos: { x: 800, y: 470 },
+    triggerRadius: 115,
+    actorMarker: { name: 'Chief Proofreader Serif', role: 'villain', x: 800, y: 470 },
+    dialogue: [
+      {
+        speaker: 'Chief Proofreader Serif',
+        role: 'villain',
+        text: 'Welcome to Calligraphy Terraces, Mainland Champion. Soon the Folio Conservatory’s Catalyst Inkstones will freeze every Stage-3 evolution in stone forever!',
+      },
+      {
+        speaker: 'Chief Proofreader Serif',
+        role: 'villain',
+        text: 'Witness my Cross-Region Apex squad—stolen from the archives before we seal evolution away!',
+      },
+    ],
+    battle: {
+      kind: 'villain',
+      title: 'Chief Proofreader Serif',
+      biomeId: 'VerdantScriptorium',
+      level: 42,
+      fixedEnemyIds: ['gk_529', 'gk_533', 'gk_450'],
+      victoryDialogue: [
+        {
+          speaker: 'Chief Proofreader Serif',
+          role: 'villain',
+          text: 'My red-ink seal... shattered by multi-word cadence! Retreat to Aurora Crown—if you dare climb the Prismatic Spire!',
+        },
+      ],
+    },
+  },
+
+  // ── CHAPTER 10: GRAND ILLUMINATOR OF THE PRISMATIC SPIRE ──────────────────
+  {
+    id: 'ch10_zenith_showdown',
+    chapter: 10,
+    chapterTitle: 'Chapter 10 · Crown of the Boundless Folio',
+    title: 'The Unbound Finale',
+    objectiveText: 'Ascend to Aurora Crown and defeat Grand Illuminator Aurelia!',
+    mapId: 'Route10B_ZenithCloudwalk',
+    requiresSeals: ['VerdantScriptorium'],
+    triggerPos: { x: 800, y: 460 },
+    triggerRadius: 115,
+    actorMarker: { name: 'Chief Proofreader Serif', role: 'villain', x: 800, y: 460 },
+    dialogue: [
+      {
+        speaker: 'Chief Proofreader Serif',
+        role: 'villain',
+        text: 'Here at Zenith Cloudwalk, the Prismatic Spire radiates pure evolutionary energy! Stop here—or lose your squad to my Grandmaster team!',
+      },
+    ],
+    battle: {
+      kind: 'villain',
+      title: 'Chief Proofreader Serif',
+      biomeId: 'PrismaticSpire',
+      level: 47,
+      fixedEnemyIds: ['gk_534', 'gk_537', 'gk_528'],
+      victoryDialogue: [
+        {
+          speaker: 'Chief Proofreader Serif',
+          role: 'villain',
+          text: 'I see it now... evolution isn’t chaos—it is growth! The Proofreaders stand down. Go claim Grand Illuminator Aurelia’s crown!',
+        },
+      ],
+    },
+  },
+  {
+    id: 'ch10_archipelago_coronation',
+    chapter: 10,
+    chapterTitle: 'Chapter 10 · Crown of the Boundless Folio',
+    title: 'Grand Illuminator Coronation',
+    objectiveText: 'Summon Evolving Mythicals (#557–#560) at the Prismatic Altar & complete all 560 Glyphkin!',
+    mapId: 'PrismaticSpire',
+    autoOnEnterMap: true,
+    requiresBeats: ['ch10_zenith_showdown'],
+    requiresSeals: ['PrismaticSpire'],
+    dialogue: [
+      {
+        speaker: 'Professor Quill',
+        role: 'mentor',
+        text: 'ASTOUNDING!! You have conquered all 10 Regions across both the Lexicon Mainland and the Unbound Archipelago!',
+      },
+      {
+        speaker: 'Rival Rook',
+        role: 'rival',
+        text: 'Ten Seals, Lv. 50 mastery, and 560 Glyphkin waiting in the Lexidex! Head north to the Prismatic Mythical Altar to catch and evolve Chromaling & Foliosprite!',
+      },
+    ],
+  },
 ];
 
 export function getCompletedStoryBeats(save: PlayerSaveData): Set<string> {
@@ -642,6 +840,10 @@ export function getCurrentQuestObjective(save: PlayerSaveData): {
             TwinPeakCitadel: 'Alpine Citadel Gym (Sceptrion)',
             ClockworkFoundry: 'Gearworks Foundry Gym (Clocktitan)',
             InkwellAbyss: 'Abyssal Cathedral Gym (Inkraken)',
+            CoralScriptReef: 'Tidequill Reef Gym (Pelaglyph)',
+            AmberglassDunes: 'Sunserif Glass Gym (Soliserif)',
+            VerdantScriptorium: 'Verdant Scriptorium Gym (Sylvascript)',
+            PrismaticSpire: 'Prismatic Crown Sanctuary (Prismaxis)',
           };
           return {
             chapter: Math.max(1, beat.chapter - 1),
@@ -665,6 +867,12 @@ export function getCurrentQuestObjective(save: PlayerSaveData): {
         ch6_rival_victory_road: 'Enter Route 6: Starlight Victory Road for Rook’s final test!',
         ch6_redact_final_stand: 'Cross into Astral Sanctum and stop Director Redact’s Final Stand!',
         ch6_champion_coronation: 'Enter Abyssal Cathedral Gym & defeat Grand Master Inkraken!',
+        ch7_ferry_to_reef: 'Sail east from Astral Quay to Tidequill Harbor (Unbound Archipelago)!',
+        ch7_proofreader_lagoon: 'Walk east onto Route 13: Lagoon Ribbon to stop the Unbound Proofreaders!',
+        ch8_rival_dunes: 'Travel east to Sunserif Oasis in Amberglass Dunes & duel Rival Rook!',
+        ch9_proofreader_terraces: 'Climb north to Route 17: Calligraphy Terraces & confront Chief Serif!',
+        ch10_zenith_showdown: 'Ascend Route 20: Zenith Cloudwalk to break Chief Serif’s final blockade!',
+        ch10_archipelago_coronation: 'Challenge Grand Illuminator Aurelia at Aurora Crown Sanctuary!',
       };
       return {
         chapter: beat.chapter,
@@ -677,9 +885,9 @@ export function getCurrentQuestObjective(save: PlayerSaveData): {
   }
 
   return {
-    chapter: 6,
-    chapterTitle: 'Post-Game · Lexicon Champion',
-    objective: 'Hunt Mythicals (#112–#120 & #343–#360) at the Astral Sanctum Altar & complete the 360 Lexidex!',
+    chapter: 10,
+    chapterTitle: 'Post-Game · Grand Illuminator',
+    objective: 'Hunt Mythicals (#112–#120, #343–#360 & #557–#560) and complete the 560-entry Lexidex!',
     completedCount: completed.size,
     totalBeats: STORY_BEATS.length,
   };

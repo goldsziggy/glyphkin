@@ -3,6 +3,10 @@ import type { BiomeId } from './monster';
 export type StoreCategory = 'apothecary' | 'gear' | 'mods' | 'wardrobe';
 
 export type StoreEffectType =
+  | 'capture_orb'
+  | 'evolution_catalyst'
+  | 'heal_hp_flat'
+  | 'revive_hp_pct'
   | 'heal_hp_pct'
   | 'cleanse_ink_blot'
   | 'heal_and_cleanse'
@@ -51,6 +55,8 @@ export interface EconomyState {
   lifetimeNibsEarned: number;
   lifetimeNibsSpent: number;
   transactionsCount: number;
+  /** True once starter Glyph Orbs have been granted so spending down to 0 stays 0 */
+  starterOrbsGranted?: boolean;
 }
 
 export interface NibsPayoutBreakdown {

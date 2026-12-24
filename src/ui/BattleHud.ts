@@ -61,6 +61,7 @@ export interface BattleHudEnemyState {
   maxHp: number;
   isBoss: boolean;
   isAlpha: boolean;
+  canBeCaught?: boolean;
   terraShielded: boolean;
   chargeRatio: number; // 0..1
   nextStrikeSec: number;
@@ -91,8 +92,26 @@ export interface BattleHudRenderState {
   synergyPartnerName?: string | null;
   parry: ActiveParryState | null;
   catchAvailable: boolean;
+  /** True when target wild is in catch range, but player has 0 Capture Orbs left */
+  catchOutOfOrbs?: boolean;
+  /** Active capture orb details shown on the CATCH card */
+  catchOrb?: {
+    icon: string;
+    shortName: string;
+    qty: number;
+    totalOrbs: number;
+    canCycle: boolean;
+    bonusLabel?: string;
+    isExpeditionFree?: boolean;
+  } | null;
   catchTyped: string;
   catchTargetName?: string;
+  /** Typing-driven tactical actions (`swap` and `item`) */
+  swapWordAvailable?: boolean;
+  swapTyped?: string;
+  itemWordAvailable?: boolean;
+  itemTyped?: string;
+  itemTotalCount?: number;
   capture: CaptureState | null;
   cozyMode: boolean;
   rollingWpm: number;
@@ -985,6 +1004,48 @@ function ensureStylesInjected(): void {
       background: linear-gradient(180deg, #755013 0%, #472f09 100%);
       color: #fff6c9;
     }
+    .gk-move-card.catch-card.out-of-orbs {
+      background: linear-gradient(180deg, #3c1e1e 0%, #271315 100%);
+      border-color: #d96b63;
+      box-shadow:
+        inset 0 0 0 2px #1a0d0e,
+        0 6px 0 rgba(12, 16, 22, 0.85);
+      animation: none;
+      opacity: 0.92;
+    }
+    .gk-move-card.catch-card.out-of-orbs .gk-slot-pill {
+      border-color: #d96b63;
+      background: #421c1c;
+      color: #ffd0cc;
+    }
+    .gk-orb-cycle-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1.5px solid #ffd86b;
+      background: rgba(20, 14, 4, 0.72);
+      color: #fff3c2;
+      font-family: var(--gk-font-mono, monospace);
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: transform 90ms ease, background 90ms ease;
+    }
+    .gk-orb-cycle-btn:hover {
+      background: rgba(74, 52, 12, 0.95);
+      transform: scale(1.04);
+    }
+    .gk-orb-cycle-btn.static {
+      cursor: default;
+    }
+    .gk-orb-cycle-btn.static:hover {
+      transform: none;
+      background: rgba(20, 14, 4, 0.72);
+    }
 
     .gk-card-top-badges {
       position: absolute;
@@ -1232,6 +1293,63 @@ function ensureStylesInjected(): void {
     .gk-capture-pristine.broken {
       border-color: #a89062;
       background: #222c3b;
+    }
+
+    /* Tactical Typing Action Strip ("swap" & "item") */
+    .gk-tactical-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 6px;
+      pointer-events: auto;
+    }
+    .gk-tactical-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #223044 0%, #151f2d 100%);
+      border: 2px solid #5e7898;
+      color: #dce9f7;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.78);
+      transition: transform 90ms ease, border-color 100ms ease, opacity 100ms ease;
+    }
+    .gk-tactical-pill:hover {
+      transform: translateY(-1px);
+      border-color: #82c8ff;
+    }
+    .gk-tactical-pill.item-pill {
+      border-color: #6bc78b;
+      background: linear-gradient(180deg, #1b382a 0%, #11241b 100%);
+    }
+    .gk-tactical-pill.item-pill:hover {
+      border-color: #9ff5bc;
+    }
+    .gk-tactical-pill.locked {
+      border-color: #ffe066;
+      box-shadow: 0 0 14px rgba(255, 224, 102, 0.48), 0 3px 0 rgba(10, 14, 20, 0.78);
+      transform: scale(1.05);
+    }
+    .gk-tactical-pill.dimmed {
+      opacity: 0.45;
+    }
+    .gk-tactical-word {
+      font-family: var(--gk-font-mono, monospace);
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+    }
+    .gk-tactical-meta {
+      font-size: 10.5px;
+      color: #a8bfd6;
+      font-weight: 700;
+    }
       color: #d7ccb2;
     }
 
@@ -1362,6 +1480,8 @@ export interface BattleHudOptions {
   onSwapClick?: () => void;
   onSwapToIndex?: (partyIndex: number) => void;
   onTargetEnemyClick?: (slotIndex: number) => void;
+  onCycleOrbClick?: () => void;
+  onItemWordClick?: () => void;
 }
 
 export class BattleHud {
@@ -1370,6 +1490,8 @@ export class BattleHud {
   private onSwapClick?: () => void;
   private onSwapToIndex?: (partyIndex: number) => void;
   private onTargetEnemyClick?: (slotIndex: number) => void;
+  private onCycleOrbClick?: () => void;
+  private onItemWordClick?: () => void;
 
   // rAF Zero-GC batch scheduler
   private pendingState: BattleHudRenderState | null = null;
@@ -1417,9 +1539,20 @@ export class BattleHud {
   private cardsTrayEl!: HTMLElement;
   private cardRefs: CardDomRefs[] = [];
   private catchCardEl!: HTMLElement;
+  private catchHeaderLeftSpan!: HTMLElement;
   private catchTypedSpan!: HTMLElement;
   private catchRemainSpan!: HTMLElement;
   private catchTargetSpan!: HTMLElement;
+  private catchOrbBtnEl!: HTMLButtonElement;
+  private catchSlotPillEl!: HTMLElement;
+  private tacticalStripEl!: HTMLElement;
+  private swapPillEl!: HTMLButtonElement;
+  private swapTypedSpan!: HTMLElement;
+  private swapRemainSpan!: HTMLElement;
+  private itemPillEl!: HTMLButtonElement;
+  private itemTypedSpan!: HTMLElement;
+  private itemRemainSpan!: HTMLElement;
+  private itemCountSpan!: HTMLElement;
 
   // Capture overlay refs
   private captureOverlayEl!: HTMLElement;
@@ -1446,6 +1579,8 @@ export class BattleHud {
     this.onSwapClick = options?.onSwapClick;
     this.onSwapToIndex = options?.onSwapToIndex;
     this.onTargetEnemyClick = options?.onTargetEnemyClick;
+    this.onCycleOrbClick = options?.onCycleOrbClick;
+    this.onItemWordClick = options?.onItemWordClick;
   }
 
   mount(parent?: HTMLElement | null): void {
@@ -1791,6 +1926,23 @@ export class BattleHud {
     this.bridgeWrapEl.appendChild(this.bridgeBoxEl);
     lower.appendChild(this.bridgeWrapEl);
 
+    // Tactical Typing Action Strip ("swap" & "item")
+    this.tacticalStripEl = document.createElement('div');
+    this.tacticalStripEl.className = 'gk-tactical-strip';
+    this.tacticalStripEl.innerHTML = `
+      <button type="button" class="gk-tactical-pill" data-ref="swap-pill" style="display:none;" title="Type SWAP, press [TAB], or click to switch active Glyphkin">
+        <span>⇄</span>
+        <span class="gk-tactical-word"><span class="gk-typed" data-ref="swap-typed"></span><span class="gk-remain" data-ref="swap-remain">swap</span></span>
+        <span class="gk-tactical-meta">[TAB]</span>
+      </button>
+      <button type="button" class="gk-tactical-pill item-pill" data-ref="item-pill" style="display:none;" title="Type ITEM, press [ENTER], or click to use a Potion or Revive mid-battle">
+        <span>🎒</span>
+        <span class="gk-tactical-word"><span class="gk-typed" data-ref="item-typed"></span><span class="gk-remain" data-ref="item-remain">item</span></span>
+        <span class="gk-tactical-meta">[ENTER] <span data-ref="item-count">×0</span></span>
+      </button>
+    `;
+    lower.appendChild(this.tacticalStripEl);
+
     // Move Deck Tray (4 pre-allocated Move Cards + 1 Golden SOUL-BIND Catch Card)
     this.cardsTrayEl = document.createElement('div');
     this.cardsTrayEl.className = 'gk-cards-tray';
@@ -1849,14 +2001,14 @@ export class BattleHud {
       <span class="gk-rivet tl"></span><span class="gk-rivet tr"></span>
       <span class="gk-rivet bl"></span><span class="gk-rivet br"></span>
       <div class="gk-card-top-badges">
-        <span style="color:#ffea9e;">✦ WILD READY</span>
+        <span style="color:#ffea9e;" data-ref="catch-header-left">✦ WILD READY</span>
         <span class="gk-mini-badge flow" data-ref="catch-target">BIND</span>
       </div>
       <div class="gk-card-word"><span class="gk-typed" data-ref="catch-typed"></span><span class="gk-remain" data-ref="catch-remain">catch</span></div>
       <div class="gk-card-sub-row">
-        <span class="gk-mini-badge poise">0 TYPOS = 33% SHINY</span>
+        <button type="button" class="gk-orb-cycle-btn" data-ref="catch-orb-btn" title="Click to switch Capture Orb tier">🔴 GLYPH ORB ×5</button>
       </div>
-      <div class="gk-slot-pill">✦ SOUL-BIND</div>
+      <div class="gk-slot-pill" data-ref="catch-slot-pill">✦ SOUL-BIND</div>
     `;
     this.cardsTrayEl.appendChild(this.catchCardEl);
 
@@ -1886,9 +2038,32 @@ export class BattleHud {
     this.parryTimeEl = q('parry-time');
     this.parryBarFillEl = q('parry-fill');
 
+    this.catchHeaderLeftSpan = q('catch-header-left');
     this.catchTypedSpan = q('catch-typed');
     this.catchRemainSpan = q('catch-remain');
     this.catchTargetSpan = q('catch-target');
+    this.catchOrbBtnEl = q('catch-orb-btn');
+    this.catchSlotPillEl = q('catch-slot-pill');
+    this.catchOrbBtnEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onCycleOrbClick?.();
+    });
+
+    this.swapPillEl = q('swap-pill');
+    this.swapTypedSpan = q('swap-typed');
+    this.swapRemainSpan = q('swap-remain');
+    this.itemPillEl = q('item-pill');
+    this.itemTypedSpan = q('item-typed');
+    this.itemRemainSpan = q('item-remain');
+    this.itemCountSpan = q('item-count');
+    this.swapPillEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onSwapClick?.();
+    });
+    this.itemPillEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onItemWordClick?.();
+    });
 
     this.captureOverlayEl = captureOverlay;
     this.captureHeaderEl = q('capture-header');
@@ -2165,7 +2340,7 @@ export class BattleHud {
         defeated ? 'DEFEATED' : `${Math.max(0, Math.ceil(enemy.currentHp))} / ${maxHp}`
       );
 
-      const showTick = !enemy.isBoss && !defeated;
+      const showTick = (enemy.canBeCaught ?? !enemy.isBoss) && !defeated;
       ref.catchTick.style.display = showTick ? 'block' : 'none';
       if (showTick) {
         const tickPct = Math.round(Math.max(0.2, Math.min(0.75, enemy.catchThresholdRatio)) * 100);
@@ -2260,7 +2435,34 @@ export class BattleHud {
     const hideCards =
       state.phase === 'capture' || state.phase === 'victory' || state.phase === 'defeat';
     this.cardsTrayEl.classList.toggle('hidden', hideCards);
+    if (this.tacticalStripEl) {
+      this.tacticalStripEl.style.display = hideCards ? 'none' : 'flex';
+    }
     if (hideCards) return;
+
+    // Tactical Typing Pills ("swap" & "item")
+    const showSwap = Boolean(state.swapWordAvailable) && state.phase === 'active';
+    this.swapPillEl.style.display = showSwap ? 'inline-flex' : 'none';
+    if (showSwap) {
+      const sTyped = state.swapTyped ?? '';
+      setText(this.swapTypedSpan, 'swap'.slice(0, sTyped.length));
+      setText(this.swapRemainSpan, 'swap'.slice(sTyped.length));
+      const sLocked = sTyped.length > 0;
+      this.swapPillEl.classList.toggle('locked', sLocked);
+      this.swapPillEl.classList.toggle('dimmed', state.anyTargetLocked && !sLocked);
+    }
+
+    const showItem = Boolean(state.itemWordAvailable) && state.phase === 'active';
+    this.itemPillEl.style.display = showItem ? 'inline-flex' : 'none';
+    if (showItem) {
+      const iTyped = state.itemTyped ?? '';
+      setText(this.itemTypedSpan, 'item'.slice(0, iTyped.length));
+      setText(this.itemRemainSpan, 'item'.slice(iTyped.length));
+      setText(this.itemCountSpan, `×${state.itemTotalCount ?? 0}`);
+      const iLocked = iTyped.length > 0;
+      this.itemPillEl.classList.toggle('locked', iLocked);
+      this.itemPillEl.classList.toggle('dimmed', state.anyTargetLocked && !iLocked);
+    }
 
     const flowReady = state.player.flow >= 100;
 
@@ -2346,20 +2548,51 @@ export class BattleHud {
       }
     }
 
-    // Shimmering Golden SOUL-BIND (`catch`) Card
-    const showCatch = state.catchAvailable && state.phase === 'active';
+    // Shimmering Golden SOUL-BIND (`catch`) Card (or Out-of-Orbs warning when wild is ready)
+    const showOutOfOrbs = Boolean(state.catchOutOfOrbs) && !state.catchAvailable && state.phase === 'active';
+    const showCatch = (state.catchAvailable || showOutOfOrbs) && state.phase === 'active';
     this.catchCardEl.style.display = showCatch ? 'flex' : 'none';
     if (showCatch) {
-      const fullWord = 'catch';
-      setText(this.catchTypedSpan, fullWord.slice(0, state.catchTyped.length));
-      setText(this.catchRemainSpan, fullWord.slice(state.catchTyped.length));
-      setText(
-        this.catchTargetSpan,
-        state.catchTargetName ? `BIND ${state.catchTargetName.toUpperCase()}` : 'SOUL-BIND'
-      );
-      const catchLocked = state.catchTyped.length > 0;
-      this.catchCardEl.classList.toggle('locked', catchLocked);
-      this.catchCardEl.classList.toggle('dimmed', state.anyTargetLocked && !catchLocked);
+      this.catchCardEl.classList.toggle('out-of-orbs', showOutOfOrbs);
+      if (showOutOfOrbs) {
+        setText(this.catchHeaderLeftSpan, '🔴 0 ORBS LEFT');
+        setText(this.catchTargetSpan, 'NO ORBS');
+        setText(this.catchTypedSpan, '');
+        setText(this.catchRemainSpan, 'NO ORBS');
+        setText(this.catchOrbBtnEl, 'BUY AT TOWN MARKET');
+        this.catchOrbBtnEl.classList.add('static');
+        setText(this.catchSlotPillEl, 'VISIT SCRIBE MARKET');
+        this.catchCardEl.classList.remove('locked');
+        this.catchCardEl.classList.toggle('dimmed', state.anyTargetLocked);
+      } else {
+        const fullWord = 'catch';
+        setText(this.catchHeaderLeftSpan, '✦ WILD READY');
+        setText(this.catchTypedSpan, fullWord.slice(0, state.catchTyped.length));
+        setText(this.catchRemainSpan, fullWord.slice(state.catchTyped.length));
+        setText(
+          this.catchTargetSpan,
+          state.catchTargetName ? `BIND ${state.catchTargetName.toUpperCase()}` : 'SOUL-BIND'
+        );
+        const orb = state.catchOrb;
+        if (orb) {
+          const suffix = orb.isExpeditionFree
+            ? 'EXPEDITION PRISM'
+            : `${orb.icon} ${orb.shortName} ×${orb.qty}${orb.canCycle ? ' ⇄' : ''}`;
+          setText(this.catchOrbBtnEl, suffix);
+          this.catchOrbBtnEl.classList.toggle('static', !orb.canCycle);
+          setText(
+            this.catchSlotPillEl,
+            orb.bonusLabel ? `✦ ${orb.bonusLabel}` : '✦ USES 1 ORB · 0 TYPOS = ★'
+          );
+        } else {
+          setText(this.catchOrbBtnEl, '0 TYPOS = 33% SHINY');
+          this.catchOrbBtnEl.classList.add('static');
+          setText(this.catchSlotPillEl, '✦ SOUL-BIND');
+        }
+        const catchLocked = state.catchTyped.length > 0;
+        this.catchCardEl.classList.toggle('locked', catchLocked);
+        this.catchCardEl.classList.toggle('dimmed', state.anyTargetLocked && !catchLocked);
+      }
     }
   }
 
@@ -2392,14 +2625,15 @@ export class BattleHud {
               : '#ffcf54'
     );
 
+    const orbPrefix = capture.orbIcon && capture.orbName ? `${capture.orbIcon} ${capture.orbName.toUpperCase()} · ` : '✦ ';
     if (isRelaxed) {
-      setText(this.captureHeaderEl, '✦ SOUL-BINDING · NO TIMER ✦');
+      setText(this.captureHeaderEl, `${orbPrefix}SOUL-BINDING · NO TIMER ✦`);
     } else if (isHard) {
       const sec = (capture.ringRemainingMs / 1000).toFixed(1);
-      setText(this.captureHeaderEl, `✦ HARD BIND · PERFECT ONLY (${sec}s) ✦`);
+      setText(this.captureHeaderEl, `${orbPrefix}HARD BIND · PERFECT ONLY (${sec}s) ✦`);
     } else {
       const sec = (capture.ringRemainingMs / 1000).toFixed(1);
-      setText(this.captureHeaderEl, `✦ SOUL-BINDING · ${capture.currentChancePct}% CHANCE (${sec}s) ✦`);
+      setText(this.captureHeaderEl, `${orbPrefix}${capture.currentChancePct}% CHANCE (${sec}s) ✦`);
     }
 
     const activeWord = capture.words[capture.currentWordIndex] ?? '';
@@ -2487,6 +2721,16 @@ export class BattleHud {
   triggerCatchLetterPop(): void {
     if (!this.catchTypedSpan) return;
     this.pulseClass(this.catchTypedSpan, 'gk-letter-pop', 95);
+  }
+
+  triggerSwapShake(): void {
+    if (!this.swapPillEl) return;
+    this.pulseShake(this.swapPillEl);
+  }
+
+  triggerItemShake(): void {
+    if (!this.itemPillEl) return;
+    this.pulseShake(this.itemPillEl);
   }
 
   triggerCardFire(slotIndex: number): void {

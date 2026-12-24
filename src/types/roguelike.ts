@@ -48,6 +48,7 @@ export interface ActTrailMap {
 
 export type ExpeditionMode =
   | 'spire'
+  | 'archipelago'
   | 'biome_shortcut'
   | 'daily_seeded'
   | 'endless_abyss'

@@ -147,6 +147,10 @@ const BIOME_PALETTES: Record<BiomeId, [number, number, number, number]> = {
   TwinPeakCitadel: [0x2a3354, 0x454c73, 0x1b2136, 0xffe47a],
   ClockworkFoundry: [0x3b2c1a, 0x594123, 0x241a10, 0xf7b538],
   InkwellAbyss: [0x21173b, 0x362261, 0x130d24, 0xb89cff],
+  CoralScriptReef: [0x114552, 0x1c6978, 0x0c2e38, 0x5df2e0],
+  AmberglassDunes: [0x543118, 0x7d4c23, 0x38200f, 0xffbe6b],
+  VerdantScriptorium: [0x19422b, 0x296643, 0x102b1c, 0x78f09c],
+  PrismaticSpire: [0x301d4f, 0x4d2f7a, 0x1c1130, 0xf7a1e8],
 };
 
 function escapeHtml(s: string): string {
