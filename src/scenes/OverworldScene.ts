@@ -1185,21 +1185,45 @@ export class OverworldScene extends Phaser.Scene {
     const biomeAtCall = cfgAtCall.biomeId;
     const viewAtCall = this.viewMode;
 
-    const tasks: Array<Promise<void>> = [
+    // Collect every monster species actually visible on this map/view so NONE ever fall back to blocks!
+    const requiredMonsterIds = new Set<string>();
+    for (const member of this.save.party) {
+      if (member.monsterId) requiredMonsterIds.add(member.monsterId);
+    }
+    if (viewAtCall === 'exterior') {
+      const spawns = pickRegionWildSpawns(mapAtCall, contentRegistry.getBiomeSpawns(biomeAtCall));
+      for (const spec of spawns) {
+        if (spec.monsterId) requiredMonsterIds.add(spec.monsterId);
+      }
+      if (cfgAtCall.mythicalAltar) {
+        const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+        if (nextMythic?.monsterId) requiredMonsterIds.add(nextMythic.monsterId);
+      }
+    } else if (viewAtCall === 'gym') {
+      const townRegion = WORLD_REGIONS[biomeAtCall];
+      if (townRegion?.gymMaster?.monsterId) {
+        requiredMonsterIds.add(townRegion.gymMaster.monsterId);
+      }
+      for (const gid of townRegion?.gymMaster?.guardIds ?? []) {
+        requiredMonsterIds.add(gid);
+      }
+    }
+
+    const baseTasks: Array<Promise<void>> = [
       assetStreamer.ensureWorldMapLoaded(this, mapAtCall),
       assetStreamer.ensureBiomeLoaded(this, biomeAtCall),
     ];
     if (viewAtCall === 'gym' || viewAtCall === 'dojo') {
-      tasks.push(assetStreamer.ensureOverworldInteriorsLoaded(this));
+      baseTasks.push(assetStreamer.ensureOverworldInteriorsLoaded(this));
     }
 
-    // Ensure active party atlases are loaded
-    const partyIds = this.save.party.map((m) => m.monsterId);
-    if (partyIds.length > 0) {
-      tasks.push(assetStreamer.ensureMonsterAtlasesLoaded(this, partyIds));
-    }
+    await Promise.all(baseTasks);
+    if (this.cleanedUp) return;
 
-    await Promise.all(tasks);
+    // Load exact monster atlases required on this map AFTER ensureBiomeLoaded so eviction never drops them!
+    if (requiredMonsterIds.size > 0) {
+      await assetStreamer.ensureMonsterAtlasesLoaded(this, Array.from(requiredMonsterIds));
+    }
     if (this.cleanedUp) return;
 
     // Refresh map image & sprites if still on the same view
@@ -1214,12 +1238,11 @@ export class OverworldScene extends Phaser.Scene {
       }
     }
 
-    // Silently prefetch interiors & adjacent connected maps/biomes in the background
+    // Silently prefetch interiors & adjacent connected map WebPs ONLY (never evict active route monsters!)
     void assetStreamer.ensureOverworldInteriorsLoaded(this);
     for (const exit of cfgAtCall.routeExits) {
       if (this.isRouteExitUnlocked(exit)) {
         void assetStreamer.ensureWorldMapLoaded(this, exit.targetMapId);
-        assetStreamer.prefetchBiomeInBackground(this, exit.targetBiome);
       }
     }
   }
@@ -1801,6 +1824,18 @@ export class OverworldScene extends Phaser.Scene {
     }
 
     const def = contentRegistry.getMonster(lead.monsterId);
+    if (def && !def.spriteUrl && !this.textures.exists(def.id)) {
+      this.followerSprite.setVisible(false);
+      this.followerShadow.setVisible(true);
+      const targetId = def.id;
+      void assetStreamer.ensureMonsterAtlasesLoaded(this, [targetId]).then(() => {
+        if (!this.cleanedUp && this.save.party[0]?.monsterId === targetId) {
+          this.refreshFollowerTexture();
+        }
+      });
+      return;
+    }
+
     const texKey = def
       ? ensureMonsterTexture(this, def, lead.pristineBond)
       : getMonsterTextureKey(lead.monsterId, lead.pristineBond);
@@ -2773,6 +2808,9 @@ export class OverworldScene extends Phaser.Scene {
     }
     this.patrolExclusionZones = zones;
 
+    const pendingAtlasIds = new Set<string>();
+    const pendingEntities: Array<{ monsterId: string; sprite: Phaser.GameObjects.Sprite }> = [];
+
     for (const spec of spawns) {
       const cdUntil = defeatedCooldowns.get(spec.uid) ?? 0;
       if (cdUntil > now) continue;
@@ -2784,8 +2822,9 @@ export class OverworldScene extends Phaser.Scene {
       const sx = safeHome.x;
       const sy = safeHome.y;
 
-      const texKey = ensureMonsterTexture(this, def, false);
-      const frame = this.resolveMonsterFrame(texKey);
+      const hasRealAtlas = Boolean(def.spriteUrl) || this.textures.exists(def.id);
+      const texKey = hasRealAtlas ? ensureMonsterTexture(this, def, false) : '__DEFAULT';
+      const frame = hasRealAtlas ? this.resolveMonsterFrame(texKey) : undefined;
 
       const shadow = this.add
         .ellipse(sx, sy + 6, 30, 10, 0x0d1520, 0.36)
@@ -2796,8 +2835,15 @@ export class OverworldScene extends Phaser.Scene {
         .setOrigin(0.5, 0.85)
         .setDepth(sy);
 
-      const baseW = sprite.width || 64;
-      sprite.setScale(Phaser.Math.Clamp(52 / baseW, 0.45, 0.98));
+      if (!hasRealAtlas) {
+        // Hide until real WebP atlas finishes streaming so zero colored blocks ever appear!
+        sprite.setVisible(false);
+        pendingAtlasIds.add(def.id);
+        pendingEntities.push({ monsterId: def.id, sprite });
+      } else {
+        const baseW = sprite.width || 64;
+        sprite.setScale(Phaser.Math.Clamp(52 / baseW, 0.45, 0.98));
+      }
 
       const labelText = this.add
         .text(sx, sy + 16, `${def.name} Lv.${spec.level}`, {
@@ -2850,6 +2896,27 @@ export class OverworldScene extends Phaser.Scene {
         hopPhase: spec.phaseOffset,
         facingLeft: true,
       });
+    }
+
+    if (pendingAtlasIds.size > 0) {
+      const mapAtSpawn = this.currentMapId;
+      void assetStreamer
+        .ensureMonsterAtlasesLoaded(this, Array.from(pendingAtlasIds))
+        .then(() => {
+          if (this.cleanedUp || this.currentMapId !== mapAtSpawn || this.viewMode !== 'exterior') {
+            return;
+          }
+          for (const pending of pendingEntities) {
+            if (!pending.sprite.active) continue;
+            const def = contentRegistry.getMonster(pending.monsterId);
+            if (!def) continue;
+            const texKey = ensureMonsterTexture(this, def, false);
+            const frame = this.resolveMonsterFrame(texKey);
+            pending.sprite.setTexture(texKey, frame).setVisible(true);
+            const baseW = pending.sprite.width || 64;
+            pending.sprite.setScale(Phaser.Math.Clamp(52 / baseW, 0.45, 0.98));
+          }
+        });
     }
   }
 
