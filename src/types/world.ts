@@ -113,6 +113,26 @@ export interface PlayerSaveData {
   economy?: EconomyState;
 }
 
+export type SaveSlotId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export interface SaveSlotSummary {
+  slotId: SaveSlotId;
+  empty: boolean;
+  save: PlayerSaveData | null;
+  playerName: string;
+  presetId: string;
+  starterId: string;
+  leadMonsterId: string | null;
+  leadLevel: number;
+  caughtCount: number;
+  sealsCount: number;
+  copperNibs: number;
+  inkShards: number;
+  biome: BiomeId;
+  hasActiveRun: boolean;
+  updatedAt: number;
+}
+
 export interface ModBundle {
   version: number;
   exportedAt?: number;

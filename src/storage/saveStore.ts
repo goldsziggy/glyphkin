@@ -14,6 +14,8 @@ import {
   type PlayerSaveData,
   type PlayerSettings,
   type RunSnapshot,
+  type SaveSlotId,
+  type SaveSlotSummary,
   type ScreenShakeLevel,
   type ScribeClassId,
   type WordPack,
@@ -33,9 +35,26 @@ const STORE_RUNS = 'runs';
 const SAVE_KEY = 'primary_save';
 const MODS_KEY = 'active_mods';
 const ACTIVE_RUN_KEY = 'active_run_snapshot';
+const ACTIVE_SLOT_KEY = 'active_slot_id';
 const LS_SAVE_FALLBACK = 'glyphkin_save_v2_fallback';
 const LS_SAVE_V1_FALLBACK = 'glyphkin_save_v1_fallback';
+const LS_ACTIVE_SLOT = 'glyphkin_active_slot_v1';
 const LS_MODS_FALLBACK = 'glyphkin_mods_v2_fallback';
+
+export const MAX_SAVE_SLOTS = 10;
+export const SAVE_SLOT_IDS: readonly SaveSlotId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+export function normalizeSaveSlotId(raw: unknown): SaveSlotId {
+  const n = typeof raw === 'number' ? Math.trunc(raw) : Number.parseInt(String(raw ?? ''), 10);
+  if (Number.isFinite(n) && n >= 1 && n <= MAX_SAVE_SLOTS) {
+    return n as SaveSlotId;
+  }
+  return 1;
+}
+
+const slotSaveKey = (slotId: SaveSlotId): string => `save_slot_${slotId}`;
+const slotRunKey = (slotId: SaveSlotId): string => `active_run_slot_${slotId}`;
+const lsSlotSaveKey = (slotId: SaveSlotId): string => `glyphkin_save_slot_${slotId}`;
 
 export const CURRENT_SAVE_VERSION = 3;
 const EXTERIOR_SCALE_UPGRADE = 1.5;
@@ -343,24 +362,101 @@ async function idbDelete(storeName: string, key: string): Promise<void> {
 }
 
 export class SaveStore {
+  private activeSlotId: SaveSlotId = 1;
+  private activeSlotHydrated = false;
+  private legacyMigrationChecked = false;
+  private readonly slotCache = new Map<SaveSlotId, PlayerSaveData | null>();
   private cachedSave: PlayerSaveData | null = null;
   private cachedMods: ModBundle = createDefaultModBundle();
 
-  async loadSave(): Promise<PlayerSaveData | null> {
+  getActiveSlotId(): SaveSlotId {
+    return this.activeSlotId;
+  }
+
+  private async hydrateActiveSlotId(): Promise<SaveSlotId> {
+    if (this.activeSlotHydrated) return this.activeSlotId;
+    this.activeSlotHydrated = true;
+    try {
+      const stored = await idbGet<number>(STORE_SAVES, ACTIVE_SLOT_KEY);
+      if (stored !== null) {
+        this.activeSlotId = normalizeSaveSlotId(stored);
+        return this.activeSlotId;
+      }
+    } catch {
+      // Fallback
+    }
+    try {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        const raw = globalThis.localStorage.getItem(LS_ACTIVE_SLOT);
+        if (raw) {
+          this.activeSlotId = normalizeSaveSlotId(raw);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    return this.activeSlotId;
+  }
+
+  private async persistActiveSlotId(slotId: SaveSlotId): Promise<void> {
+    this.activeSlotId = slotId;
+    this.activeSlotHydrated = true;
+    try {
+      await idbPut(STORE_SAVES, ACTIVE_SLOT_KEY, slotId);
+    } catch {
+      // Fallback
+    }
+    try {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        globalThis.localStorage.setItem(LS_ACTIVE_SLOT, String(slotId));
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  private async readSlotRaw(slotId: SaveSlotId): Promise<PlayerSaveData | null> {
+    const key = slotSaveKey(slotId);
+    const runKey = slotRunKey(slotId);
+    try {
+      const data = await idbGet<PlayerSaveData>(STORE_SAVES, key);
+      if (data) {
+        const migrated = this.migrateSave(data);
+        if (!migrated.activeRunSnapshot) {
+          const runSnap = await idbGet<RunSnapshot>(STORE_RUNS, runKey).catch(() => null);
+          if (runSnap) migrated.activeRunSnapshot = runSnap;
+        }
+        return migrated;
+      }
+    } catch {
+      // Fall through to localStorage fallback
+    }
+    try {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        const raw = globalThis.localStorage.getItem(lsSlotSaveKey(slotId));
+        if (raw) {
+          return this.migrateSave(JSON.parse(raw) as PlayerSaveData);
+        }
+      }
+    } catch {
+      // Ignore parse failures
+    }
+    return this.slotCache.get(slotId) ?? null;
+  }
+
+  private async readLegacySingleSave(): Promise<PlayerSaveData | null> {
     try {
       const data = await idbGet<PlayerSaveData>(STORE_SAVES, SAVE_KEY);
       if (data) {
         const migrated = this.migrateSave(data);
-        // Also hydrate dedicated runs store if activeRunSnapshot was persisted separately
         if (!migrated.activeRunSnapshot) {
           const runSnap = await idbGet<RunSnapshot>(STORE_RUNS, ACTIVE_RUN_KEY).catch(() => null);
           if (runSnap) migrated.activeRunSnapshot = runSnap;
         }
-        this.cachedSave = migrated;
-        return this.cachedSave;
+        return migrated;
       }
     } catch {
-      // Fall through to localStorage fallback
+      // Fall through
     }
     try {
       if (typeof globalThis.localStorage !== 'undefined') {
@@ -368,62 +464,16 @@ export class SaveStore {
           globalThis.localStorage.getItem(LS_SAVE_FALLBACK) ??
           globalThis.localStorage.getItem(LS_SAVE_V1_FALLBACK);
         if (raw) {
-          this.cachedSave = this.migrateSave(JSON.parse(raw) as PlayerSaveData);
-          return this.cachedSave;
+          return this.migrateSave(JSON.parse(raw) as PlayerSaveData);
         }
-      }
-    } catch {
-      // Ignore parse failures
-    }
-    return this.cachedSave;
-  }
-
-  getCachedSave(): PlayerSaveData | null {
-    return this.cachedSave;
-  }
-
-  async save(data: PlayerSaveData): Promise<void> {
-    data.version = CURRENT_SAVE_VERSION;
-    data.updatedAt = Date.now();
-    this.cachedSave = data;
-    try {
-      await idbPut(STORE_SAVES, SAVE_KEY, data);
-      if (data.activeRunSnapshot) {
-        await idbPut(STORE_RUNS, ACTIVE_RUN_KEY, data.activeRunSnapshot);
-      } else {
-        await idbDelete(STORE_RUNS, ACTIVE_RUN_KEY);
-      }
-    } catch {
-      // Fallback
-    }
-    try {
-      if (typeof globalThis.localStorage !== 'undefined') {
-        globalThis.localStorage.setItem(LS_SAVE_FALLBACK, JSON.stringify(data));
-      }
-    } catch {
-      // Ignore quota issues
-    }
-  }
-
-  async saveActiveRunSnapshot(run: RunSnapshot | null): Promise<void> {
-    if (this.cachedSave) {
-      this.cachedSave.activeRunSnapshot = run;
-      await this.save(this.cachedSave);
-      return;
-    }
-    try {
-      if (run) {
-        await idbPut(STORE_RUNS, ACTIVE_RUN_KEY, run);
-      } else {
-        await idbDelete(STORE_RUNS, ACTIVE_RUN_KEY);
       }
     } catch {
       // Ignore
     }
+    return null;
   }
 
-  async clearSave(): Promise<void> {
-    this.cachedSave = null;
+  private async clearLegacySingleSaveKeys(): Promise<void> {
     try {
       await idbDelete(STORE_SAVES, SAVE_KEY);
       await idbDelete(STORE_RUNS, ACTIVE_RUN_KEY);
@@ -438,6 +488,193 @@ export class SaveStore {
     } catch {
       // Ignore
     }
+  }
+
+  /** Seamlessly migrates a pre-multi-slot single save into Slot 1 without data loss */
+  private async ensureLegacyMigrated(): Promise<void> {
+    if (this.legacyMigrationChecked) return;
+    this.legacyMigrationChecked = true;
+    const slot1 = await this.readSlotRaw(1);
+    if (slot1 && slot1.party.length > 0) return;
+
+    const legacy = await this.readLegacySingleSave();
+    if (legacy && legacy.party.length > 0) {
+      await this.writeSlotRaw(1, legacy);
+      await this.clearLegacySingleSaveKeys();
+    }
+  }
+
+  private async writeSlotRaw(slotId: SaveSlotId, data: PlayerSaveData): Promise<void> {
+    data.version = CURRENT_SAVE_VERSION;
+    data.updatedAt = Date.now();
+    this.slotCache.set(slotId, data);
+    if (slotId === this.activeSlotId) {
+      this.cachedSave = data;
+    }
+    try {
+      await idbPut(STORE_SAVES, slotSaveKey(slotId), data);
+      if (data.activeRunSnapshot) {
+        await idbPut(STORE_RUNS, slotRunKey(slotId), data.activeRunSnapshot);
+      } else {
+        await idbDelete(STORE_RUNS, slotRunKey(slotId));
+      }
+    } catch {
+      // Fallback
+    }
+    try {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        globalThis.localStorage.setItem(lsSlotSaveKey(slotId), JSON.stringify(data));
+      }
+    } catch {
+      // Ignore quota issues
+    }
+  }
+
+  private buildSlotSummary(slotId: SaveSlotId, save: PlayerSaveData | null): SaveSlotSummary {
+    if (!save || !Array.isArray(save.party) || save.party.length === 0) {
+      return {
+        slotId,
+        empty: true,
+        save: null,
+        playerName: '',
+        presetId: DEFAULT_PLAYER_APPEARANCE.presetId,
+        starterId: 'gk_001',
+        leadMonsterId: null,
+        leadLevel: 0,
+        caughtCount: 0,
+        sealsCount: 0,
+        copperNibs: 0,
+        inkShards: 0,
+        biome: 'HomeRowMeadows',
+        hasActiveRun: false,
+        updatedAt: 0,
+      };
+    }
+    const lead = save.party[0] ?? null;
+    const sealsCount = Object.values(save.flags?.biomeSeals ?? {}).filter(Boolean).length;
+    return {
+      slotId,
+      empty: false,
+      save,
+      playerName: save.playerAppearance?.playerName || save.playerName || 'Explorer',
+      presetId: save.playerAppearance?.presetId || DEFAULT_PLAYER_APPEARANCE.presetId,
+      starterId: save.starterId || lead?.monsterId || 'gk_001',
+      leadMonsterId: lead?.monsterId ?? null,
+      leadLevel: lead?.level ?? 5,
+      caughtCount: this.getCaughtCount(save),
+      sealsCount,
+      copperNibs: save.economy?.copperNibs ?? 0,
+      inkShards: save.inkShards ?? 0,
+      biome: save.playerPosition?.biome ?? 'HomeRowMeadows',
+      hasActiveRun: Boolean(save.activeRunSnapshot),
+      updatedAt: save.updatedAt || save.createdAt || 0,
+    };
+  }
+
+  async setActiveSlot(slotId: SaveSlotId): Promise<PlayerSaveData | null> {
+    const normalized = normalizeSaveSlotId(slotId);
+    await this.ensureLegacyMigrated();
+    await this.persistActiveSlotId(normalized);
+    const loaded = await this.readSlotRaw(normalized);
+    this.slotCache.set(normalized, loaded);
+    this.cachedSave = loaded;
+    return loaded;
+  }
+
+  async listSaveSlots(): Promise<SaveSlotSummary[]> {
+    await this.ensureLegacyMigrated();
+    await this.hydrateActiveSlotId();
+    const results = await Promise.all(
+      SAVE_SLOT_IDS.map(async (slotId) => {
+        const save = await this.readSlotRaw(slotId);
+        this.slotCache.set(slotId, save);
+        if (slotId === this.activeSlotId) {
+          this.cachedSave = save;
+        }
+        return this.buildSlotSummary(slotId, save);
+      })
+    );
+    return results;
+  }
+
+  async findFirstEmptySlot(): Promise<SaveSlotId | null> {
+    const slots = await this.listSaveSlots();
+    const empty = slots.find((s) => s.empty);
+    return empty ? empty.slotId : null;
+  }
+
+  async loadSave(slotId?: SaveSlotId): Promise<PlayerSaveData | null> {
+    await this.ensureLegacyMigrated();
+    const targetSlot = slotId !== undefined ? normalizeSaveSlotId(slotId) : await this.hydrateActiveSlotId();
+    if (slotId !== undefined && slotId !== this.activeSlotId) {
+      await this.persistActiveSlotId(targetSlot);
+    }
+    const loaded = await this.readSlotRaw(targetSlot);
+    this.slotCache.set(targetSlot, loaded);
+    this.cachedSave = loaded;
+    return loaded;
+  }
+
+  getCachedSave(): PlayerSaveData | null {
+    return this.cachedSave;
+  }
+
+  async save(data: PlayerSaveData, slotId?: SaveSlotId): Promise<void> {
+    const targetSlot = slotId !== undefined ? normalizeSaveSlotId(slotId) : this.activeSlotId;
+    if (slotId !== undefined && targetSlot !== this.activeSlotId) {
+      await this.persistActiveSlotId(targetSlot);
+    } else if (!this.activeSlotHydrated) {
+      await this.persistActiveSlotId(targetSlot);
+    }
+    await this.writeSlotRaw(targetSlot, data);
+  }
+
+  async saveActiveRunSnapshot(run: RunSnapshot | null, slotId?: SaveSlotId): Promise<void> {
+    const targetSlot = slotId !== undefined ? normalizeSaveSlotId(slotId) : this.activeSlotId;
+    const cached = targetSlot === this.activeSlotId ? this.cachedSave : this.slotCache.get(targetSlot) ?? null;
+    if (cached) {
+      cached.activeRunSnapshot = run;
+      await this.save(cached, targetSlot);
+      return;
+    }
+    try {
+      if (run) {
+        await idbPut(STORE_RUNS, slotRunKey(targetSlot), run);
+      } else {
+        await idbDelete(STORE_RUNS, slotRunKey(targetSlot));
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  async deleteSaveSlot(slotId: SaveSlotId): Promise<void> {
+    const targetSlot = normalizeSaveSlotId(slotId);
+    this.slotCache.set(targetSlot, null);
+    if (targetSlot === this.activeSlotId) {
+      this.cachedSave = null;
+    }
+    try {
+      await idbDelete(STORE_SAVES, slotSaveKey(targetSlot));
+      await idbDelete(STORE_RUNS, slotRunKey(targetSlot));
+    } catch {
+      // Ignore
+    }
+    try {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        globalThis.localStorage.removeItem(lsSlotSaveKey(targetSlot));
+      }
+    } catch {
+      // Ignore
+    }
+    if (targetSlot === 1) {
+      await this.clearLegacySingleSaveKeys();
+    }
+  }
+
+  async clearSave(slotId?: SaveSlotId): Promise<void> {
+    const targetSlot = slotId !== undefined ? normalizeSaveSlotId(slotId) : this.activeSlotId;
+    await this.deleteSaveSlot(targetSlot);
   }
 
   async loadMods(): Promise<ModBundle> {
@@ -542,13 +779,15 @@ export class SaveStore {
     return mods;
   }
 
-  async exportSaveJson(): Promise<string> {
-    const save = (await this.loadSave()) ?? this.cachedSave;
+  async exportSaveJson(slotId?: SaveSlotId): Promise<string> {
+    const targetSlot = slotId !== undefined ? normalizeSaveSlotId(slotId) : this.activeSlotId;
+    const save = (await this.loadSave(targetSlot)) ?? this.cachedSave;
     const mods = await this.loadMods();
     return JSON.stringify(
       {
         format: 'glyphkin-save-bundle',
         version: CURRENT_SAVE_VERSION,
+        slotId: targetSlot,
         exportedAt: new Date().toISOString(),
         save,
         mods,
@@ -558,7 +797,7 @@ export class SaveStore {
     );
   }
 
-  async importSaveJson(rawJson: string): Promise<PlayerSaveData> {
+  async importSaveJson(rawJson: string, slotId?: SaveSlotId): Promise<PlayerSaveData> {
     const parsed = JSON.parse(rawJson) as {
       format?: string;
       save?: PlayerSaveData;
@@ -571,7 +810,7 @@ export class SaveStore {
     }
 
     const migrated = this.migrateSave(candidateSave);
-    await this.save(migrated);
+    await this.save(migrated, slotId);
 
     if (parsed.mods) {
       await this.saveMods({

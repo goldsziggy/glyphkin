@@ -5,11 +5,13 @@ import type {
   ElementType,
   MonsterDefinition,
   PlayerSaveData,
+  SaveSlotId,
+  SaveSlotSummary,
   TrainerGenderStyle,
 } from '../types';
 import { BIOME_METADATA } from '../data/biomes';
 import { contentRegistry } from '../data/registry';
-import { createNewSave, saveStore } from '../storage/saveStore';
+import { MAX_SAVE_SLOTS, createNewSave, normalizeSaveSlotId, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
 import { ensureOverlayStyles, openSanctuaryForgeOverlay, openSoulDraftOverlay, type OverlayHandle } from '../ui/Overlays';
@@ -61,6 +63,19 @@ function escapeHtml(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function formatRelativeSaveTime(ts: number): string {
+  if (!ts) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  try {
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  } catch {
+    return 'Saved';
+  }
 }
 
 function normalizeVoClip(raw: unknown, pageIndex: number): string {
@@ -310,6 +325,90 @@ function ensureTitleStyles(): void {
       cursor: pointer;
       color: var(--gk-ivory);
     }
+    .gk-saves-shell {
+      width: min(1060px, 95vw);
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .gk-saves-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+    @media (max-width: 820px) {
+      .gk-saves-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .gk-slot-card {
+      background: linear-gradient(180deg, #212e3f 0%, #17202d 100%);
+      border: 2.5px solid #485b74;
+      box-shadow: inset 0 0 0 1.5px var(--gk-charcoal), 0 3px 0 rgba(12, 16, 22, 0.72);
+      border-radius: 8px;
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--gk-ivory);
+      transition: transform 90ms ease, border-color 120ms ease;
+    }
+    .gk-slot-card.empty {
+      background: rgba(18, 26, 37, 0.72);
+      border-style: dashed;
+      border-color: #3a4c63;
+      color: var(--gk-muted);
+    }
+    .gk-slot-card:hover {
+      transform: translateY(-1px);
+      border-color: var(--gk-brass-light);
+    }
+    .gk-slot-card.selected {
+      border-style: solid;
+      border-color: var(--gk-emerald);
+      background: linear-gradient(180deg, #243e48 0%, #172a32 100%);
+      box-shadow: inset 0 0 0 1.5px var(--gk-charcoal), 0 0 0 2px rgba(46, 232, 119, 0.28), 0 3px 0 rgba(12, 16, 22, 0.8);
+      color: var(--gk-ivory);
+    }
+    .gk-slot-num {
+      min-width: 54px;
+      text-align: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 4px 6px;
+      border-radius: 5px;
+      background: #111822;
+      border: 1.5px solid #4e627b;
+      color: var(--gk-brass-light);
+    }
+    .gk-slot-card.selected .gk-slot-num {
+      border-color: var(--gk-emerald);
+      color: #b8ffd0;
+    }
+    .gk-slot-badge {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(46, 232, 119, 0.18);
+      border: 1px solid var(--gk-emerald);
+      color: #a9ffc7;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .gk-slot-badge.run {
+      background: rgba(255, 215, 84, 0.18);
+      border-color: #ffd754;
+      color: #ffe999;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -332,7 +431,11 @@ export class TitleScene extends Phaser.Scene {
   private overlayEl: HTMLDivElement | null = null;
   private activeOverlay: OverlayHandle | null = null;
   private existingSave: PlayerSaveData | null = null;
-  private viewMode: 'main' | 'trainer' | 'starter' = 'main';
+  private saveSlots: SaveSlotSummary[] = [];
+  private selectedSlotId: SaveSlotId = 1;
+  private targetSlotId: SaveSlotId = 1;
+  private confirmAction: { slotId: SaveSlotId; kind: 'delete' | 'overwrite' } | null = null;
+  private viewMode: 'main' | 'saves' | 'trainer' | 'starter' = 'main';
   private pendingModeAfterStarter: 'overworld' | 'roguelite' = 'overworld';
   private selectedStyle: TrainerGenderStyle = 'boy';
   private selectedBoyPresetId = 'boy_cobalt';
@@ -380,6 +483,7 @@ export class TitleScene extends Phaser.Scene {
     this.cleanedUp = false;
     this.activeOverlay = null;
     this.viewMode = 'main';
+    this.confirmAction = null;
     this.pendingModeAfterStarter = 'overworld';
     this.manualOpen = false;
     this.selectedStarterId = 'gk_001';
@@ -405,16 +509,99 @@ export class TitleScene extends Phaser.Scene {
 
     this.renderDom();
 
-    // Load IndexedDB save asynchronously and refresh Continue button cleanly
-    void saveStore.loadSave().then((save) => {
-      if (this.cleanedUp) return;
-      this.existingSave = save && save.party.length > 0 ? save : null;
-      if (this.existingSave) {
-        soundManager.setMuted(this.existingSave.settings.muted);
-        soundManager.setVolume(this.existingSave.settings.masterVolume);
+    // Load all 10 IndexedDB save slots asynchronously and hydrate active slot cleanly
+    void this.refreshSaveSlots(true);
+  }
+
+  private async refreshSaveSlots(pickInitialSlot = false): Promise<void> {
+    const slots = await saveStore.listSaveSlots();
+    if (this.cleanedUp) return;
+    this.saveSlots = slots;
+
+    if (pickInitialSlot) {
+      const activeId = saveStore.getActiveSlotId();
+      const activeSummary = slots.find((s) => s.slotId === activeId);
+      if (activeSummary && !activeSummary.empty) {
+        this.selectedSlotId = activeId;
+      } else {
+        const occupied = slots
+          .filter((s) => !s.empty)
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        this.selectedSlotId = occupied[0]?.slotId ?? activeId;
       }
-      this.renderDom();
-    });
+      const firstEmpty = slots.find((s) => s.empty)?.slotId ?? this.selectedSlotId;
+      this.targetSlotId = firstEmpty;
+    }
+
+    const activeSummary = slots.find((s) => s.slotId === this.selectedSlotId);
+    this.existingSave =
+      activeSummary && !activeSummary.empty && activeSummary.save ? activeSummary.save : null;
+
+    if (this.existingSave) {
+      soundManager.setMuted(this.existingSave.settings.muted);
+      soundManager.setVolume(this.existingSave.settings.masterVolume);
+    }
+    this.renderDom();
+  }
+
+  private getSlotSummary(slotId: SaveSlotId): SaveSlotSummary | undefined {
+    return this.saveSlots.find((s) => s.slotId === slotId);
+  }
+
+  private selectSaveSlot(slotId: SaveSlotId): void {
+    const normalized = normalizeSaveSlotId(slotId);
+    if (this.confirmAction && this.confirmAction.slotId !== normalized) {
+      this.confirmAction = null;
+    }
+    this.selectedSlotId = normalized;
+    const summary = this.getSlotSummary(normalized);
+    this.existingSave = summary && !summary.empty && summary.save ? summary.save : null;
+    soundManager.playSfx('ui_click');
+    this.renderDom();
+  }
+
+  private startNewAdventureInSlot(slotId: SaveSlotId, mode: 'overworld' | 'roguelite' = 'overworld'): void {
+    this.targetSlotId = normalizeSaveSlotId(slotId);
+    this.selectedSlotId = this.targetSlotId;
+    this.confirmAction = null;
+    this.pendingModeAfterStarter = mode;
+    this.viewMode = 'trainer';
+    soundManager.playSfx('ui_click');
+    this.renderDom();
+  }
+
+  private async activateAndContinueSlot(slotId: SaveSlotId): Promise<void> {
+    const normalized = normalizeSaveSlotId(slotId);
+    const save = await saveStore.setActiveSlot(normalized);
+    if (!save || save.party.length === 0) return;
+    this.selectedSlotId = normalized;
+    this.existingSave = save;
+    soundManager.setMuted(save.settings.muted);
+    soundManager.setVolume(save.settings.masterVolume);
+    soundManager.playSfx('door_open');
+    gameRuntime.setSave(save);
+    await saveStore.save(save, normalized);
+    this.scene.start('OverworldScene');
+  }
+
+  private async activateAndResumeExpeditionSlot(slotId: SaveSlotId): Promise<void> {
+    const normalized = normalizeSaveSlotId(slotId);
+    const save = await saveStore.setActiveSlot(normalized);
+    if (!save || !save.activeRunSnapshot) return;
+    this.selectedSlotId = normalized;
+    this.existingSave = save;
+    soundManager.playSfx('door_open');
+    gameRuntime.setSave(save);
+    await saveStore.save(save, normalized);
+    this.launchTrailMap(save.activeRunSnapshot);
+  }
+
+  private async deleteSelectedSlot(slotId: SaveSlotId): Promise<void> {
+    const normalized = normalizeSaveSlotId(slotId);
+    await saveStore.deleteSaveSlot(normalized);
+    this.confirmAction = null;
+    soundManager.playSfx('ui_click');
+    await this.refreshSaveSlots(false);
   }
 
   private hasValidTexture(key: string): boolean {
@@ -536,6 +723,44 @@ export class TitleScene extends Phaser.Scene {
     }
 
     const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+    if (this.viewMode === 'saves') {
+      const idx = this.selectedSlotId - 1;
+      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        this.selectSaveSlot(((idx + 1) % MAX_SAVE_SLOTS + 1) as SaveSlotId);
+      } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        this.selectSaveSlot(((idx + MAX_SAVE_SLOTS - 1) % MAX_SAVE_SLOTS + 1) as SaveSlotId);
+      } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        this.selectSaveSlot(((idx + 2) % MAX_SAVE_SLOTS + 1) as SaveSlotId);
+      } else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        this.selectSaveSlot(((idx + MAX_SAVE_SLOTS - 2) % MAX_SAVE_SLOTS + 1) as SaveSlotId);
+      } else if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        this.selectSaveSlot(Number(e.key) as SaveSlotId);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        this.selectSaveSlot(10);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const summary = this.getSlotSummary(this.selectedSlotId);
+        if (summary && !summary.empty) {
+          void this.activateAndContinueSlot(this.selectedSlotId);
+        } else {
+          this.startNewAdventureInSlot(this.selectedSlotId, 'overworld');
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.confirmAction = null;
+        this.viewMode = 'main';
+        soundManager.playSfx('ui_click');
+        this.renderDom();
+      }
+      return;
+    }
+
     if (this.viewMode === 'trainer') {
       if (activeTag === 'INPUT' && e.key !== 'Escape' && e.key !== 'Enter') return;
       const allPresets = contentRegistry.listPlayableTrainers();
@@ -660,29 +885,23 @@ export class TitleScene extends Phaser.Scene {
   private startRogueliteFlow(): void {
     soundManager.playSfx('ui_click');
     if (this.existingSave) {
+      void saveStore.setActiveSlot(this.selectedSlotId);
       this.openRogueliteSoulDraft(this.existingSave);
       return;
     }
-    // Brand-new player: let them pick Boy/Girl Trainer + 1 starter first, then open Soul Draft directly
-    this.pendingModeAfterStarter = 'roguelite';
-    this.viewMode = 'trainer';
-    this.renderDom();
+    // Brand-new player: target first empty slot (or selected slot), pick Boy/Girl Trainer + 1 starter
+    const firstEmpty = this.saveSlots.find((s) => s.empty)?.slotId ?? this.selectedSlotId;
+    this.startNewAdventureInSlot(firstEmpty, 'roguelite');
   }
 
   private async resumeExpedition(): Promise<void> {
     if (!this.existingSave?.activeRunSnapshot) return;
-    soundManager.playSfx('door_open');
-    gameRuntime.setSave(this.existingSave);
-    await saveStore.save(this.existingSave);
-    this.launchTrailMap(this.existingSave.activeRunSnapshot);
+    await this.activateAndResumeExpeditionSlot(this.selectedSlotId);
   }
 
   private async continueAdventure(): Promise<void> {
     if (!this.existingSave) return;
-    soundManager.playSfx('door_open');
-    gameRuntime.setSave(this.existingSave);
-    await saveStore.save(this.existingSave);
-    this.scene.start('OverworldScene');
+    await this.activateAndContinueSlot(this.selectedSlotId);
   }
 
   private async beginNewAdventure(): Promise<void> {
@@ -707,17 +926,20 @@ export class TitleScene extends Phaser.Scene {
       catchMode: this.catchMode,
     });
 
+    const slotId = normalizeSaveSlotId(this.targetSlotId);
     soundManager.setMuted(newSave.settings.muted);
     soundManager.setVolume(newSave.settings.masterVolume);
+    await saveStore.setActiveSlot(slotId);
     gameRuntime.setSave(newSave);
-    await saveStore.save(newSave);
+    await saveStore.save(newSave, slotId);
+    this.selectedSlotId = slotId;
     this.existingSave = newSave;
 
     if (this.pendingModeAfterStarter === 'roguelite') {
       this.pendingModeAfterStarter = 'overworld';
       this.viewMode = 'main';
       this.stopStarterCanvasTimer();
-      this.renderDom();
+      await this.refreshSaveSlots(false);
       this.openRogueliteSoulDraft(newSave);
       return;
     }
@@ -880,6 +1102,12 @@ export class TitleScene extends Phaser.Scene {
     const leadDef = lead ? contentRegistry.getMonster(lead.monsterId) : null;
     const caughtCount = save ? saveStore.getCaughtCount(save) : 0;
     const totalDex = Math.max(360, contentRegistry.listMonsters().length);
+    const occupiedCount = this.saveSlots.filter((s) => !s.empty).length;
+    const firstEmptySlot = this.saveSlots.find((s) => s.empty)?.slotId ?? null;
+    const sealsCount = save
+      ? Object.values(save.flags?.biomeSeals ?? {}).filter(Boolean).length
+      : 0;
+    const saveExplorerName = save?.playerAppearance?.playerName || save?.playerName || 'Explorer';
 
     const activeRun = save?.activeRunSnapshot ?? null;
     const activeRunBiome = activeRun ? BIOME_METADATA[activeRun.actMap.biomeId] : null;
@@ -891,7 +1119,7 @@ export class TitleScene extends Phaser.Scene {
               ♛
             </div>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:15px;font-weight:800;letter-spacing:0.05em;color:#fff6d6;">RESUME EXPEDITION</div>
+              <div style="font-size:15px;font-weight:800;letter-spacing:0.05em;color:#fff6d6;">RESUME EXPEDITION (SLOT ${this.selectedSlotId})</div>
               <div class="gk-mono" style="font-size:12px;color:#d6ffe3;margin-top:2px;">
                 Act ${activeRun.currentActIndex} · ${escapeHtml(activeRunBiome?.name ?? activeRun.actMap.biomeId)} · Nodes ${activeRun.nodesCleared} · ● ${activeRun.inkDrops} Drops
               </div>
@@ -914,15 +1142,19 @@ export class TitleScene extends Phaser.Scene {
               />
             </div>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:15px;font-weight:800;letter-spacing:0.05em;">CONTINUE ADVENTURE</div>
+              <div style="font-size:15px;font-weight:800;letter-spacing:0.05em;">CONTINUE SLOT ${this.selectedSlotId} · ${escapeHtml(saveExplorerName.toUpperCase())}</div>
               <div class="gk-mono" style="font-size:12px;color:#d6ffe3;margin-top:2px;">
-                ${escapeHtml(leadDef?.name ?? lead.monsterId)} · Lv.${lead.level} · Lexidex ${caughtCount}/${totalDex} · ◆ ${save.inkShards ?? 0} Shards
-                ${save.flags.homeRowSeal ? ' · ★ Seal' : ''}
+                ${escapeHtml(leadDef?.name ?? lead.monsterId)} Lv.${lead.level} · Lexidex ${caughtCount}/${totalDex} · ★ ${sealsCount}/6 · 🪙 ${save.economy?.copperNibs ?? 0}
               </div>
             </div>
           </button>
         `
         : '';
+
+    const newAdvLabel =
+      firstEmptySlot !== null
+        ? `NEW ADVENTURE (SLOT ${firstEmptySlot})`
+        : `NEW ADVENTURE (ALL ${MAX_SAVE_SLOTS} SLOTS FULL — PICK SLOT)`;
 
     return `
       <div class="gk-title-layout">
@@ -944,7 +1176,7 @@ export class TitleScene extends Phaser.Scene {
             </div>
           </div>
           <div class="gk-mono" style="font-size:11px;color:var(--gk-muted);letter-spacing:0.06em;">
-            6 REGIONS · 360 LEXIDEX
+            6 REGIONS · 360 LEXIDEX · ${MAX_SAVE_SLOTS} SAVE SLOTS
           </div>
         </div>
 
@@ -953,7 +1185,7 @@ export class TitleScene extends Phaser.Scene {
             <h1 class="gk-logo-title">GLYPHKIN</h1>
             <div class="gk-logo-sub">Typing Monster-Catcher RPG</div>
             <p style="margin:8px 0 0;font-size:13px;line-height:1.45;color:#d6e1ee;">
-              Choose your single starter Glyphkin, cast elemental words without touching the mouse, parry attacks, and capture wild Glyphkin across 6 regions or roguelite trails.
+              Choose your save file, pick your Trainer &amp; starter Glyphkin, cast elemental words without touching the mouse, parry attacks, and capture wild Glyphkin across 6 regions or roguelite trails.
             </p>
           </div>
 
@@ -961,12 +1193,17 @@ export class TitleScene extends Phaser.Scene {
             <div class="gk-mode-section">
               <div class="gk-mode-label">
                 <span>OVERWORLD ADVENTURE</span>
-                <span class="gk-mono" style="font-size:10px;color:var(--gk-muted);">6-Region RPG</span>
+                <span class="gk-mono" style="font-size:10px;color:var(--gk-muted);">${occupiedCount}/${MAX_SAVE_SLOTS} Save Slots Used</span>
               </div>
               ${continueHtml}
-              <button class="gk-btn ${save ? 'gk-btn-amber' : 'gk-btn-primary'}" style="padding:11px 16px;font-size:14.5px;" data-action="new-adventure">
-                NEW ADVENTURE (PICK TRAINER &amp; STARTER)
-              </button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="gk-btn ${occupiedCount > 0 ? 'gk-btn-amber' : ''}" style="flex:1;min-width:190px;padding:10px 14px;font-size:13.5px;" data-action="open-save-slots">
+                  ${occupiedCount > 0 ? `CHOOSE SAVE FILE (${occupiedCount}/${MAX_SAVE_SLOTS})` : `SAVE SLOTS (0/${MAX_SAVE_SLOTS})`}
+                </button>
+                <button class="gk-btn ${save ? '' : 'gk-btn-primary'}" style="flex:1;min-width:210px;padding:10px 14px;font-size:13.5px;" data-action="new-adventure">
+                  ${escapeHtml(newAdvLabel)}
+                </button>
+              </div>
             </div>
 
             <div class="gk-mode-section roguelite">
@@ -1000,9 +1237,137 @@ export class TitleScene extends Phaser.Scene {
               <span class="gk-keycap">D</span> Move ·
               <span class="gk-keycap">SPACE</span> Interact
             </span>
-            <span class="gk-mono">100% Standalone · Offline Save</span>
+            <span class="gk-mono">100% Standalone · ${MAX_SAVE_SLOTS} Offline Save Slots</span>
           </div>
         </div>
+      </div>
+    `;
+  }
+
+  private renderSaveSlotsView(): string {
+    const totalDex = Math.max(360, contentRegistry.listMonsters().length);
+    const activeStoreSlotId = saveStore.getActiveSlotId();
+    const selectedSummary = this.getSlotSummary(this.selectedSlotId);
+    const occupiedCount = this.saveSlots.filter((s) => !s.empty).length;
+
+    const cardsHtml = Array.from({ length: MAX_SAVE_SLOTS }, (_, i) => {
+      const slotId = (i + 1) as SaveSlotId;
+      const s = this.getSlotSummary(slotId);
+      const isSelected = slotId === this.selectedSlotId;
+      const isCurrentActive = slotId === activeStoreSlotId && Boolean(s && !s.empty);
+
+      if (!s || s.empty) {
+        return `
+          <button type="button" class="gk-slot-card empty ${isSelected ? 'selected' : ''}" data-save-slot="${slotId}">
+            <span class="gk-slot-num gk-mono">SLOT ${slotId}</span>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:13.5px;font-weight:700;color:${isSelected ? '#d6ffe3' : '#9eb1c8'};">+ Empty Save Slot</div>
+              <div class="gk-mono" style="font-size:11px;color:var(--gk-muted);margin-top:2px;">
+                Click or press ENTER to start a new adventure here
+              </div>
+            </div>
+          </button>
+        `;
+      }
+
+      const leadDef = s.leadMonsterId ? contentRegistry.getMonster(s.leadMonsterId) : null;
+      const charDef = contentRegistry.getCharacter(s.presetId);
+      const biomeName = BIOME_METADATA[s.biome]?.name ?? s.biome;
+      const relTime = formatRelativeSaveTime(s.updatedAt);
+
+      return `
+        <button type="button" class="gk-slot-card ${isSelected ? 'selected' : ''}" data-save-slot="${slotId}">
+          <span class="gk-slot-num gk-mono">SLOT ${slotId}</span>
+          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <img
+              src="${escapeHtml(charDef?.portraitPath || './assets/characters/boy_cobalt_portrait.webp')}"
+              alt="${escapeHtml(s.playerName)}"
+              class="gk-pixel"
+              style="width:34px;height:34px;border-radius:5px;border:1.5px solid #596c84;background:#101722;"
+              onerror="this.style.display='none';"
+            />
+            <img
+              src="${escapeHtml(leadDef?.iconUrl || `./assets/icons/${s.leadMonsterId || 'gk_001'}.webp`)}"
+              alt="${escapeHtml(leadDef?.name || 'Glyphkin')}"
+              class="gk-pixel"
+              style="width:36px;height:36px;border-radius:5px;border:1.5px solid #485b74;background:#101722;"
+              onerror="this.style.display='none';"
+            />
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${escapeHtml(s.playerName)}
+                ${isCurrentActive ? '<span class="gk-slot-badge">LAST PLAYED</span>' : ''}
+                ${s.hasActiveRun ? '<span class="gk-slot-badge run">♛ RUN</span>' : ''}
+              </div>
+              <span class="gk-mono" style="font-size:10.5px;color:var(--gk-muted);flex-shrink:0;">${escapeHtml(relTime)}</span>
+            </div>
+            <div class="gk-mono" style="font-size:11.5px;color:#cde4f7;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${escapeHtml(leadDef?.name ?? s.leadMonsterId ?? 'Glyphkin')} Lv.${s.leadLevel} · ${escapeHtml(biomeName)}
+            </div>
+            <div class="gk-mono" style="font-size:10.5px;color:var(--gk-muted);margin-top:1px;">
+              Lexidex ${s.caughtCount}/${totalDex} · ★ ${s.sealsCount}/6 Seals · 🪙 ${s.copperNibs} · ◆ ${s.inkShards}
+            </div>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    const isConfirmDelete =
+      this.confirmAction?.slotId === this.selectedSlotId && this.confirmAction.kind === 'delete';
+    const isConfirmOverwrite =
+      this.confirmAction?.slotId === this.selectedSlotId && this.confirmAction.kind === 'overwrite';
+
+    const footerActionsHtml =
+      selectedSummary && !selectedSummary.empty
+        ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="gk-btn gk-btn-sm" style="border-color:#d9534f;color:${isConfirmDelete ? '#fff' : '#ffb8b5'};background:${isConfirmDelete ? '#8f2424' : '#261820'};" data-action="slot-delete">
+              ${isConfirmDelete ? `Confirm Delete Slot ${this.selectedSlotId}?` : `Delete Slot ${this.selectedSlotId}`}
+            </button>
+            <button type="button" class="gk-btn gk-btn-sm gk-btn-amber" data-action="slot-overwrite">
+              ${isConfirmOverwrite ? `Confirm Overwrite Slot ${this.selectedSlotId}?` : `Overwrite with New`}
+            </button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${
+              selectedSummary.hasActiveRun
+                ? `<button type="button" class="gk-btn gk-btn-amber" style="padding:10px 16px;font-size:13.5px;" data-action="slot-resume-run">♛ Resume Expedition</button>`
+                : ''
+            }
+            <button type="button" class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:14.5px;" data-action="slot-continue">
+              Continue Slot ${this.selectedSlotId} (${escapeHtml(selectedSummary.playerName)}) ▸
+            </button>
+          </div>
+        `
+        : `
+          <div class="gk-mono" style="font-size:12px;color:var(--gk-muted);">
+            Slot ${this.selectedSlotId} is empty — ready for a brand-new Explorer!
+          </div>
+          <button type="button" class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:14.5px;" data-action="slot-new">
+            Start New Adventure in Slot ${this.selectedSlotId} (ENTER) ▸
+          </button>
+        `;
+
+    return `
+      <div class="gk-panel gk-saves-shell">
+        <span class="gk-rivet tl"></span><span class="gk-rivet tr"></span>
+        <span class="gk-rivet bl"></span><span class="gk-rivet br"></span>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <h2 class="gk-modal-title" style="font-size:21px;">CHOOSE SAVE FILE (${occupiedCount}/${MAX_SAVE_SLOTS} SLOTS)</h2>
+            <div style="font-size:12px;color:var(--gk-muted);margin-top:2px;">
+              Pick any of the ${MAX_SAVE_SLOTS} save slots to continue or start a new adventure · [WASD/Arrows] Move · [1–9, 0] Quick Pick · [ENTER] Launch
+            </div>
+          </div>
+          <button type="button" class="gk-btn gk-btn-sm" data-action="back-main">← Main Menu (ESC)</button>
+        </div>
+
+        <div class="gk-saves-grid">${cardsHtml}</div>
+
+        <div class="gk-toggle-bar">${footerActionsHtml}</div>
       </div>
     `;
   }
@@ -1036,12 +1401,15 @@ export class TitleScene extends Phaser.Scene {
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h2 class="gk-modal-title" style="font-size:22px;">STEP 1 · CHOOSE YOUR SCRIBE EXPLORER</h2>
+            <h2 class="gk-modal-title" style="font-size:22px;">STEP 1 · CHOOSE YOUR SCRIBE EXPLORER <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
             <div style="font-size:12.5px;color:var(--gk-muted);margin-top:2px;">
               Pick a Boy or Girl LPC Trainer &amp; outfit style! [A/D] Switch · [1–6] Outfits · [ENTER] Next
             </div>
           </div>
-          <button class="gk-btn gk-btn-sm" data-action="back-main">Back</button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="gk-btn gk-btn-sm" data-action="open-save-slots">Change Slot</button>
+            <button type="button" class="gk-btn gk-btn-sm" data-action="back-main">Back</button>
+          </div>
         </div>
 
         <div class="gk-tp-gender-grid">
@@ -1179,7 +1547,7 @@ export class TitleScene extends Phaser.Scene {
       <div class="gk-panel gk-starter-shell">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h2 class="gk-modal-title" style="font-size:20px;">STEP 2 · CHOOSE YOUR STARTER GLYPHKIN</h2>
+            <h2 class="gk-modal-title" style="font-size:20px;">STEP 2 · CHOOSE YOUR STARTER GLYPHKIN <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
             <div style="font-size:12px;color:var(--gk-muted);margin-top:2px;">
               5 Home-Row Starters for ${escapeHtml(this.playerDisplayName.trim() || 'Explorer')} (${escapeHtml(trainerPreset?.name ?? 'Explorer')}) · [1–5] or Click · [ENTER] Begin
             </div>
@@ -1284,9 +1652,11 @@ export class TitleScene extends Phaser.Scene {
     const mainHtml =
       this.viewMode === 'main'
         ? this.renderMainView()
-        : this.viewMode === 'trainer'
-          ? this.renderTrainerPickerView()
-          : this.renderStarterView();
+        : this.viewMode === 'saves'
+          ? this.renderSaveSlotsView()
+          : this.viewMode === 'trainer'
+            ? this.renderTrainerPickerView()
+            : this.renderStarterView();
 
     this.overlayEl.innerHTML = mainHtml + this.renderManualModal();
 
@@ -1298,13 +1668,25 @@ export class TitleScene extends Phaser.Scene {
       this.overlayEl.querySelector('[data-action="continue"]')?.addEventListener('click', () => {
         void this.continueAdventure();
       });
+      this.overlayEl.querySelector('[data-action="open-save-slots"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        this.confirmAction = null;
+        this.viewMode = 'saves';
+        this.renderDom();
+      });
       this.overlayEl
         .querySelector('[data-action="new-adventure"]')
         ?.addEventListener('click', () => {
-          soundManager.playSfx('ui_click');
-          this.pendingModeAfterStarter = 'overworld';
-          this.viewMode = 'trainer';
-          this.renderDom();
+          const firstEmpty = this.saveSlots.find((s) => s.empty)?.slotId ?? null;
+          if (firstEmpty === null && this.saveSlots.length >= MAX_SAVE_SLOTS) {
+            // All 10 slots full -> let the user pick which slot to overwrite
+            soundManager.playSfx('ui_click');
+            this.confirmAction = null;
+            this.viewMode = 'saves';
+            this.renderDom();
+            return;
+          }
+          this.startNewAdventureInSlot(firstEmpty ?? 1, 'overworld');
         });
       this.overlayEl.querySelector('[data-action="start-roguelite"]')?.addEventListener('click', () => {
         this.startRogueliteFlow();
@@ -1312,6 +1694,7 @@ export class TitleScene extends Phaser.Scene {
       this.overlayEl.querySelector('[data-action="open-forge"]')?.addEventListener('click', () => {
         if (!this.existingSave) return;
         soundManager.playSfx('ui_click');
+        void saveStore.setActiveSlot(this.selectedSlotId);
         if (this.activeOverlay) {
           this.activeOverlay.close();
           this.activeOverlay = null;
@@ -1320,7 +1703,7 @@ export class TitleScene extends Phaser.Scene {
           save: this.existingSave,
           onClose: () => {
             this.activeOverlay = null;
-            this.renderDom();
+            void this.refreshSaveSlots(false);
           },
           onSaveChanged: (updated) => {
             this.existingSave = updated;
@@ -1330,8 +1713,64 @@ export class TitleScene extends Phaser.Scene {
       this.overlayEl.querySelector('[data-action="open-manual"]')?.addEventListener('click', () => {
         void this.openManual();
       });
+    } else if (this.viewMode === 'saves') {
+      this.stopStarterCanvasTimer();
+      this.overlayEl.querySelector('[data-action="back-main"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        this.confirmAction = null;
+        this.viewMode = 'main';
+        this.renderDom();
+      });
+      this.overlayEl.querySelectorAll<HTMLElement>('[data-save-slot]').forEach((card) => {
+        const slotId = normalizeSaveSlotId(card.dataset.saveSlot);
+        card.addEventListener('click', () => {
+          this.selectSaveSlot(slotId);
+        });
+        card.addEventListener('dblclick', () => {
+          this.selectedSlotId = slotId;
+          const summary = this.getSlotSummary(slotId);
+          if (summary && !summary.empty) {
+            void this.activateAndContinueSlot(slotId);
+          } else {
+            this.startNewAdventureInSlot(slotId, 'overworld');
+          }
+        });
+      });
+      this.overlayEl.querySelector('[data-action="slot-continue"]')?.addEventListener('click', () => {
+        void this.activateAndContinueSlot(this.selectedSlotId);
+      });
+      this.overlayEl.querySelector('[data-action="slot-resume-run"]')?.addEventListener('click', () => {
+        void this.activateAndResumeExpeditionSlot(this.selectedSlotId);
+      });
+      this.overlayEl.querySelector('[data-action="slot-new"]')?.addEventListener('click', () => {
+        this.startNewAdventureInSlot(this.selectedSlotId, 'overworld');
+      });
+      this.overlayEl.querySelector('[data-action="slot-overwrite"]')?.addEventListener('click', () => {
+        if (this.confirmAction?.slotId === this.selectedSlotId && this.confirmAction.kind === 'overwrite') {
+          this.startNewAdventureInSlot(this.selectedSlotId, 'overworld');
+        } else {
+          this.confirmAction = { slotId: this.selectedSlotId, kind: 'overwrite' };
+          soundManager.playSfx('ui_click');
+          this.renderDom();
+        }
+      });
+      this.overlayEl.querySelector('[data-action="slot-delete"]')?.addEventListener('click', () => {
+        if (this.confirmAction?.slotId === this.selectedSlotId && this.confirmAction.kind === 'delete') {
+          void this.deleteSelectedSlot(this.selectedSlotId);
+        } else {
+          this.confirmAction = { slotId: this.selectedSlotId, kind: 'delete' };
+          soundManager.playSfx('ui_click');
+          this.renderDom();
+        }
+      });
     } else if (this.viewMode === 'trainer') {
       this.stopStarterCanvasTimer();
+      this.overlayEl.querySelector('[data-action="open-save-slots"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        this.confirmAction = null;
+        this.viewMode = 'saves';
+        this.renderDom();
+      });
       const boyC = this.overlayEl.querySelector<HTMLCanvasElement>('[data-lpc-canvas="boy"]');
       const girlC = this.overlayEl.querySelector<HTMLCanvasElement>('[data-lpc-canvas="girl"]');
       if (boyC) {

@@ -1545,4 +1545,73 @@ describe('Pass 5 & Pass 6 — Safe Mini-Towns vs Wild Zones, Copper Nibs Faucet/
       ).toBeGreaterThan(0);
     }
   });
+
+  it('supports 10 independent save slots (list, switch active slot, continue, overwrite, delete & findFirstEmptySlot)', async () => {
+    const { MAX_SAVE_SLOTS, SAVE_SLOT_IDS, SaveStore } = await import('../src/storage/saveStore');
+    expect(MAX_SAVE_SLOTS).toBe(10);
+    expect(SAVE_SLOT_IDS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+    const store = new SaveStore();
+    for (const slotId of SAVE_SLOT_IDS) {
+      await store.deleteSaveSlot(slotId);
+    }
+
+    const emptySlots = await store.listSaveSlots();
+    expect(emptySlots).toHaveLength(10);
+    expect(emptySlots.every((s) => s.empty)).toBe(true);
+    expect(await store.findFirstEmptySlot()).toBe(1);
+
+    // Populate slots 1, 5, and 10 with distinct players & starters
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const flaskit = contentRegistry.getMonster('gk_004')!;
+    const pebblin = contentRegistry.getMonster('gk_007')!;
+
+    const save1 = createNewSave(ashkit, { playerName: 'Aria' });
+    const save5 = createNewSave(flaskit, { playerName: 'Bram' });
+    const save10 = createNewSave(pebblin, { playerName: 'Cora' });
+
+    await store.save(save1, 1);
+    await store.save(save5, 5);
+    await store.save(save10, 10);
+
+    const listed = await store.listSaveSlots();
+    expect(listed).toHaveLength(10);
+    expect(listed[0].empty).toBe(false);
+    expect(listed[0].playerName).toBe('Aria');
+    expect(listed[0].leadMonsterId).toBe('gk_001');
+    expect(listed[1].empty).toBe(true);
+    expect(listed[4].empty).toBe(false);
+    expect(listed[4].playerName).toBe('Bram');
+    expect(listed[4].leadMonsterId).toBe('gk_004');
+    expect(listed[9].empty).toBe(false);
+    expect(listed[9].playerName).toBe('Cora');
+    expect(listed[9].leadMonsterId).toBe('gk_007');
+    expect(await store.findFirstEmptySlot()).toBe(2);
+
+    // Switch active slot to 5 and verify loadSave() reads Slot 5
+    const loaded5 = await store.setActiveSlot(5);
+    expect(store.getActiveSlotId()).toBe(5);
+    expect(loaded5?.playerName).toBe('Bram');
+    expect((await store.loadSave())?.playerName).toBe('Bram');
+
+    // Delete Slot 5 without disturbing Slot 1 or Slot 10
+    await store.deleteSaveSlot(5);
+    const afterDelete = await store.listSaveSlots();
+    expect(afterDelete[0].empty).toBe(false);
+    expect(afterDelete[4].empty).toBe(true);
+    expect(afterDelete[9].empty).toBe(false);
+    expect(afterDelete[9].playerName).toBe('Cora');
+
+    // Fill all remaining empty slots and verify findFirstEmptySlot returns null when all 10 are full
+    for (const slotId of SAVE_SLOT_IDS) {
+      const s = createNewSave(ashkit, { playerName: `Explorer ${slotId}` });
+      await store.save(s, slotId);
+    }
+    expect(await store.findFirstEmptySlot()).toBeNull();
+
+    // Clean up test slots
+    for (const slotId of SAVE_SLOT_IDS) {
+      await store.deleteSaveSlot(slotId);
+    }
+  });
 });

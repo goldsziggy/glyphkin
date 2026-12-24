@@ -2112,8 +2112,11 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           </div>
         </div>
 
-        <h3 class="gk-section-heading" style="margin-top:14px;">Save Data (IndexedDB + Portable JSON)</h3>
+        <h3 class="gk-section-heading" style="margin-top:14px;">Save Data — Slot ${saveStore.getActiveSlotId()} of 10 (IndexedDB + Portable JSON)</h3>
         <div style="background:#19222f;border:1px solid #3b4c63;border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:11.5px;color:var(--gk-muted);">
+            Currently playing <strong style="color:var(--gk-emerald);">Save Slot ${saveStore.getActiveSlotId()}</strong> (${escapeHtml(opts.save.playerName)}). Return to Title Menu anytime to switch between all 10 save slots.
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <button class="gk-btn gk-btn-sm gk-btn-primary" data-action="export-save">Export Save JSON</button>
             <button class="gk-btn gk-btn-sm gk-btn-amber" data-action="import-save">Import Save JSON</button>
@@ -2493,14 +2496,15 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
       backdrop.querySelector('[data-action="export-save"]')?.addEventListener('click', async () => {
         soundManager.playSfx('ui_click');
         try {
-          const json = await saveStore.exportSaveJson();
+          const slotId = saveStore.getActiveSlotId();
+          const json = await saveStore.exportSaveJson(slotId);
           exportPreviewText = json;
           // Trigger .json download
           const blob = new Blob([json], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = 'glyphkin-save.json';
+          a.download = `glyphkin-save-slot-${slotId}.json`;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -2510,7 +2514,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             void navigator.clipboard.writeText(json).catch(() => undefined);
           }
           saveStatusIsError = false;
-          saveStatusMessage = 'Save JSON exported & downloaded (glyphkin-save.json)!';
+          saveStatusMessage = `Slot ${slotId} Save JSON exported & downloaded (glyphkin-save-slot-${slotId}.json)!`;
         } catch (err) {
           saveStatusIsError = true;
           saveStatusMessage = `Export failed: ${err instanceof Error ? err.message : String(err)}`;
