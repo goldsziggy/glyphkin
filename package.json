@@ -1,9 +1,9 @@
 {
   "name": "glyphkin",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Glyphkin v2.0 — Standalone 360-Monster Living-Overworld Typing RPG & Roguelite (Vite + TypeScript + Phaser 3)",
+  "description": "Glyphkin v3.0 — The Unbound Archipelago: 560-Monster, 40-Map Living-Overworld Typing RPG & Roguelite (Vite + TypeScript + Phaser 3)",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",

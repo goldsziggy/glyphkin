@@ -31,7 +31,7 @@ const DRIVE_TARGETS = {
 };
 
 const SIDELOAD_ZIP_PATH = path.join(DIST_DIR, 'glyphkin.zip');
-const SOURCE_ZIP_PATH = path.join(DIST_DIR, 'glyphkin-source-v2.0.zip');
+const SOURCE_ZIP_PATH = path.join(DIST_DIR, 'glyphkin-source-v3.0.zip');
 const SYNC_MANIFEST_PATH = path.join(DIST_DIR, 'SYNC_MANIFEST.json');
 
 const args = new Set(process.argv.slice(2));
@@ -134,7 +134,9 @@ async function buildSourceArchiveIfNeeded() {
         'node_modules/**',
         'dist/**',
         '.git/**',
+        'assets-raw/**',
         'docs/qa/raw-video/**',
+        'docs/qa/raw-v2-video/**',
         '**/*.log',
       ],
     });

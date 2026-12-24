@@ -362,6 +362,10 @@ export class ContentRegistry {
       TwinPeakCitadel: 'boss_trainer_citadel',
       ClockworkFoundry: 'boss_trainer_foundry',
       InkwellAbyss: 'boss_trainer_inkwell',
+      CoralScriptReef: 'boss_trainer_canopy',
+      AmberglassDunes: 'boss_trainer_foundry',
+      VerdantScriptorium: 'boss_trainer_homerow',
+      PrismaticSpire: 'boss_trainer_inkwell',
     };
     return this.characters.get(map[biome]);
   }

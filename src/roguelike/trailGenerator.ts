@@ -115,7 +115,7 @@ function computeColumnLevel(
   const [minLv, maxLv] = levelBand;
   const span = Math.max(1, maxLv - minLv);
   const progress = column / 7;
-  const endlessBoost = isEndless || actIndex > 6 ? Math.max(0, actIndex - 6) * 4 + (isEndless && actIndex <= 6 ? 2 : 0) : 0;
+  const endlessBoost = isEndless || actIndex > 10 ? Math.max(0, actIndex - 10) * 4 + (isEndless && actIndex <= 10 ? 2 : 0) : 0;
   return Math.max(2, Math.round(minLv + span * progress) + endlessBoost + bonus);
 }
 
@@ -156,7 +156,7 @@ function decorateNodeContent(
       const lv = computeColumnLevel(biome.levelBand, col, actIndex, isEndless, 2);
       const exclude = new Set<string>();
       let leadId: string;
-      if (isEndless || actIndex > 6) {
+      if (isEndless || actIndex > 10) {
         [leadId] = pickMythicals(1, rng);
       } else {
         [leadId] = pickDistinctFromSpawns(pool.east, 1, rng);

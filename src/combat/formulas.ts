@@ -1,14 +1,16 @@
 import type {
   BaseStats,
+  BattleMode,
   ComputedStats,
   ElementType,
+  EncounterRank,
   MonsterDefinition,
   MoveDefinition,
   MoveElement,
   PartyMonster,
 } from '../types';
 
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 50;
 export const MIN_ROLLING_WPM = 10;
 export const MAX_ROLLING_WPM = 90;
 
@@ -339,13 +341,15 @@ export function awardBattleXp(
   monster: PartyMonster,
   def: MonsterDefinition,
   xp: number,
-  resolveMonsterDef?: (monsterId: string) => MonsterDefinition | undefined
+  resolveMonsterDef?: (monsterId: string) => MonsterDefinition | undefined,
+  options?: { skipAutoEvolve?: boolean }
 ): AwardXpResult {
   const gain = Math.max(0, Math.floor(xp));
   const oldLevel = monster.level;
   let activeDef = def;
   let evolvedFrom: string | undefined;
   let evolvedTo: string | undefined;
+  const allowEvolve = !options?.skipAutoEvolve;
 
   monster.xp += gain;
 
@@ -360,7 +364,7 @@ export function awardBattleXp(
       monster.currentHp = Math.min(nextMaxHp, monster.currentHp + Math.max(1, nextMaxHp - prevMaxHp));
     }
 
-    if (activeDef.evolution && monster.level >= activeDef.evolution.minLevel) {
+    if (allowEvolve && activeDef.evolution && monster.level >= activeDef.evolution.minLevel) {
       const targetId = activeDef.evolution.evolvesTo;
       if (!evolvedFrom) {
         evolvedFrom = activeDef.id;
@@ -383,7 +387,7 @@ export function awardBattleXp(
   }
 
   // Also check evolution in case a monster entered already at or above minLevel
-  if (!evolvedTo && activeDef.evolution && monster.level >= activeDef.evolution.minLevel) {
+  if (allowEvolve && !evolvedTo && activeDef.evolution && monster.level >= activeDef.evolution.minLevel) {
     evolvedFrom = activeDef.id;
     evolvedTo = activeDef.evolution.evolvesTo;
     monster.monsterId = evolvedTo;
@@ -414,6 +418,26 @@ export function awardBattleXp(
   };
 }
 
+export interface EnemyCatchEligibilityInput {
+  enemyCurrentHp: number;
+  enemyIsBoss: boolean;
+  hasTrainer: boolean;
+  mode: BattleMode;
+  encounterRank?: EncounterRank;
+}
+
+/**
+ * Determines whether an enemy monster can be captured with a Glyph Orb.
+ * Trainer, Rival, Gym Acolyte, Team Redact, and Scribe Master / Boss battles strictly forbid capturing.
+ */
+export function isEnemyCatchableInBattle(input: EnemyCatchEligibilityInput): boolean {
+  if (input.enemyIsBoss || input.enemyCurrentHp <= 0) return false;
+  if (input.hasTrainer) return false;
+  if (input.mode === 'boss' || input.mode === 'trial') return false;
+  if (input.encounterRank === 'trainer' || input.encounterRank === 'scribe_boss') return false;
+  return true;
+}
+
 export interface CaptureChanceInput {
   catchMode: 'chance' | 'relaxed' | 'hard';
   enemyHpRatio: number; // 0..1
@@ -423,6 +447,8 @@ export interface CaptureChanceInput {
   totalTypos: number;
   activeWordProgress?: number; // 0..1 partial chars typed on current word
   timedOut?: boolean;
+  /** Bonus % granted by higher-tier Capture Orbs (e.g. +18 Great Orb, +35 Ultra Orb) */
+  orbBonusPct?: number;
 }
 
 /**
@@ -468,24 +494,26 @@ export function computeCaptureChancePct(input: CaptureChanceInput): number {
   // Timer expiry penalty (-8%) if player ran out of time before finishing all 3 words
   const timeoutPenalty = input.timedOut && completed < 3 ? 8 : 0;
 
-  const raw = baseChance + wordBonus - typoPenalty - timeoutPenalty;
-  // Cap non-perfect finished attempts at 94% so Perfect 0-typo still uniquely reaches 100%!
-  const maxCap = completed >= 3 ? 94 : 88;
+  const orbBonus = Math.max(0, Math.round(input.orbBonusPct ?? 0));
+  const raw = baseChance + wordBonus + orbBonus - typoPenalty - timeoutPenalty;
+  // Cap non-perfect finished attempts at 94% (98% with upgraded orb) so Perfect 0-typo still uniquely reaches 100%!
+  const maxCap = completed >= 3 ? (orbBonus > 0 ? 98 : 94) : orbBonus > 0 ? 94 : 88;
   return Math.round(clamp(raw, 15, maxCap));
 }
 
 export const PERFECT_CATCH_SHINY_CHANCE = 0.33;
 
 /**
- * Perfect 0-typo Soul-Binding catches roll a 33% chance to awaken a Shiny Pristine Bond
- * (instead of 100% guaranteed). Non-perfect catches never roll a Shiny Pristine Bond.
+ * Perfect 0-typo Soul-Binding catches roll a 33% base chance (+ optional orb bonus) to awaken
+ * a Shiny Pristine Bond. Non-perfect catches never roll a Shiny Pristine Bond.
  */
 export function rollPerfectCatchShiny(
   isPerfectCatch: boolean,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  bonusChance = 0
 ): boolean {
   if (!isPerfectCatch) return false;
-  return rng() < PERFECT_CATCH_SHINY_CHANCE;
+  return rng() < clamp(PERFECT_CATCH_SHINY_CHANCE + Math.max(0, bonusChance), 0, 0.95);
 }
 
 export interface BattleGradeInput {

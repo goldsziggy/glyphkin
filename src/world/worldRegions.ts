@@ -1,8 +1,32 @@
 import type { BiomeId, BiomeSpawnEntry, MonsterDefinition, PlayerSaveData } from '../types';
-import { BIOME_ORDER, ENDGAME_MYTHICAL_IDS } from '../data/biomes';
+import { ARCHIPELAGO_MYTHICAL_IDS, BIOME_ORDER, ENDGAME_MYTHICAL_IDS } from '../data/biomes';
+import { MAX_LEVEL } from '../combat/formulas';
 import { getSubRoutesForBiome } from '../data/subRoutes';
 import type { MusicTrackId } from '../audio/soundManager';
 import { EXTERIOR_WORLD_SCALE } from './walkability';
+import {
+  ARCHIPELAGO_BIOME_MAP_PATHS,
+  ARCHIPELAGO_OUTPOST_MAP_PATHS,
+  ARCHIPELAGO_ROUTE_MAP_PATHS,
+  ARCHIPELAGO_ROUTE_ORDER,
+  ARCHIPELAGO_TOWN_CONNECTIONS,
+  ARCHIPELAGO_TOWN_ORDER,
+  RAW_ARCHIPELAGO_OUTPOSTS,
+  RAW_ARCHIPELAGO_REGIONS,
+  RAW_ARCHIPELAGO_ROUTES,
+  WORLD_ARCHIPELAGO_MAP_KEY,
+  WORLD_ARCHIPELAGO_MAP_PATH,
+  type ArchipelagoOutpostTownId,
+  type ArchipelagoRouteId,
+} from './archipelagoRegions';
+
+export {
+  ARCHIPELAGO_ROUTE_ORDER,
+  ARCHIPELAGO_TOWN_CONNECTIONS,
+  ARCHIPELAGO_TOWN_ORDER,
+  WORLD_ARCHIPELAGO_MAP_KEY,
+  WORLD_ARCHIPELAGO_MAP_PATH,
+};
 
 // True Pokémon-scale outdoor maps (1600x900 artwork rendered at 1.5x = 2400x1350 world space -> 2.25x area!)
 export const REGION_W = Math.round(1600 * EXTERIOR_WORLD_SCALE); // 2400
@@ -23,7 +47,8 @@ export type OutpostTownId =
   | 'Town_LanternHollow'
   | 'Town_Snowcrest'
   | 'Town_Steamport'
-  | 'Town_Starwatch';
+  | 'Town_Starwatch'
+  | ArchipelagoOutpostTownId;
 
 export type WildernessRouteId =
   | 'Route1_WhisperingPath'
@@ -37,7 +62,8 @@ export type WildernessRouteId =
   | 'Route5_BrassCauseway'
   | 'Route5B_PistonViaduct'
   | 'Route6_StarlightRoad'
-  | 'Route6B_NebulaAscent';
+  | 'Route6B_NebulaAscent'
+  | ArchipelagoRouteId;
 
 export type TownMapId = BiomeId | OutpostTownId;
 export type OverworldMapId = TownMapId | WildernessRouteId;
@@ -49,6 +75,7 @@ export const BIOME_OVERWORLD_MAP_PATHS: Record<BiomeId, { key: string; path: str
   TwinPeakCitadel: { key: 'ow_map_TwinPeakCitadel', path: './assets/world/map_twin_peak_citadel.webp' },
   ClockworkFoundry: { key: 'ow_map_ClockworkFoundry', path: './assets/world/map_clockwork_foundry.webp' },
   InkwellAbyss: { key: 'ow_map_InkwellAbyss', path: './assets/world/map_inkwell_abyss.webp' },
+  ...ARCHIPELAGO_BIOME_MAP_PATHS,
 };
 
 export const OUTPOST_OVERWORLD_MAP_PATHS: Record<OutpostTownId, { key: string; path: string }> = {
@@ -58,6 +85,7 @@ export const OUTPOST_OVERWORLD_MAP_PATHS: Record<OutpostTownId, { key: string; p
   Town_Snowcrest: { key: 'ow_map_Town_Snowcrest', path: './assets/world/town_snowcrest.webp' },
   Town_Steamport: { key: 'ow_map_Town_Steamport', path: './assets/world/town_steamport.webp' },
   Town_Starwatch: { key: 'ow_map_Town_Starwatch', path: './assets/world/town_starwatch.webp' },
+  ...ARCHIPELAGO_OUTPOST_MAP_PATHS,
 };
 
 export const ROUTE_OVERWORLD_MAP_PATHS: Record<WildernessRouteId, { key: string; path: string }> = {
@@ -73,6 +101,7 @@ export const ROUTE_OVERWORLD_MAP_PATHS: Record<WildernessRouteId, { key: string;
   Route5B_PistonViaduct: { key: 'ow_map_Route5B_PistonViaduct', path: './assets/world/route5b_piston_viaduct.webp' },
   Route6_StarlightRoad: { key: 'ow_map_Route6_StarlightRoad', path: './assets/world/route6_starlight_road.webp' },
   Route6B_NebulaAscent: { key: 'ow_map_Route6B_NebulaAscent', path: './assets/world/route6b_nebula_ascent.webp' },
+  ...ARCHIPELAGO_ROUTE_MAP_PATHS,
 };
 
 export const ALL_OVERWORLD_MAP_PATHS: Record<OverworldMapId, { key: string; path: string }> = {
@@ -865,6 +894,17 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
         label: 'South Portal → Route 12: Nebula Ascent',
         requiredSeals: 0,
       },
+      {
+        id: 'abyss_east_ferry_to_archipelago',
+        x: 1385,
+        y: 625,
+        direction: 'east',
+        targetBiome: 'CoralScriptReef',
+        targetMapId: 'CoralScriptReef',
+        targetSpawn: { x: 205, y: 550 },
+        label: 'East Ferry Dock → Tidequill Harbor (Unbound Archipelago!)',
+        requiredSeals: 3,
+      },
     ],
     wildRoamAnchors: [
       { x: 225, y: 585, zone: 'west', radius: 30 },
@@ -935,6 +975,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
       label: 'Mythical Lexicon Altar (#112–#120 & #343–#360)',
     },
   },
+  ...RAW_ARCHIPELAGO_REGIONS,
 };
 
 // ============================================================================
@@ -1414,6 +1455,7 @@ const RAW_OUTPOST_TOWNS: Record<OutpostTownId, RegionConfig> = {
     gymAcolytes: RAW_WORLD_REGIONS.InkwellAbyss.gymAcolytes,
     gymMaster: RAW_WORLD_REGIONS.InkwellAbyss.gymMaster,
   },
+  ...RAW_ARCHIPELAGO_OUTPOSTS,
 };
 
 // ============================================================================
@@ -2367,6 +2409,7 @@ const RAW_WORLD_ROUTES: Record<WildernessRouteId, RegionConfig> = {
     gymAcolytes: RAW_WORLD_REGIONS.InkwellAbyss.gymAcolytes,
     gymMaster: RAW_WORLD_REGIONS.InkwellAbyss.gymMaster,
   },
+  ...RAW_ARCHIPELAGO_ROUTES,
 };
 
 export const WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
@@ -2376,6 +2419,10 @@ export const WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
   TwinPeakCitadel: scaleExteriorConfig(RAW_WORLD_REGIONS.TwinPeakCitadel),
   ClockworkFoundry: scaleExteriorConfig(RAW_WORLD_REGIONS.ClockworkFoundry),
   InkwellAbyss: scaleExteriorConfig(RAW_WORLD_REGIONS.InkwellAbyss),
+  CoralScriptReef: scaleExteriorConfig(RAW_WORLD_REGIONS.CoralScriptReef),
+  AmberglassDunes: scaleExteriorConfig(RAW_WORLD_REGIONS.AmberglassDunes),
+  VerdantScriptorium: scaleExteriorConfig(RAW_WORLD_REGIONS.VerdantScriptorium),
+  PrismaticSpire: scaleExteriorConfig(RAW_WORLD_REGIONS.PrismaticSpire),
 };
 
 export const WORLD_OUTPOST_TOWNS: Record<OutpostTownId, RegionConfig> = {
@@ -2385,6 +2432,10 @@ export const WORLD_OUTPOST_TOWNS: Record<OutpostTownId, RegionConfig> = {
   Town_Snowcrest: scaleExteriorConfig(RAW_OUTPOST_TOWNS.Town_Snowcrest),
   Town_Steamport: scaleExteriorConfig(RAW_OUTPOST_TOWNS.Town_Steamport),
   Town_Starwatch: scaleExteriorConfig(RAW_OUTPOST_TOWNS.Town_Starwatch),
+  Town_Shellpress: scaleExteriorConfig(RAW_OUTPOST_TOWNS.Town_Shellpress),
+  Town_Kilnspire: scaleExteriorConfig(RAW_OUTPOST_TOWNS.Town_Kilnspire),
+  Town_Mossbind: scaleExteriorConfig(RAW_OUTPOST_TOWNS.Town_Mossbind),
+  Town_RefractionWatch: scaleExteriorConfig(RAW_OUTPOST_TOWNS.Town_RefractionWatch),
 };
 
 export const WORLD_ROUTES: Record<WildernessRouteId, RegionConfig> = {
@@ -2400,10 +2451,40 @@ export const WORLD_ROUTES: Record<WildernessRouteId, RegionConfig> = {
   Route5B_PistonViaduct: scaleExteriorConfig(RAW_WORLD_ROUTES.Route5B_PistonViaduct),
   Route6_StarlightRoad: scaleExteriorConfig(RAW_WORLD_ROUTES.Route6_StarlightRoad),
   Route6B_NebulaAscent: scaleExteriorConfig(RAW_WORLD_ROUTES.Route6B_NebulaAscent),
+  Route7_LagoonRibbon: scaleExteriorConfig(RAW_WORLD_ROUTES.Route7_LagoonRibbon),
+  Route7B_KelpAtoll: scaleExteriorConfig(RAW_WORLD_ROUTES.Route7B_KelpAtoll),
+  Route8_SaffronRoad: scaleExteriorConfig(RAW_WORLD_ROUTES.Route8_SaffronRoad),
+  Route8B_MirageBasin: scaleExteriorConfig(RAW_WORLD_ROUTES.Route8B_MirageBasin),
+  Route9_CalligraphyTerraces: scaleExteriorConfig(RAW_WORLD_ROUTES.Route9_CalligraphyTerraces),
+  Route9B_BambooHollow: scaleExteriorConfig(RAW_WORLD_ROUTES.Route9B_BambooHollow),
+  Route10_RainbowCauseway: scaleExteriorConfig(RAW_WORLD_ROUTES.Route10_RainbowCauseway),
+  Route10B_ZenithCloudwalk: scaleExteriorConfig(RAW_WORLD_ROUTES.Route10B_ZenithCloudwalk),
 };
 
-/** All 12 Towns (6 Gym Cities + 6 Outpost Towns) in canonical Pokémon adventure order */
-export const WORLD_TOWN_ORDER: readonly TownMapId[] = [
+/** Mainland Wilderness Routes (Routes 1..12) */
+export const MAINLAND_ROUTE_ORDER: readonly WildernessRouteId[] = [
+  'Route1_WhisperingPath',
+  'Route1B_Cloverstream',
+  'Route2_Galebridge',
+  'Route2B_Cloudvine',
+  'Route3_CrystalPass',
+  'Route3B_GlowstoneGorge',
+  'Route4_FrostRidge',
+  'Route4B_GlacierSwitchback',
+  'Route5_BrassCauseway',
+  'Route5B_PistonViaduct',
+  'Route6_StarlightRoad',
+  'Route6B_NebulaAscent',
+];
+
+/** All 20 Wilderness Routes in canonical adventure order */
+export const WORLD_ROUTE_ORDER: readonly WildernessRouteId[] = [
+  ...MAINLAND_ROUTE_ORDER,
+  ...ARCHIPELAGO_ROUTE_ORDER,
+];
+
+/** Mainland Towns (6 Gym Cities + 6 Outpost Towns) */
+export const MAINLAND_TOWN_ORDER: readonly TownMapId[] = [
   'HomeRowMeadows',
   'Town_Millbrook',
   'CanopyReach',
@@ -2416,6 +2497,12 @@ export const WORLD_TOWN_ORDER: readonly TownMapId[] = [
   'Town_Steamport',
   'Town_Starwatch',
   'InkwellAbyss',
+];
+
+/** All 20 Towns (10 Gym Cities + 10 Outpost Towns) in canonical Pokémon adventure order */
+export const WORLD_TOWN_ORDER: readonly TownMapId[] = [
+  ...MAINLAND_TOWN_ORDER,
+  ...ARCHIPELAGO_TOWN_ORDER,
 ];
 
 export const ALL_WORLD_TOWNS: Record<TownMapId, RegionConfig> = {
@@ -2492,36 +2579,61 @@ export function getRegionUnlockRequirement(biomeId: BiomeId): number {
       return 4;
     case 'InkwellAbyss':
       return 5;
+    case 'CoralScriptReef':
+      return 3; // Early Archipelago Ferry pass unlocked at 3 Seals (recommended post-Act 6)
+    case 'AmberglassDunes':
+      return 7;
+    case 'VerdantScriptorium':
+      return 8;
+    case 'PrismaticSpire':
+      return 9;
   }
 }
 
 export function isRegionUnlocked(save: PlayerSaveData, biomeId: BiomeId): boolean {
   if (save.settings?.veteranMode) return true;
+  // Allow chaining directly through the Archipelago once Tidequill Ferry is unlocked!
+  if (biomeId === 'AmberglassDunes' && hasRegionSeal(save, 'CoralScriptReef')) return true;
+  if (biomeId === 'VerdantScriptorium' && hasRegionSeal(save, 'AmberglassDunes')) return true;
+  if (biomeId === 'PrismaticSpire' && hasRegionSeal(save, 'VerdantScriptorium')) return true;
   return getEarnedSealCount(save) >= getRegionUnlockRequirement(biomeId);
 }
 
 export function isGymUnlocked(save: PlayerSaveData, biomeId: BiomeId): boolean {
   if (save.settings?.veteranMode) return true;
+  if (!isRegionUnlocked(save, biomeId)) return false;
   const req = WORLD_REGIONS[biomeId]?.gymDoor?.requiredSeals ?? 0;
   return getEarnedSealCount(save) >= req;
 }
 
-export function getNextMythicalId(save: PlayerSaveData, cursor = 0): {
+export function getNextMythicalId(
+  save: PlayerSaveData,
+  cursor = 0,
+  biomeId: BiomeId = 'InkwellAbyss'
+): {
   monsterId: string;
   uncaughtCount: number;
+  totalCount: number;
   allCaught: boolean;
 } {
-  const uncaught = ENDGAME_MYTHICAL_IDS.filter((id) => !save.lexidex?.[id]?.caught);
+  const pool =
+    biomeId === 'PrismaticSpire'
+      ? ARCHIPELAGO_MYTHICAL_IDS.filter((id) => id === 'gk_557' || id === 'gk_559')
+      : ENDGAME_MYTHICAL_IDS.filter((id) => !ARCHIPELAGO_MYTHICAL_IDS.includes(id));
+  const safePool = pool.length > 0 ? pool : ENDGAME_MYTHICAL_IDS;
+  const uncaught = safePool.filter((id) => !save.lexidex?.[id]?.caught);
   if (uncaught.length > 0) {
     return {
       monsterId: uncaught[cursor % uncaught.length],
       uncaughtCount: uncaught.length,
+      totalCount: safePool.length,
       allCaught: false,
     };
   }
   return {
-    monsterId: ENDGAME_MYTHICAL_IDS[cursor % ENDGAME_MYTHICAL_IDS.length],
+    monsterId: safePool[cursor % safePool.length],
     uncaughtCount: 0,
+    totalCount: safePool.length,
     allCaught: true,
   };
 }
@@ -2550,6 +2662,174 @@ export function getLocalWildSpeciesIds(
   biomeSpawns: BiomeSpawnEntry[]
 ): string[] {
   return Array.from(new Set(getLocalHabitatPool(mapOrBiomeId, biomeSpawns).map((e) => e.monsterId)));
+}
+
+export interface RegionMonsterRosterEntry {
+  monsterId: string;
+  source: 'roaming' | 'core_wild' | 'sub_route' | 'boss' | 'mythical';
+  subRouteLabel?: string;
+  minLevel?: number;
+  maxLevel?: number;
+  seen: boolean;
+  caught: boolean;
+  pristine: boolean;
+}
+
+export interface RegionMonsterRosterSummary {
+  mapId: OverworldMapId;
+  biomeId: BiomeId;
+  /** Species directly roaming on this route (or local habitat slice for a town) */
+  localSpecies: RegionMonsterRosterEntry[];
+  /** Core base-route wilds (16 species) in this region */
+  coreSpecies: RegionMonsterRosterEntry[];
+  /** Complete region wild roster: core + sub-routes B/C + gym boss/mythicals */
+  regionSpecies: RegionMonsterRosterEntry[];
+  localCaughtCount: number;
+  localTotalCount: number;
+  coreCaughtCount: number;
+  coreTotalCount: number;
+  regionCaughtCount: number;
+  regionSeenCount: number;
+  regionTotalCount: number;
+  regionPristineCount: number;
+}
+
+/**
+ * Computes the complete monster availability & player caught/seen/pristine breakdown
+ * for any Town or Wilderness Route on the World Region Map.
+ */
+export function getRegionMonsterRoster(
+  mapId: OverworldMapId,
+  biomeSpawns: BiomeSpawnEntry[],
+  save: Pick<PlayerSaveData, 'lexidex'>
+): RegionMonsterRosterSummary {
+  const region = getOverworldMapConfig(mapId);
+  const biomeId = region.biomeId;
+  const lexidex = save.lexidex ?? {};
+  const levelBoost = region.habitatSlot === 3 ? 2 : region.habitatSlot === 2 ? 1 : 0;
+
+  const makeEntry = (
+    monsterId: string,
+    source: RegionMonsterRosterEntry['source'],
+    extra?: { subRouteLabel?: string; minLevel?: number; maxLevel?: number }
+  ): RegionMonsterRosterEntry => {
+    const dex = lexidex[monsterId];
+    const caught = Boolean(dex?.caught);
+    const seen = Boolean(dex?.seen || caught);
+    const pristine = Boolean(dex?.pristine);
+    return {
+      monsterId,
+      source,
+      subRouteLabel: extra?.subRouteLabel,
+      minLevel: extra?.minLevel,
+      maxLevel: extra?.maxLevel,
+      seen,
+      caught,
+      pristine,
+    };
+  };
+
+  // 1. Local habitat slice (exact roaming wilds on a wilderness route)
+  const localPool = getLocalHabitatPool(mapId, biomeSpawns);
+  const localSeenIds = new Set<string>();
+  const localSpecies: RegionMonsterRosterEntry[] = [];
+  for (const s of localPool) {
+    if (localSeenIds.has(s.monsterId)) continue;
+    localSeenIds.add(s.monsterId);
+    localSpecies.push(
+      makeEntry(s.monsterId, isWildernessRouteMap(mapId) ? 'roaming' : 'core_wild', {
+        minLevel: Math.max(1, s.minLevel + levelBoost),
+        maxLevel: Math.max(1, s.maxLevel + levelBoost),
+      })
+    );
+  }
+
+  // 2. Sub-routes for this biome (A = core 16, B/C = extra tall-grass / sub-route habitats)
+  const subRoutes = getSubRoutesForBiome(biomeId);
+  const subRouteLookup = new Map<string, { id: string; slot: string; levelBand: [number, number] }>();
+  for (const sr of subRoutes) {
+    for (const id of sr.wildIds) {
+      subRouteLookup.set(id, { id: sr.id, slot: sr.slot, levelBand: sr.levelBand });
+    }
+  }
+
+  const coreSpecies: RegionMonsterRosterEntry[] = [];
+  const regionSpeciesMap = new Map<string, RegionMonsterRosterEntry>();
+
+  for (const s of biomeSpawns) {
+    if (regionSpeciesMap.has(s.monsterId)) continue;
+    if (s.zone === 'boss') {
+      regionSpeciesMap.set(
+        s.monsterId,
+        makeEntry(s.monsterId, 'boss', {
+          subRouteLabel: 'Gym Ace',
+          minLevel: s.minLevel,
+          maxLevel: s.maxLevel,
+        })
+      );
+      continue;
+    }
+    const srInfo = subRouteLookup.get(s.monsterId);
+    const isCore = !srInfo || srInfo.slot === 'A';
+    const isLocalRoaming = isWildernessRouteMap(mapId) && localSeenIds.has(s.monsterId);
+    const entry = makeEntry(
+      s.monsterId,
+      isLocalRoaming ? 'roaming' : isCore ? 'core_wild' : 'sub_route',
+      {
+        subRouteLabel: isLocalRoaming
+          ? 'Roaming Here'
+          : srInfo
+            ? `Zone ${srInfo.id}`
+            : 'Wild',
+        minLevel: s.minLevel,
+        maxLevel: s.maxLevel,
+      }
+    );
+    regionSpeciesMap.set(s.monsterId, entry);
+    if (isCore) coreSpecies.push(entry);
+  }
+
+  for (const sr of subRoutes) {
+    for (const id of sr.wildIds) {
+      if (regionSpeciesMap.has(id)) continue;
+      const entry = makeEntry(id, sr.slot === 'A' ? 'core_wild' : 'sub_route', {
+        subRouteLabel: `Zone ${sr.id}`,
+        minLevel: sr.levelBand[0],
+        maxLevel: sr.levelBand[1],
+      });
+      regionSpeciesMap.set(id, entry);
+      if (sr.slot === 'A') coreSpecies.push(entry);
+    }
+  }
+
+  // Sort: Roaming/Core first, then Sub-Routes, then Boss; within each group by monsterId
+  const sourceOrder: Record<RegionMonsterRosterEntry['source'], number> = {
+    roaming: 0,
+    core_wild: 1,
+    sub_route: 2,
+    boss: 3,
+    mythical: 4,
+  };
+  const regionSpecies = Array.from(regionSpeciesMap.values()).sort((a, b) => {
+    const diff = sourceOrder[a.source] - sourceOrder[b.source];
+    return diff !== 0 ? diff : a.monsterId.localeCompare(b.monsterId);
+  });
+
+  return {
+    mapId,
+    biomeId,
+    localSpecies,
+    coreSpecies,
+    regionSpecies,
+    localCaughtCount: localSpecies.filter((e) => e.caught).length,
+    localTotalCount: localSpecies.length,
+    coreCaughtCount: coreSpecies.filter((e) => e.caught).length,
+    coreTotalCount: coreSpecies.length,
+    regionCaughtCount: regionSpecies.filter((e) => e.caught).length,
+    regionSeenCount: regionSpecies.filter((e) => e.seen).length,
+    regionTotalCount: regionSpecies.length,
+    regionPristineCount: regionSpecies.filter((e) => e.pristine).length,
+  };
 }
 
 /**
@@ -2747,7 +3027,7 @@ export function computeTrainerRematchSpec(opts: {
   resolveMonster?: (id: string) => MonsterDefinition | undefined;
 }): TrainerRematchSpec {
   const safeWins = Math.max(0, Math.floor(opts.wins));
-  const baseLv = Math.max(1, Math.min(30, Math.floor(opts.baseLevel || 4)));
+  const baseLv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(opts.baseLevel || 4)));
 
   if (safeWins <= 0) {
     return {
@@ -2758,7 +3038,7 @@ export function computeTrainerRematchSpec(opts: {
     };
   }
 
-  const scaledLevel = Math.min(30, baseLv + safeWins * 3);
+  const scaledLevel = Math.min(MAX_LEVEL, baseLv + safeWins * 3);
   const party = [...opts.baseEnemyIds];
 
   // Expand team size up to 3 Glyphkin on rematches so trainers feel genuinely tougher!

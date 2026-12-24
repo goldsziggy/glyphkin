@@ -1,0 +1,236 @@
+{
+  "normalizedAt": "2026-12-24T16:42:13.106Z",
+  "canonicalFacing": "left",
+  "monstersUpdated": 122,
+  "framesFlipped": 386,
+  "iconsFlipped": 86,
+  "v3ExpansionAudit": {
+    "range": "gk_361..gk_560",
+    "monstersAudited": 200,
+    "framesAudited": 800,
+    "flipsNeeded": 0,
+    "canonicalFacing": "left"
+  },
+  "fixes": {
+    "gk_002": "all",
+    "gk_005": "all",
+    "gk_011": [
+      "attack",
+      "happy"
+    ],
+    "gk_014": "all",
+    "gk_018": "all",
+    "gk_021": [
+      "attack"
+    ],
+    "gk_022": [
+      "idle",
+      "attack"
+    ],
+    "gk_023": "all",
+    "gk_024": [
+      "attack"
+    ],
+    "gk_029": "all",
+    "gk_032": [
+      "attack"
+    ],
+    "gk_033": "all",
+    "gk_034": "all",
+    "gk_036": "all",
+    "gk_037": [
+      "attack"
+    ],
+    "gk_039": "all",
+    "gk_041": [
+      "attack"
+    ],
+    "gk_044": "all",
+    "gk_045": [
+      "attack"
+    ],
+    "gk_048": "all",
+    "gk_049": [
+      "attack"
+    ],
+    "gk_050": "all",
+    "gk_052": [
+      "attack"
+    ],
+    "gk_053": "all",
+    "gk_054": "all",
+    "gk_055": "all",
+    "gk_056": "all",
+    "gk_058": "all",
+    "gk_059": "all",
+    "gk_060": "all",
+    "gk_061": "all",
+    "gk_062": "all",
+    "gk_063": "all",
+    "gk_064": [
+      "attack"
+    ],
+    "gk_065": "all",
+    "gk_066": "all",
+    "gk_068": "all",
+    "gk_069": "all",
+    "gk_070": "all",
+    "gk_071": "all",
+    "gk_072": "all",
+    "gk_073": "all",
+    "gk_075": "all",
+    "gk_076": "all",
+    "gk_078": [
+      "attack"
+    ],
+    "gk_080": "all",
+    "gk_081": "all",
+    "gk_082": "all",
+    "gk_085": [
+      "attack"
+    ],
+    "gk_086": "all",
+    "gk_087": [
+      "attack"
+    ],
+    "gk_088": "all",
+    "gk_089": "all",
+    "gk_091": [
+      "attack"
+    ],
+    "gk_095": "all",
+    "gk_096": "all",
+    "gk_097": "all",
+    "gk_098": "all",
+    "gk_099": "all",
+    "gk_100": "all",
+    "gk_101": "all",
+    "gk_102": "all",
+    "gk_103": "all",
+    "gk_104": [
+      "attack"
+    ],
+    "gk_106": [
+      "attack",
+      "happy"
+    ],
+    "gk_108": [
+      "attack",
+      "hit",
+      "happy"
+    ],
+    "gk_109": [
+      "attack",
+      "happy"
+    ],
+    "gk_113": "all",
+    "gk_116": "all",
+    "gk_117": "all",
+    "gk_120": "all",
+    "gk_122": [
+      "idle",
+      "happy"
+    ],
+    "gk_131": "all",
+    "gk_132": "all",
+    "gk_137": "all",
+    "gk_140": [
+      "attack",
+      "happy"
+    ],
+    "gk_144": [
+      "attack",
+      "happy"
+    ],
+    "gk_150": "all",
+    "gk_160": [
+      "attack"
+    ],
+    "gk_162": [
+      "attack"
+    ],
+    "gk_166": [
+      "attack",
+      "happy"
+    ],
+    "gk_167": [
+      "attack"
+    ],
+    "gk_173": [
+      "attack"
+    ],
+    "gk_175": [
+      "attack"
+    ],
+    "gk_179": [
+      "attack",
+      "hit"
+    ],
+    "gk_182": [
+      "idle",
+      "attack",
+      "happy"
+    ],
+    "gk_183": [
+      "attack"
+    ],
+    "gk_189": "all",
+    "gk_194": "all",
+    "gk_202": [
+      "happy"
+    ],
+    "gk_205": [
+      "hit",
+      "happy"
+    ],
+    "gk_213": "all",
+    "gk_214": "all",
+    "gk_215": "all",
+    "gk_218": "all",
+    "gk_229": "all",
+    "gk_230": "all",
+    "gk_232": "all",
+    "gk_233": "all",
+    "gk_239": "all",
+    "gk_245": [
+      "attack",
+      "hit",
+      "happy"
+    ],
+    "gk_246": "all",
+    "gk_249": "all",
+    "gk_250": "all",
+    "gk_258": "all",
+    "gk_267": [
+      "attack"
+    ],
+    "gk_273": "all",
+    "gk_279": "all",
+    "gk_280": "all",
+    "gk_285": [
+      "happy"
+    ],
+    "gk_287": "all",
+    "gk_295": "all",
+    "gk_314": [
+      "hit",
+      "happy"
+    ],
+    "gk_324": "all",
+    "gk_325": "all",
+    "gk_331": "all",
+    "gk_332": [
+      "attack"
+    ],
+    "gk_333": [
+      "attack"
+    ],
+    "gk_335": "all",
+    "gk_346": "all",
+    "gk_348": "all",
+    "gk_358": [
+      "idle",
+      "attack"
+    ]
+  }
+}

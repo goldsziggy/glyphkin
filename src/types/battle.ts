@@ -2,7 +2,7 @@ import type { AetherCost, AetherPool, InkBlotState, PoiseShieldState } from './a
 import type { NibsPayoutBreakdown } from './economy';
 import type { BiomeId, ElementType, PartyMonster } from './monster';
 import type { MoveDefinition, StatusEffect } from './move';
-import type { EncounterRank } from './trainer';
+import type { EncounterRank, TrainerPersonaDef } from './trainer';
 import type { CatchMode } from './world';
 
 export type BattleMode = 'wild' | 'boss' | 'alpha' | 'trial';
@@ -79,6 +79,12 @@ export interface CaptureState {
   ringDurationMs: number;
   ringRemainingMs: number;
   shakeMs: number;
+  /** Capture Orb thrown to initiate this Soul-Binding ritual */
+  orbId?: string;
+  orbName?: string;
+  orbIcon?: string;
+  orbCatchBonusPct?: number;
+  orbShinyBonusPct?: number;
 }
 
 export interface BattleSquadMemberState {
@@ -148,6 +154,19 @@ export interface BattleKeyStatEntry {
   errors: number;
 }
 
+export interface BattleEvolutionRecord {
+  partyIndex: number;
+  monsterUid: string;
+  fromId: string;
+  toId: string;
+  level: number;
+  isSplit?: boolean;
+  oldStats: ComputedStats;
+  newStats: ComputedStats;
+  learnedMoves: string[];
+  pristineBond?: boolean;
+}
+
 export interface BattleResult {
   outcome: 'won' | 'caught' | 'lost' | 'fled';
   enemyId: string;
@@ -169,6 +188,8 @@ export interface BattleResult {
   newLevel?: number;
   evolvedFrom?: string;
   evolvedTo?: string;
+  /** Full list of squad evolutions triggered after this battle for mini-cutscene playback */
+  evolutions?: BattleEvolutionRecord[];
   wordsTyped: number;
   totalKeystrokes: number;
   totalTypos: number;
@@ -217,6 +238,8 @@ export interface BattleInitPayload {
   initialAether?: Partial<AetherPool>;
   /** Optional Trainer or Scribe Master persona driving Pokémon-style VS intro, party send-out & outro */
   trainerId?: string;
+  /** Explicit overworld trainer identity override (name, title, matching LPC portrait, dialogue) */
+  trainerOverride?: Partial<TrainerPersonaDef>;
   encounterRank?: EncounterRank;
   skipPreBattleTaunt?: boolean;
   /** 0 for first encounter, 1+ for progressively harder & higher-level rematches */

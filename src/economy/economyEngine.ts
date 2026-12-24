@@ -9,7 +9,82 @@ import type {
 } from '../types';
 
 export const DEFAULT_STARTING_NIBS = 120;
+export const DEFAULT_STARTING_GLYPH_ORBS = 5;
 export const DEFAULT_UNLOCKED_OUTFITS: readonly string[] = ['boy_cobalt', 'girl_meadow'];
+
+export interface CaptureOrbTierDef {
+  id: 'item_glyph_orb' | 'item_great_orb' | 'item_ultra_orb' | 'item_master_orb';
+  name: string;
+  shortName: string;
+  icon: string;
+  catchBonusPct: number;
+  timerBonusMs: number;
+  shinyBonusPct: number; // 0..1 added to perfect-catch shiny roll
+  colorHex: number;
+}
+
+export const CAPTURE_ORB_TIERS: readonly CaptureOrbTierDef[] = [
+  {
+    id: 'item_glyph_orb',
+    name: 'Glyph Orb',
+    shortName: 'GLYPH ORB',
+    icon: '🔴',
+    catchBonusPct: 0,
+    timerBonusMs: 0,
+    shinyBonusPct: 0,
+    colorHex: 0xef5350,
+  },
+  {
+    id: 'item_great_orb',
+    name: 'Great Glyph Orb',
+    shortName: 'GREAT ORB',
+    icon: '🔵',
+    catchBonusPct: 18,
+    timerBonusMs: 1500,
+    shinyBonusPct: 0,
+    colorHex: 0x42a5f5,
+  },
+  {
+    id: 'item_ultra_orb',
+    name: 'Ultra Prism Orb',
+    shortName: 'ULTRA ORB',
+    icon: '🟣',
+    catchBonusPct: 35,
+    timerBonusMs: 3000,
+    shinyBonusPct: 0.15,
+    colorHex: 0xab47bc,
+  },
+  {
+    id: 'item_master_orb',
+    name: 'Master Folio Orb',
+    shortName: 'MASTER ORB',
+    icon: '💎',
+    catchBonusPct: 50,
+    timerBonusMs: 3500,
+    shinyBonusPct: 0.25,
+    colorHex: 0x4df0ff,
+  },
+] as const;
+
+export const EVOLUTION_CATALYST_IDS = [
+  'item_tideglass_lens',
+  'item_sunserif_quill',
+  'item_prism_inkstone',
+] as const;
+
+export type EvolutionCatalystId = (typeof EVOLUTION_CATALYST_IDS)[number];
+
+const CAPTURE_ORB_BY_ID = new Map<string, CaptureOrbTierDef>(
+  CAPTURE_ORB_TIERS.map((o) => [o.id, o])
+);
+
+export function isCaptureOrbItem(itemId: string): boolean {
+  return CAPTURE_ORB_BY_ID.has(itemId);
+}
+
+export function getCaptureOrbDef(itemId: string): CaptureOrbTierDef | undefined {
+  return CAPTURE_ORB_BY_ID.get(itemId);
+}
 
 export const STORE_CATALOG: readonly StoreItemDef[] = storeCatalogRaw as StoreItemDef[];
 const STORE_ITEM_BY_ID = new Map<string, StoreItemDef>(
@@ -30,6 +105,9 @@ export function createDefaultEconomyState(): EconomyState {
   return {
     copperNibs: DEFAULT_STARTING_NIBS,
     inventory: {
+      item_glyph_orb: DEFAULT_STARTING_GLYPH_ORBS,
+      item_scribe_potion: 2,
+      item_ink_revive: 1,
       item_honeybrook_tea: 1,
     },
     unlockedOutfits: [...DEFAULT_UNLOCKED_OUTFITS],
@@ -38,6 +116,7 @@ export function createDefaultEconomyState(): EconomyState {
     lifetimeNibsEarned: DEFAULT_STARTING_NIBS,
     lifetimeNibsSpent: 0,
     transactionsCount: 0,
+    starterOrbsGranted: true,
   };
 }
 
@@ -75,6 +154,13 @@ export function normalizeEconomyState(raw?: Partial<EconomyState> | null): Econo
     compassQuillCharges: Math.max(0, Math.floor(rb?.compassQuillCharges ?? 0)),
   };
 
+  // One-time migration for saves created before Glyph Orbs existed
+  const hasAnyOrbs = CAPTURE_ORB_TIERS.some((o) => (inventory[o.id] ?? 0) > 0);
+  const starterOrbsGranted = Boolean(raw.starterOrbsGranted);
+  if (!starterOrbsGranted && !hasAnyOrbs) {
+    inventory.item_glyph_orb = DEFAULT_STARTING_GLYPH_ORBS;
+  }
+
   return {
     copperNibs,
     inventory,
@@ -84,6 +170,7 @@ export function normalizeEconomyState(raw?: Partial<EconomyState> | null): Econo
     lifetimeNibsEarned: Math.max(copperNibs, Math.floor(raw.lifetimeNibsEarned ?? copperNibs)),
     lifetimeNibsSpent: Math.max(0, Math.floor(raw.lifetimeNibsSpent ?? 0)),
     transactionsCount: Math.max(0, Math.floor(raw.transactionsCount ?? 0)),
+    starterOrbsGranted: true,
   };
 }
 
@@ -126,19 +213,20 @@ export interface BattleNibsInput {
  * - Lexidex Field Stipends: +20 Nibs for first-time species capture, +35 Nibs for Pristine Bond
  */
 export function computeBattleNibsPayout(input: BattleNibsInput): NibsPayoutBreakdown {
-  const act = Math.max(1, Math.min(6, Math.floor(input.actIndex || 1)));
-  const lv = Math.max(1, Math.min(35, Math.floor(input.enemyLevel || 3)));
+  const act = Math.max(1, Math.min(10, Math.floor(input.actIndex || 1)));
+  const lv = Math.max(1, Math.min(50, Math.floor(input.enemyLevel || 3)));
 
   let baseNibs: number;
   if (input.isBoss) {
-    baseNibs = Math.min(250, 120 + (act - 1) * 26);
+    baseNibs = Math.min(360, 120 + (act - 1) * 26);
   } else if (input.isAlpha) {
-    baseNibs = Math.min(180, 80 + (act - 1) * 18);
+    baseNibs = Math.min(260, 80 + (act - 1) * 18);
   } else if (input.isTrainer) {
-    baseNibs = Math.min(150, 60 + (act - 1) * 16);
+    baseNibs = Math.min(220, 60 + (act - 1) * 16);
   } else {
-    // Wild victory: strictly 12..35 Nibs scaled cleanly by region & level
-    baseNibs = Math.max(12, Math.min(35, Math.round(10 + act * 3 + lv * 0.45)));
+    // Wild victory: scaled cleanly across Acts 1–10 (12..35 in Mainland, up to 52 in Archipelago)
+    const wildCap = act <= 6 ? 35 : 52;
+    baseNibs = Math.max(12, Math.min(wildCap, Math.round(10 + act * 3 + lv * 0.45)));
   }
 
   if (input.equippedCharmId === 'charm_brass_fj') {
@@ -259,6 +347,123 @@ export function purchaseStoreItem(save: PlayerSaveData, itemId: string): Purchas
   };
 }
 
+export interface BulkPurchaseResult {
+  ok: boolean;
+  purchased: number;
+  totalCost: number;
+  remainingNibs: number;
+  reason?: 'not_found' | 'not_repeatable' | 'insufficient_funds';
+  item?: StoreItemDef;
+}
+
+/**
+ * Buys `quantity` copies of a repeatable store item (e.g. x5 Glyph Orbs) in one atomic transaction.
+ */
+export function purchaseStoreItemBulk(
+  save: PlayerSaveData,
+  itemId: string,
+  quantity: number
+): BulkPurchaseResult {
+  const eco = ensureSaveEconomy(save);
+  const item = STORE_ITEM_BY_ID.get(itemId);
+  const count = Math.max(1, Math.floor(quantity));
+  if (!item) {
+    return { ok: false, purchased: 0, totalCost: 0, remainingNibs: eco.copperNibs, reason: 'not_found' };
+  }
+  if (!item.repeatable) {
+    return { ok: false, purchased: 0, totalCost: 0, remainingNibs: eco.copperNibs, reason: 'not_repeatable', item };
+  }
+  const totalCost = item.priceNibs * count;
+  if (eco.copperNibs < totalCost) {
+    return {
+      ok: false,
+      purchased: 0,
+      totalCost,
+      remainingNibs: eco.copperNibs,
+      reason: 'insufficient_funds',
+      item,
+    };
+  }
+  eco.copperNibs -= totalCost;
+  eco.lifetimeNibsSpent += totalCost;
+  eco.transactionsCount += 1;
+  eco.inventory[item.id] = (eco.inventory[item.id] ?? 0) + count;
+  return {
+    ok: true,
+    purchased: count,
+    totalCost,
+    remainingNibs: eco.copperNibs,
+    item,
+  };
+}
+
+export function getTotalCaptureOrbs(save: PlayerSaveData): number {
+  const eco = ensureSaveEconomy(save);
+  let total = 0;
+  for (const tier of CAPTURE_ORB_TIERS) {
+    total += Math.max(0, Math.floor(eco.inventory[tier.id] ?? 0));
+  }
+  return total;
+}
+
+export function getOwnedCaptureOrbs(
+  save: PlayerSaveData
+): Array<{ def: CaptureOrbTierDef; qty: number }> {
+  const eco = ensureSaveEconomy(save);
+  const out: Array<{ def: CaptureOrbTierDef; qty: number }> = [];
+  for (const tier of CAPTURE_ORB_TIERS) {
+    const qty = Math.max(0, Math.floor(eco.inventory[tier.id] ?? 0));
+    if (qty > 0) out.push({ def: tier, qty });
+  }
+  return out;
+}
+
+export function resolveActiveCaptureOrb(
+  save: PlayerSaveData,
+  preferredId?: string
+): { def: CaptureOrbTierDef; qty: number } | null {
+  const owned = getOwnedCaptureOrbs(save);
+  if (owned.length === 0) return null;
+  if (preferredId) {
+    const exact = owned.find((entry) => entry.def.id === preferredId);
+    if (exact) return exact;
+  }
+  return owned[0];
+}
+
+export interface ConsumeCaptureOrbResult {
+  ok: boolean;
+  orb?: CaptureOrbTierDef;
+  remainingQty: number;
+  totalRemaining: number;
+}
+
+/**
+ * Consumes 1 Capture Orb from the player's satchel when throwing in battle.
+ */
+export function consumeCaptureOrb(
+  save: PlayerSaveData,
+  preferredId?: string
+): ConsumeCaptureOrbResult {
+  const chosen = resolveActiveCaptureOrb(save, preferredId);
+  if (!chosen) {
+    return { ok: false, remainingQty: 0, totalRemaining: 0 };
+  }
+  const eco = ensureSaveEconomy(save);
+  const nextQty = Math.max(0, chosen.qty - 1);
+  if (nextQty <= 0) {
+    delete eco.inventory[chosen.def.id];
+  } else {
+    eco.inventory[chosen.def.id] = nextQty;
+  }
+  return {
+    ok: true,
+    orb: chosen.def,
+    remainingQty: nextQty,
+    totalRemaining: getTotalCaptureOrbs(save),
+  };
+}
+
 export interface UseFieldItemResult {
   ok: boolean;
   message: string;
@@ -284,8 +489,50 @@ export function useFieldItem(
   const target = save.party[partyIndex] ?? save.party[0];
 
   switch (item.effectType) {
+    case 'heal_hp_flat': {
+      if (!target) return { ok: false, message: 'No active Glyphkin to heal.', remainingQty: qty };
+      if (target.currentHp <= 0) {
+        return { ok: false, message: 'Fainted! Use an Ink Revive first.', remainingQty: qty };
+      }
+      const cap = Math.max(1, target.maxHp - (target.inkBlotHp ?? 0));
+      if (target.currentHp >= cap) {
+        return { ok: false, message: 'Already at full effective HP!', remainingQty: qty };
+      }
+      const healAmt = Math.max(10, Math.round(item.value ?? 35));
+      const before = target.currentHp;
+      target.currentHp = Math.min(cap, target.currentHp + healAmt);
+      const gained = target.currentHp - before;
+      eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
+      return {
+        ok: true,
+        message: `${item.name} restored +${gained} HP!`,
+        remainingQty: eco.inventory[itemId] ?? 0,
+      };
+    }
+    case 'revive_hp_pct': {
+      if (!target) return { ok: false, message: 'No active Glyphkin.', remainingQty: qty };
+      if (target.currentHp > 0) {
+        return { ok: false, message: 'Only fainted (0 HP) Glyphkin need a Revive!', remainingQty: qty };
+      }
+      const ratio = Math.max(0.25, Math.min(1, item.value ?? 0.5));
+      if (ratio >= 1) target.inkBlotHp = 0;
+      const cap = Math.max(1, target.maxHp - (target.inkBlotHp ?? 0));
+      const revivedHp = Math.max(1, Math.min(cap, Math.ceil(target.maxHp * ratio)));
+      target.currentHp = revivedHp;
+      eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
+      return {
+        ok: true,
+        message: `${item.name} revived ally with ${revivedHp} HP!`,
+        remainingQty: eco.inventory[itemId] ?? 0,
+      };
+    }
     case 'heal_hp_pct': {
       if (!target) return { ok: false, message: 'No active Glyphkin to heal.', remainingQty: qty };
+      if (target.currentHp <= 0) {
+        return { ok: false, message: 'Fainted! Use an Ink Revive first.', remainingQty: qty };
+      }
       const cap = Math.max(1, target.maxHp - (target.inkBlotHp ?? 0));
       if (target.currentHp >= cap) {
         return { ok: false, message: 'Already at full effective HP!', remainingQty: qty };
@@ -293,10 +540,11 @@ export function useFieldItem(
       const healAmt = Math.max(6, Math.round(target.maxHp * (item.value ?? 0.5)));
       target.currentHp = Math.min(cap, target.currentHp + healAmt);
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message: `${item.name} restored +${healAmt} HP!`,
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'cleanse_ink_blot': {
@@ -308,24 +556,29 @@ export function useFieldItem(
         }
       }
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message:
           cleared > 0
             ? `${item.name} purified ${cleared} Ink Blot across your squad!`
             : `${item.name} refreshed your squad (0 Ink Blot remaining)!`,
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'heal_and_cleanse': {
       if (!target) return { ok: false, message: 'No active Glyphkin.', remainingQty: qty };
+      if (target.currentHp <= 0) {
+        return { ok: false, message: 'Fainted! Use an Ink Revive first.', remainingQty: qty };
+      }
       target.inkBlotHp = 0;
       target.currentHp = target.maxHp;
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message: `${item.name} fully restored HP & purified all Ink Blot!`,
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'aether_draught': {
@@ -374,6 +627,20 @@ export function useFieldItem(
         remainingQty: eco.inventory[itemId],
       };
     }
+    case 'capture_orb': {
+      return {
+        ok: false,
+        message: `${item.name} is thrown in wild battles when you type CATCH!`,
+        remainingQty: qty,
+      };
+    }
+    case 'evolution_catalyst': {
+      return {
+        ok: false,
+        message: `Open Party in Pause Menu [ESC] to awaken an eligible Glyphkin with ${item.name}!`,
+        remainingQty: qty,
+      };
+    }
     case 'keycap_charm': {
       eco.equippedCharmId = item.targetId ?? item.id;
       return { ok: true, message: `Equipped ${item.name}!`, remainingQty: qty };
@@ -386,4 +653,82 @@ export function useFieldItem(
 export function isCalmBellActive(save: PlayerSaveData, nowMs = Date.now()): boolean {
   const eco = ensureSaveEconomy(save);
   return eco.activeBuffs.calmBellExpiresAt > nowMs;
+}
+
+const BATTLE_USABLE_EFFECTS = new Set<string>([
+  'heal_hp_flat',
+  'heal_hp_pct',
+  'revive_hp_pct',
+  'cleanse_ink_blot',
+  'heal_and_cleanse',
+]);
+
+export function isBattleUsableItem(item: StoreItemDef): boolean {
+  return BATTLE_USABLE_EFFECTS.has(item.effectType);
+}
+
+export function getOwnedBattleItems(
+  save: PlayerSaveData
+): Array<{ item: StoreItemDef; qty: number }> {
+  const eco = ensureSaveEconomy(save);
+  const out: Array<{ item: StoreItemDef; qty: number }> = [];
+  for (const item of STORE_CATALOG) {
+    if (!isBattleUsableItem(item)) continue;
+    const qty = Math.max(0, Math.floor(eco.inventory[item.id] ?? 0));
+    if (qty > 0) out.push({ item, qty });
+  }
+  return out;
+}
+
+export function getTotalBattleItems(save: PlayerSaveData): number {
+  return getOwnedBattleItems(save).reduce((sum, entry) => sum + entry.qty, 0);
+}
+
+export function getOwnedEvolutionCatalysts(
+  save: PlayerSaveData
+): Array<{ item: StoreItemDef; qty: number }> {
+  const eco = ensureSaveEconomy(save);
+  const out: Array<{ item: StoreItemDef; qty: number }> = [];
+  for (const id of EVOLUTION_CATALYST_IDS) {
+    const qty = Math.max(0, Math.floor(eco.inventory[id] ?? 0));
+    const item = STORE_ITEM_BY_ID.get(id);
+    if (qty > 0 && item) out.push({ item, qty });
+  }
+  return out;
+}
+
+export function consumeEvolutionCatalyst(save: PlayerSaveData, itemId: string): boolean {
+  const eco = ensureSaveEconomy(save);
+  const qty = Math.max(0, Math.floor(eco.inventory[itemId] ?? 0));
+  if (qty <= 0) return false;
+  if (qty - 1 <= 0) {
+    delete eco.inventory[itemId];
+  } else {
+    eco.inventory[itemId] = qty - 1;
+  }
+  return true;
+}
+
+/**
+ * Computes the Dojo Scribe Clinic fee on default difficulty (when autoHealAfterBattle is OFF).
+ * Returns 0 when auto-heal/Cozy mode is enabled or the squad is already at 100% HP.
+ */
+export function computeDojoClinicFee(save: PlayerSaveData): {
+  feeNibs: number;
+  faintedCount: number;
+  injuredCount: number;
+  needsCare: boolean;
+} {
+  let faintedCount = 0;
+  let injuredCount = 0;
+  for (const m of save.party) {
+    if (m.currentHp <= 0) faintedCount += 1;
+    else if (m.currentHp < m.maxHp || (m.inkBlotHp ?? 0) > 0) injuredCount += 1;
+  }
+  const needsCare = faintedCount > 0 || injuredCount > 0;
+  if (!needsCare || save.settings?.autoHealAfterBattle || save.settings?.cozyMode) {
+    return { feeNibs: 0, faintedCount, injuredCount, needsCare };
+  }
+  const feeNibs = faintedCount * 15 + injuredCount * 10;
+  return { feeNibs, faintedCount, injuredCount, needsCare };
 }

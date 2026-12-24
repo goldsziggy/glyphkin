@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { BiomeId } from '../types';
 import {
+  ARCHIPELAGO_MYTHICAL_IDS,
   BIOME_METADATA,
   BIOME_ORDER,
   ENDGAME_MYTHICAL_IDS,
@@ -20,6 +21,8 @@ import {
   DOJO_INTERIOR_PATH,
   GYM_INTERIOR_KEY,
   GYM_INTERIOR_PATH,
+  WORLD_ARCHIPELAGO_MAP_KEY,
+  WORLD_ARCHIPELAGO_MAP_PATH,
   WORLD_REGION_MAP_KEY,
   WORLD_REGION_MAP_PATH,
   type OverworldMapId,
@@ -60,6 +63,7 @@ export const PROTECTED_SHARED_TEXTURES: ReadonlySet<string> = new Set([
   GYM_INTERIOR_KEY,
   DOJO_INTERIOR_KEY,
   WORLD_REGION_MAP_KEY,
+  WORLD_ARCHIPELAGO_MAP_KEY,
   'elemental_fx',
   'aether_poise_fx',
 ]);
@@ -161,6 +165,10 @@ export class BiomeAssetStreamer {
     }
     if (biomeId === 'InkwellAbyss') {
       for (const mythicId of ENDGAME_MYTHICAL_IDS) {
+        if (!ARCHIPELAGO_MYTHICAL_IDS.includes(mythicId)) ids.add(mythicId);
+      }
+    } else if (biomeId === 'PrismaticSpire') {
+      for (const mythicId of ARCHIPELAGO_MYTHICAL_IDS) {
         ids.add(mythicId);
       }
     }

@@ -112,14 +112,16 @@ export function createExpeditionRun(
   let targetActs: number[];
   if (opts?.acts && opts.acts.length > 0) {
     targetActs = opts.acts.map((a) => Math.max(1, Math.floor(a)));
+  } else if (mode === 'archipelago') {
+    targetActs = [7, 8, 9, 10];
   } else if (mode === 'biome_shortcut') {
-    targetActs = [Math.max(1, Math.min(6, Math.floor(opts?.startAct ?? 1)))];
+    targetActs = [Math.max(1, Math.min(10, Math.floor(opts?.startAct ?? 1)))];
   } else {
     targetActs = [1, 2, 3, 4, 5, 6];
   }
 
   const currentActIndex = targetActs[0] ?? 1;
-  const isEndless = mode === 'endless_abyss' || currentActIndex > 6;
+  const isEndless = mode === 'endless_abyss' || currentActIndex > 10;
   const seed =
     typeof opts?.seed === 'number' && Number.isFinite(opts.seed)
       ? Math.max(1, Math.floor(Math.abs(opts.seed)))
@@ -316,7 +318,7 @@ export function advanceToNextAct(
 
   // Transition to next Act & restore rerolls
   run.currentActIndex = nextActIndex;
-  const isEndless = run.mode === 'endless_abyss' || nextActIndex > 6;
+  const isEndless = run.mode === 'endless_abyss' || nextActIndex > 10;
   run.actMap = generateActTrailMap(nextActIndex, run.seed, { endless: isEndless });
 
   const rerollDiceRank = save.sanctuaryUpgrades?.['upg_reroll_dice'] ?? 0;

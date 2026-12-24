@@ -17,9 +17,12 @@ import type {
 } from '../types';
 import {
   ensureSaveEconomy,
+  getCaptureOrbDef,
+  getTotalCaptureOrbs,
   isCalmBellActive,
   listStoreItemsByCategory,
   purchaseStoreItem,
+  purchaseStoreItemBulk,
   useFieldItem,
 } from '../economy/economyEngine';
 import { saveStore } from '../storage/saveStore';
@@ -40,7 +43,7 @@ const STYLE_ID = 'gk-town-store-css';
 
 const STORE_TABS: readonly { id: StoreCategory; keyNum: string; label: string; icon: string }[] = [
   { id: 'apothecary', keyNum: '1', label: 'Apothecary', icon: '🍵' },
-  { id: 'gear', keyNum: '2', label: 'Field Gear', icon: '💠' },
+  { id: 'gear', keyNum: '2', label: 'Orbs & Gear', icon: '🔴' },
   { id: 'mods', keyNum: '3', label: 'Tactical Mods', icon: '⚙️' },
   { id: 'wardrobe', keyNum: '4', label: 'Outfitter', icon: '🧥' },
 ];
@@ -417,6 +420,26 @@ function getEffectSummary(item: StoreItemDef, save: PlayerSaveData): string {
   const eco = ensureSaveEconomy(save);
   const lead = save.party[0];
   switch (item.effectType) {
+    case 'capture_orb': {
+      const orbDef = getCaptureOrbDef(item.id);
+      const totalOrbs = getTotalCaptureOrbs(save);
+      const bonuses: string[] = [];
+      if (orbDef && orbDef.catchBonusPct > 0) bonuses.push(`+${orbDef.catchBonusPct}% Catch Chance`);
+      if (orbDef && orbDef.timerBonusMs > 0) bonuses.push(`+${(orbDef.timerBonusMs / 1000).toFixed(1)}s Ring Timer`);
+      if (orbDef && orbDef.shinyBonusPct > 0) bonuses.push(`+${Math.round(orbDef.shinyBonusPct * 100)}% ★ Shiny Odds`);
+      const bonusStr = bonuses.length > 0 ? bonuses.join(' · ') : 'Standard Soul-Binding capture rate';
+      return `${bonusStr}. Consumed when you type CATCH in wild battles! (Total Orbs carried: ${totalOrbs})`;
+    }
+    case 'heal_hp_flat': {
+      const hp = Math.round(item.value ?? 35);
+      const hpNote = lead ? `Lead HP: ${lead.currentHp}/${lead.maxHp}` : 'Use in Battle (type ITEM) or Satchel';
+      return `Restores +${hp} HP to one conscious Glyphkin in battle or overworld. (${hpNote})`;
+    }
+    case 'revive_hp_pct': {
+      const pct = Math.round((item.value ?? 0.5) * 100);
+      const fainted = save.party.filter((m) => m.currentHp <= 0).length;
+      return `Revives a fainted (0 HP) Glyphkin to ${pct}% Max HP${pct >= 100 ? ' & cleanses Ink Blot' : ''}. (Fainted in squad: ${fainted})`;
+    }
     case 'heal_hp_pct': {
       const pct = Math.round((item.value ?? 0.5) * 100);
       const hpNote = lead ? `Lead HP: ${lead.currentHp}/${lead.maxHp}` : 'Use anytime in Field Satchel';
@@ -458,11 +481,17 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
   const root = document.getElementById('hud-overlay-root') ?? document.body;
   ensureSaveEconomy(opts.save);
 
-  let activeCategory: StoreCategory = 'apothecary';
+  const startingOrbs = getTotalCaptureOrbs(opts.save);
+  let activeCategory: StoreCategory = startingOrbs <= 2 ? 'gear' : 'apothecary';
   let selectedIndex = 0;
   let previewAction: CharacterAnimAction = 'walk';
-  let bannerText = 'Welcome, Scribe! Spend earned Copper Nibs on field supplies, tactical mods & explorer outfits.';
-  let bannerTone: 'neutral' | 'success' | 'warn' = 'neutral';
+  let bannerText =
+    startingOrbs === 0
+      ? 'You are out of Glyph Orbs! Stock up under Orbs & Gear to catch wild Glyphkin!'
+      : startingOrbs <= 2
+        ? `Only ${startingOrbs} Glyph Orb${startingOrbs === 1 ? '' : 's'} left — stock up under Orbs & Gear before exploring!`
+        : 'Welcome, Scribe! Spend Copper Nibs on Glyph Orbs, field supplies, tactical mods & explorer outfits.';
+  let bannerTone: 'neutral' | 'success' | 'warn' = startingOrbs <= 2 ? 'warn' : 'neutral';
   let closed = false;
   let stopOutfitPreview: (() => void) | null = null;
 
@@ -550,6 +579,7 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
           </div>
         </div>
         <div class="gk-ts-header-right">
+          <div class="gk-ts-nibs-pill" data-role="orbs-pill" style="background:linear-gradient(180deg,#3d1d24 0%,#261117 100%);border-color:#eb7a72;color:#ffd9d6;" title="Total Capture Orbs carried in your Satchel"></div>
           <div class="gk-ts-nibs-pill" data-role="nibs-pill" aria-live="polite"></div>
           <button type="button" class="gk-btn gk-btn-sm" data-action="close">[ESC] CLOSE</button>
         </div>
@@ -564,12 +594,13 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
       </div>
 
       <div class="gk-ts-footer">
-        <span style="color:#86ebb1;font-weight:800;">✦ Healing at the Scribe Dojo &amp; basic CATCH are always FREE!</span>
+        <span style="color:#86ebb1;font-weight:800;">✦ Stock up on Potions, Revives &amp; Glyph Orbs — type ITEM in battle to heal or revive!</span>
         <span class="gk-mono" style="color:#9eb3ca;font-size:10.5px;">[1–4 / A·D] Tabs · [W·S] Browse · [SPACE / ENTER] Buy · [U] Use · [ESC] Close</span>
       </div>
     </div>
   `;
 
+  const orbsPillEl = backdrop.querySelector<HTMLElement>('[data-role="orbs-pill"]')!;
   const nibsPillEl = backdrop.querySelector<HTMLElement>('[data-role="nibs-pill"]')!;
   const tabsEl = backdrop.querySelector<HTMLElement>('[data-role="tabs"]')!;
   const bannerEl = backdrop.querySelector<HTMLElement>('[data-role="banner"]')!;
@@ -584,6 +615,8 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
 
   const renderNibsAndBanner = () => {
     const eco = ensureSaveEconomy(opts.save);
+    const totalOrbs = getTotalCaptureOrbs(opts.save);
+    orbsPillEl.textContent = `🔴 ×${totalOrbs} ORBS`;
     nibsPillEl.textContent = `🪙 ${eco.copperNibs} NIBS`;
     bannerEl.className = `gk-ts-banner ${bannerTone === 'success' ? 'success' : bannerTone === 'warn' ? 'warn' : ''}`;
     bannerEl.innerHTML = `<span>${escapeHtml(bannerText)}</span>`;
@@ -676,9 +709,11 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
     const eco = ensureSaveEconomy(opts.save);
     const { owned, equipped, qty } = getItemOwnership(item);
     const isWardrobe = item.category === 'wardrobe' && item.effectType === 'trainer_outfit';
-    const isConsumable = item.category === 'apothecary' || item.category === 'gear';
+    const isCaptureOrb = item.effectType === 'capture_orb';
+    const isConsumable = (item.category === 'apothecary' || item.category === 'gear') && !isCaptureOrb;
     const isFreeEquip = !item.repeatable && owned;
     const canAfford = eco.copperNibs >= item.priceNibs;
+    const canAffordFive = item.repeatable && eco.copperNibs >= item.priceNibs * 5;
 
     // Keep live LPC preview canvas alive when switching between wardrobe outfits
     const existingCanvas = isWardrobe
@@ -700,6 +735,11 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
       : isFreeEquip || canAfford
         ? 'gk-btn gk-btn-primary'
         : 'gk-btn gk-btn-amber';
+
+    const buyFiveBtnHtml =
+      item.repeatable && (isCaptureOrb || item.category === 'apothecary')
+        ? `<button type="button" class="gk-btn ${canAffordFive ? 'gk-btn-amber' : ''}" data-action="buy-five" style="flex:0.95;" title="Buy 5 at once">BUY ×5 · ${item.priceNibs * 5}</button>`
+        : '';
 
     const useNowBtnHtml =
       isConsumable && qty > 0
@@ -776,6 +816,7 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
         >
           ${primaryBtnLabel}
         </button>
+        ${buyFiveBtnHtml}
         ${useNowBtnHtml}
       </div>
     `;
@@ -865,6 +906,27 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
     }
   };
 
+  const handleBuyFive = () => {
+    const item = getSelectedItem();
+    if (!item || !item.repeatable) return;
+    const res = purchaseStoreItemBulk(opts.save, item.id, 5);
+    if (res.ok) {
+      soundManager.playSfx('relic_buy', { gain: 0.95 });
+      void saveStore.save(opts.save);
+      bannerTone = 'success';
+      bannerText = `Purchased ×5 ${item.name} for ${res.totalCost} Nibs!`;
+      pulseNibsPill();
+      opts.onTransaction?.();
+      refreshAll();
+    } else if (res.reason === 'insufficient_funds') {
+      const needed = Math.max(1, res.totalCost - res.remainingNibs);
+      soundManager.playSfx('typo_thud', { gain: 0.55 });
+      bannerTone = 'warn';
+      bannerText = `Need ${needed} more Copper Nibs for ×5 ${item.name} (total ${res.totalCost} Nibs).`;
+      renderNibsAndBanner();
+    }
+  };
+
   const handleUseNow = () => {
     const item = getSelectedItem();
     if (!item) return;
@@ -942,6 +1004,8 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
     const action = target?.dataset.action;
     if (action === 'buy-item') {
       handleBuy();
+    } else if (action === 'buy-five') {
+      handleBuyFive();
     } else if (action === 'use-item') {
       handleUseNow();
     } else if (action === 'toggle-pose') {

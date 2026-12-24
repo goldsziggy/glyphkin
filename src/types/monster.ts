@@ -8,7 +8,11 @@ export type BiomeId =
   | 'SunkenCaverns'
   | 'TwinPeakCitadel'
   | 'ClockworkFoundry'
-  | 'InkwellAbyss';
+  | 'InkwellAbyss'
+  | 'CoralScriptReef'
+  | 'AmberglassDunes'
+  | 'VerdantScriptorium'
+  | 'PrismaticSpire';
 
 export interface BaseStats {
   hp: number;
@@ -33,6 +37,20 @@ export interface EvolutionRule {
   evolvesTo: string;
   minLevel: number;
   milestone?: string;
+  /** Optional Catalyst Stone item ID that can also trigger this evolution (up to 4 levels early or on demand) */
+  catalystItemId?: string;
+}
+
+export interface EvolutionSplitRule {
+  evolvesTo: string;
+  minLevel: number;
+  condition: string;
+  /** Trigger if avg battle WPM / rolling WPM >= wpmRatioMin (e.g. 1.15 = 115% baseline speed) */
+  wpmRatioMin?: number;
+  /** Trigger if player uses this Catalyst Stone item on the monster */
+  catalystItemId?: string;
+  /** Explicit accuracy/pristine branch marker (defaults to true when wpmRatioMin is unset) */
+  requiresAccuracyOrPristine?: boolean;
 }
 
 export interface MonsterDefinition {
@@ -48,6 +66,14 @@ export interface MonsterDefinition {
   glyph: string;
   baseWord: string;
   description: string;
+  /** Pokédex-style species classification title (e.g. "Ember Kit Glyphkin") */
+  category?: string;
+  /** Physical height in meters (displayed in m & ft/in inside Lexidex viewer) */
+  heightM?: number;
+  /** Physical weight in kilograms (displayed in kg & lbs inside Lexidex viewer) */
+  weightKg?: number;
+  /** Extended Pokédex field study entry */
+  dexEntry?: string;
   evolutionLine: string;
   stage: 1 | 2 | 3;
   isSolo?: boolean;
@@ -56,6 +82,8 @@ export interface MonsterDefinition {
   isAlphaWarden?: boolean;
   isAscensionAce?: boolean;
   isMythical?: boolean;
+  /** True when this species is a Cross-Region evolution extending a Base-360 line */
+  isCrossGenEvo?: boolean;
   mvp: boolean;
   baseStats: BaseStats;
   poisePips: number; // 2..6
@@ -65,7 +93,7 @@ export interface MonsterDefinition {
   moves: string[]; // 4 move IDs from moves.json
   wildLevelBand?: [number, number];
   evolution?: EvolutionRule;
-  evolutionSplits?: Array<{ evolvesTo: string; minLevel: number; condition: string }>;
+  evolutionSplits?: EvolutionSplitRule[];
   visualPrompt: string;
   cryPrompt: string;
   anchor: boolean;

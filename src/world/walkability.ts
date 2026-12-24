@@ -1104,6 +1104,179 @@ export const MAP_WALKABILITY: Record<string, MapWalkabilityDef> = {
     ],
     blocked: [],
   },
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // UNBOUND ARCHIPELAGO (Acts 7–10 · 16 Exterior Maps, 1600×900 -> 2400×1350)
+  // Spacious landmark-aligned walkable zones (Dojo west, Market center-east,
+  // Gym NE, Central Plaza, Cardinal Exits, Wild Clearings)
+  // ───────────────────────────────────────────────────────────────────────────
+  CoralScriptReef: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 370, 1515, 775),
+      rect(230, 340, 1380, 420),
+    ],
+    blocked: [
+      rect(165, 210, 410, 372),
+      rect(835, 290, 1040, 415),
+      rect(1180, 210, 1420, 355),
+    ],
+  },
+  AmberglassDunes: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 370, 1515, 775),
+      rect(230, 340, 1380, 420),
+    ],
+    blocked: [
+      rect(165, 210, 410, 372),
+      rect(835, 290, 1040, 415),
+      rect(1180, 210, 1420, 355),
+    ],
+  },
+  VerdantScriptorium: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 370, 1515, 775),
+      rect(680, 85, 920, 865),
+      rect(230, 340, 1380, 420),
+    ],
+    blocked: [
+      rect(165, 210, 410, 372),
+      rect(845, 290, 1035, 415),
+      rect(1180, 210, 1420, 355),
+    ],
+  },
+  PrismaticSpire: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 370, 1515, 775),
+      rect(680, 120, 920, 865),
+      rect(230, 340, 1380, 420),
+    ],
+    blocked: [
+      rect(165, 210, 410, 372),
+      rect(845, 290, 1035, 415),
+      rect(1180, 210, 1420, 355),
+    ],
+  },
+  Town_Shellpress: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 385, 1515, 745),
+      rect(255, 360, 1320, 445),
+    ],
+    blocked: [
+      rect(210, 230, 450, 388),
+      rect(1105, 260, 1325, 405),
+    ],
+  },
+  Town_Kilnspire: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 385, 1515, 745),
+      rect(680, 85, 920, 745),
+    ],
+    blocked: [
+      rect(210, 230, 450, 388),
+      rect(1105, 260, 1325, 405),
+    ],
+  },
+  Town_Mossbind: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 385, 1515, 745),
+      rect(680, 385, 920, 865),
+    ],
+    blocked: [
+      rect(210, 230, 450, 388),
+      rect(1105, 260, 1325, 405),
+    ],
+  },
+  Town_RefractionWatch: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(85, 385, 1515, 745),
+      rect(680, 85, 920, 865),
+    ],
+    blocked: [
+      rect(210, 230, 450, 388),
+      rect(1105, 260, 1325, 405),
+    ],
+  },
+  Route7_LagoonRibbon: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(70, 225, 1530, 760),
+    ],
+    blocked: [],
+  },
+  Route7B_KelpAtoll: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(70, 225, 1530, 760),
+    ],
+    blocked: [],
+  },
+  Route8_SaffronRoad: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(70, 225, 1530, 760),
+    ],
+    blocked: [],
+  },
+  Route8B_MirageBasin: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(300, 85, 1300, 865),
+    ],
+    blocked: [],
+  },
+  Route9_CalligraphyTerraces: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(300, 85, 1300, 865),
+    ],
+    blocked: [],
+  },
+  Route9B_BambooHollow: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(70, 225, 1530, 760),
+    ],
+    blocked: [],
+  },
+  Route10_RainbowCauseway: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(70, 225, 1530, 760),
+      rect(680, 85, 920, 560),
+    ],
+    blocked: [],
+  },
+  Route10B_ZenithCloudwalk: {
+    width: 1600,
+    height: 900,
+    walkable: [
+      rect(300, 85, 1300, 865),
+    ],
+    blocked: [],
+  },
 };
 
 export function getWalkabilityDef(mapId: string): MapWalkabilityDef | null {
