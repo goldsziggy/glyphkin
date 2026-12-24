@@ -474,6 +474,20 @@ export function computeCaptureChancePct(input: CaptureChanceInput): number {
   return Math.round(clamp(raw, 15, maxCap));
 }
 
+export const PERFECT_CATCH_SHINY_CHANCE = 0.33;
+
+/**
+ * Perfect 0-typo Soul-Binding catches roll a 33% chance to awaken a Shiny Pristine Bond
+ * (instead of 100% guaranteed). Non-perfect catches never roll a Shiny Pristine Bond.
+ */
+export function rollPerfectCatchShiny(
+  isPerfectCatch: boolean,
+  rng: () => number = Math.random
+): boolean {
+  if (!isPerfectCatch) return false;
+  return rng() < PERFECT_CATCH_SHINY_CHANCE;
+}
+
 export interface BattleGradeInput {
   outcome: 'won' | 'caught' | 'lost' | 'fled';
   accuracyPct: number;

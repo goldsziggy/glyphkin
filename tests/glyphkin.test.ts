@@ -1615,3 +1615,131 @@ describe('Pass 5 & Pass 6 — Safe Mini-Towns vs Wild Zones, Copper Nibs Faucet/
     }
   });
 });
+
+describe('In-Place Tall-Grass Encounters & 33% Perfect-Catch Shiny Pristine Bond', () => {
+  it('rolls Shiny Pristine Bond at ~33% ONLY on perfect 0-typo catches (never guaranteed, 0% on imperfect)', async () => {
+    const { PERFECT_CATCH_SHINY_CHANCE, rollPerfectCatchShiny } = await import('../src/combat/formulas');
+    expect(PERFECT_CATCH_SHINY_CHANCE).toBeCloseTo(0.33, 5);
+
+    // Imperfect catch NEVER rolls Shiny even when rng() returns 0
+    expect(rollPerfectCatchShiny(false, () => 0)).toBe(false);
+    expect(rollPerfectCatchShiny(false, () => 0.1)).toBe(false);
+
+    // Perfect catch rolls true below 0.33 and false at/above 0.33
+    expect(rollPerfectCatchShiny(true, () => 0.0)).toBe(true);
+    expect(rollPerfectCatchShiny(true, () => 0.329)).toBe(true);
+    expect(rollPerfectCatchShiny(true, () => 0.33)).toBe(false);
+    expect(rollPerfectCatchShiny(true, () => 0.99)).toBe(false);
+
+    // Uniform 1000-sample sweep lands at exactly 33% (330/1000)
+    let hits = 0;
+    for (let i = 0; i < 1000; i++) {
+      if (rollPerfectCatchShiny(true, () => i / 1000)) hits++;
+    }
+    expect(hits).toBe(330);
+  });
+
+  it('triggers hidden unseen tall-grass wild encounters on Wilderness Routes only and prioritizes unseen non-roaming species', async () => {
+    const { pickHiddenTallGrassEncounter, pickRegionWildSpawns } = await import('../src/world/worldRegions');
+    const meadowsSpawns = contentRegistry.getBiomeSpawns('HomeRowMeadows');
+
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+
+    // Safe Cities & Outpost Towns MUST return null
+    expect(pickHiddenTallGrassEncounter('HomeRowMeadows', meadowsSpawns, save)).toBeNull();
+    expect(pickHiddenTallGrassEncounter('Town_Millbrook', meadowsSpawns, save)).toBeNull();
+
+    // Wilderness Route picks an unseen species NOT visibly roaming on screen
+    const visibleRoaming = pickRegionWildSpawns('Route1_WhisperingPath', meadowsSpawns).map(
+      (r) => r.monsterId
+    );
+    for (const id of visibleRoaming) {
+      save.lexidex[id] = { seen: true, caught: false, pristine: false, caughtCount: 0 };
+    }
+
+    const pick = pickHiddenTallGrassEncounter(
+      'Route1_WhisperingPath',
+      meadowsSpawns,
+      save,
+      visibleRoaming,
+      () => 0.25
+    );
+    expect(pick).not.toBeNull();
+    expect(pick!.wasUnseen).toBe(true);
+    expect(visibleRoaming).not.toContain(pick!.monsterId);
+    expect(save.lexidex[pick!.monsterId]?.seen).toBeFalsy();
+    expect(pick!.level).toBeGreaterThanOrEqual(2);
+    expect(contentRegistry.getMonster(pick!.monsterId)).toBeDefined();
+  });
+
+  it('detects Pokémon-style trainer line-of-sight and escalates trainer rematches in level, party size & evolutions', async () => {
+    const {
+      computeTrainerRematchSpec,
+      getTrainerWinCount,
+      isPlayerSpottedByTrainer,
+      recordTrainerWin,
+    } = await import('../src/world/worldRegions');
+
+    // Line-of-sight: spots directly in front (down), ignores behind (up far) and far sideways
+    expect(isPlayerSpottedByTrainer(500, 500, 'down', 500, 620)).toBe(true);
+    expect(isPlayerSpottedByTrainer(500, 500, 'down', 500, 390)).toBe(false);
+    expect(isPlayerSpottedByTrainer(500, 500, 'down', 610, 520)).toBe(false);
+    // Close proximity always triggers regardless of facing
+    expect(isPlayerSpottedByTrainer(500, 500, 'down', 500, 440)).toBe(true);
+
+    // Persistent win tracking & escalating rematch scaling
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+    expect(getTrainerWinCount(save, 'npc_meadows_trainer')).toBe(0);
+
+    const meadowsSpawns = contentRegistry.getBiomeSpawns('HomeRowMeadows');
+    const first = computeTrainerRematchSpec({
+      baseLevel: 4,
+      baseEnemyIds: ['gk_010', 'gk_014'],
+      wins: 0,
+      biomeSpawns: meadowsSpawns,
+      resolveMonster: (id) => contentRegistry.getMonster(id),
+    });
+    expect(first.isRematch).toBe(false);
+    expect(first.level).toBe(4);
+    expect(first.enemyIds).toEqual(['gk_010', 'gk_014']);
+
+    expect(recordTrainerWin(save, 'npc_meadows_trainer')).toBe(1);
+    expect(getTrainerWinCount(save, 'npc_meadows_trainer')).toBe(1);
+    expect(save.defeatedTrainers).toContain('npc_meadows_trainer');
+
+    const rematch1 = computeTrainerRematchSpec({
+      baseLevel: 4,
+      baseEnemyIds: ['gk_010', 'gk_014'],
+      wins: getTrainerWinCount(save, 'npc_meadows_trainer'),
+      biomeSpawns: meadowsSpawns,
+      resolveMonster: (id) => contentRegistry.getMonster(id),
+    });
+    expect(rematch1.isRematch).toBe(true);
+    expect(rematch1.level).toBe(7);
+    expect(rematch1.rematchTier).toBe(1);
+    expect(rematch1.enemyIds.length).toBe(3);
+
+    expect(recordTrainerWin(save, 'npc_meadows_trainer')).toBe(2);
+    const rematch2 = computeTrainerRematchSpec({
+      baseLevel: 4,
+      baseEnemyIds: ['gk_010', 'gk_014'],
+      wins: getTrainerWinCount(save, 'npc_meadows_trainer'),
+      biomeSpawns: meadowsSpawns,
+      resolveMonster: (id) => contentRegistry.getMonster(id),
+    });
+    expect(rematch2.level).toBe(10);
+    expect(rematch2.rematchTier).toBe(2);
+
+    // High rematch count caps cleanly at MAX_LEVEL = 30
+    const rematchHigh = computeTrainerRematchSpec({
+      baseLevel: 4,
+      baseEnemyIds: ['gk_001'],
+      wins: 15,
+      biomeSpawns: meadowsSpawns,
+      resolveMonster: (id) => contentRegistry.getMonster(id),
+    });
+    expect(rematchHigh.level).toBe(30);
+    // Starter Ashkit (gk_001) auto-evolves all the way to Stage 3 Lanternox (gk_003) at Lv. 30!
+    expect(rematchHigh.enemyIds[0]).toBe('gk_003');
+  });
+});

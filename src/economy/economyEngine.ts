@@ -333,7 +333,7 @@ export function useFieldItem(
       eco.inventory[itemId] = qty - 1;
       return {
         ok: true,
-        message: '+2 Starting Wild Aether primed for your next battle!',
+        message: '+40% Starting Flow primed for your next battle!',
         remainingQty: eco.inventory[itemId],
       };
     }

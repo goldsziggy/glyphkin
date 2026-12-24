@@ -6,9 +6,9 @@ import {
   LIVING_TILES_IMAGE_PATH,
   LIVING_TILES_JSON_PATH,
   getLivingLayoutForMap,
-  type KeycapLetterKey,
   type LivingMapLayout,
 } from '../world/cc0OverworldTiles';
+import { isMapPointWalkable } from '../world/walkability';
 
 export interface LivingEntitySample {
   x: number;
@@ -20,6 +20,7 @@ export interface LivingEntitySample {
 
 export interface CityLivingAnchors {
   isTown?: boolean;
+  mapTextureKey?: string;
   marketDoor?: { x: number; y: number } | null;
   dojoDoor?: { x: number; y: number } | null;
   gymDoor?: { x: number; y: number } | null;
@@ -43,12 +44,6 @@ const SHORE_FOAM_FRAMES = ['shore_foam_0', 'shore_foam_1', 'shore_foam_2', 'shor
 const BRIDGE_FOAM_FRAMES = ['bridge_foam_0', 'bridge_foam_1', 'bridge_foam_2', 'bridge_foam_3'] as const;
 const INK_TIDE_FRAMES = ['ink_tide_0', 'ink_tide_1', 'ink_tide_2', 'ink_tide_3'] as const;
 
-const GRASS_IDLE_FRAMES = ['grass_idle_0', 'grass_idle_1', 'grass_idle_2', 'grass_idle_3'] as const;
-const SPORE_IDLE_FRAMES = ['spore_shroom_idle_0', 'spore_shroom_idle_1', 'spore_shroom_idle_2'] as const;
-const FLOWER_FRAMES = ['flower_0', 'flower_1', 'flower_2', 'flower_3'] as const;
-const CANOPY_LEAF_FRAMES = ['canopy_leaf_0', 'canopy_leaf_1', 'canopy_leaf_2'] as const;
-const SERIF_BANNER_FRAMES = ['serif_banner_0', 'serif_banner_1', 'serif_banner_2', 'serif_banner_3'] as const;
-
 const KEYCAP_GLINT_FRAMES = ['keycap_glint_0', 'keycap_glint_1', 'keycap_glint_2'] as const;
 const RIPPLE_FRAMES = ['ripple_ring_0', 'ripple_ring_1', 'ripple_ring_2'] as const;
 const RUNE_RIPPLE_FRAMES = ['rune_ripple_0', 'rune_ripple_1', 'rune_ripple_2'] as const;
@@ -61,37 +56,40 @@ const WALL_TORCH_FRAMES = ['wall_torch_0', 'wall_torch_1', 'wall_torch_2', 'wall
 const BRASS_GEAR_FRAMES = ['brass_gear_0', 'brass_gear_1', 'brass_gear_2', 'brass_gear_3'] as const;
 const STEAM_PUFF_FRAMES = ['steam_puff_0', 'steam_puff_1', 'steam_puff_2'] as const;
 
-// Ambient Wildlife & Atmosphere Frame Lookup Tables (Zero-GC)
-const BUTTERFLY_GOLD_FRAMES = ['butterfly_gold_0', 'butterfly_gold_1'] as const;
-const BUTTERFLY_BLUE_FRAMES = ['butterfly_blue_0', 'butterfly_blue_1'] as const;
-const WIND_STREAK_FRAMES = ['wind_streak_0', 'wind_streak_1'] as const;
-const SNOW_FLAKE_FRAMES = ['snow_flake_0', 'snow_flake_1'] as const;
-const EMBER_MOTE_FRAMES = ['ember_mote_0', 'ember_mote_1'] as const;
-const STAR_WISP_FRAMES = ['star_wisp_0', 'star_wisp_1'] as const;
-const SMOKE_WISP_FRAMES = ['smoke_wisp_0', 'smoke_wisp_1'] as const;
-const AMBIENT_LEAF_FRAMES = ['leaf_blade_0', 'leaf_blade_1'] as const;
+// Lightweight Biome Screen Atmosphere Pool (16 sprites max, single batched atlas, 0 GC)
+const ATMOS_POOL_SIZE = 16;
+const ATM_WIND = 0;
+const ATM_LEAF = 1;
+const ATM_POLLEN = 2;
+const ATM_BUTTERFLY_GOLD = 3;
+const ATM_BUTTERFLY_BLUE = 4;
+const ATM_SNOW = 5;
+const ATM_EMBER = 6;
+const ATM_SMOKE = 7;
+const ATM_FIREFLY = 8;
+const ATM_STAR = 9;
 
-const AMBIENT_POOL_SIZE = 28;
-const AMB_KIND_BUTTERFLY_GOLD = 0;
-const AMB_KIND_BUTTERFLY_BLUE = 1;
-const AMB_KIND_WIND_STREAK = 2;
-const AMB_KIND_POLLEN = 3;
-const AMB_KIND_LEAF = 4;
-const AMB_KIND_SNOW = 5;
-const AMB_KIND_EMBER = 6;
-const AMB_KIND_STAR = 7;
-const AMB_KIND_SMOKE = 8;
-const AMB_KIND_FIREFLY = 9;
+const ATMOS_FRAMES: ReadonlyArray<readonly [string, string]> = [
+  ['wind_streak_0', 'wind_streak_1'],
+  ['leaf_blade_0', 'leaf_blade_1'],
+  ['pollen_dot', 'pollen_dot'],
+  ['butterfly_gold_0', 'butterfly_gold_1'],
+  ['butterfly_blue_0', 'butterfly_blue_1'],
+  ['snow_flake_0', 'snow_flake_1'],
+  ['ember_mote_0', 'ember_mote_1'],
+  ['smoke_wisp_0', 'smoke_wisp_1'],
+  ['star_wisp_0', 'star_wisp_1'],
+  ['star_wisp_0', 'star_wisp_1'],
+];
 
-const KEYCAP_FRAME_BY_KEY: Record<KeycapLetterKey, string> = {
-  A: 'keycap_A',
-  S: 'keycap_S',
-  D: 'keycap_D',
-  F: 'keycap_F',
-  J: 'keycap_J',
-  K: 'keycap_K',
-  L: 'keycap_L',
-  semi: 'keycap_semi',
+/** Native grass/foliage particle tint per biome so burst blades match existing painted ground */
+const GRASS_PARTICLE_TINT_BY_BIOME: Record<BiomeId, number> = {
+  HomeRowMeadows: 0x7fd45b,
+  CanopyReach: 0x69c770,
+  SunkenCaverns: 0x62d9c9,
+  TwinPeakCitadel: 0x8cc9b6,
+  ClockworkFoundry: 0xaab863,
+  InkwellAbyss: 0x8ea6f2,
 };
 
 // ============================================================================
@@ -99,7 +97,7 @@ const KEYCAP_FRAME_BY_KEY: Record<KeycapLetterKey, string> = {
 // ============================================================================
 const HASH_CELL_PX = 48;
 const CAMERA_CULL_PAD_PX = 76;
-const WATER_FRAME_MS = 166; // 6 FPS
+const WATER_FRAME_MS = 166; // 6 FPS stepped water flow highlight
 const KEYCAP_CYCLE_MS = 2400;
 const KEYCAP_STAGGER_MS = 300;
 const KEYCAP_GLINT_DURATION_MS = 420;
@@ -113,13 +111,13 @@ const RUSTLE_SFX_COOLDOWN_MS = 280;
 const RUSTLE_SFX_RANGE_SQ = 220 * 220;
 
 const RIPPLE_DURATION_MS = 450;
-const RIPPLE_COOLDOWN_MS = 260;
+const RIPPLE_COOLDOWN_MS = 320;
 const RIPPLE_SFX_RANGE_SQ = 240 * 240;
 const RIPPLE_START_SCALE = 12 / 48; // 12px diameter from 48px ring frame
 const RIPPLE_END_SCALE = 34 / 48;   // 34px diameter from 48px ring frame
 
-const PARTICLE_POOL_SIZE = 64;
-const RIPPLE_POOL_SIZE = 24;
+const PARTICLE_POOL_SIZE = 48;
+const RIPPLE_POOL_SIZE = 20;
 const MAX_TRACKED_ENTITIES = 64;
 
 const WATER_KIND_WATER = 0;
@@ -129,10 +127,6 @@ const WATER_KIND_INK = 3;
 
 const REACTIVE_KIND_GRASS = 0;
 const REACTIVE_KIND_SPORE = 1;
-
-const SWAY_KIND_FLOWER = 0;
-const SWAY_KIND_CANOPY = 1;
-const SWAY_KIND_BANNER = 2;
 
 const PROP_KIND_LANTERN = 0;
 const PROP_KIND_WEATHERVANE = 1;
@@ -152,20 +146,27 @@ export function queueLivingWorldAtlas(scene: Phaser.Scene): void {
 }
 
 /**
- * Zero-GC Living Overworld Plugin
+ * Zero-GC In-Place Living Overworld Plugin
  *
- * Mounts animated CC0 & bespoke 48x48 water currents, bridge foam, entity-reactive
- * swaying tall grass & cavern spores, staggered Home-Row keycap glints, and
- * Regions 2-6 biome props directly into OverworldScene with O(1) spatial hashing,
- * camera-rect culling, and static sprite pools.
+ * Keeps 100% of the existing painted overworld art intact (zero overlay grass,
+ * zero CC0 tile replacements, zero ambient wildlife clutter) and animates
+ * existing map features directly in-place:
+ * - In-place 6 FPS water shimmer highlights & pooled concentric step-ripples
+ * - In-place entity-reactive grass/spore sway sliced directly from the active
+ *   map texture (hidden when idle -> 0 GPU overdraw -> pops & bends +/-11 deg
+ *   on actor contact with biome-tinted leaf/pollen bursts & elastic spring-back)
+ * - Subtle additive keycap glints & culled native biome accents
  */
 export class LivingWorldPlugin {
   private readonly scene: Phaser.Scene;
   private readonly container: Phaser.GameObjects.Container | null;
   private readonly layout: LivingMapLayout;
-  private readonly cityAnchors: CityLivingAnchors | null;
   private readonly isAbyssBiome: boolean;
+  private readonly grassParticleTint: number;
 
+  private mapTextureKey: string | null;
+  private cropAtlasKey: string | null = null;
+  private reactSpritesBoundToMap = false;
   private built = false;
   private destroyed = false;
   private loadListener: (() => void) | null = null;
@@ -174,7 +175,7 @@ export class LivingWorldPlugin {
   private readonly ownedSceneSprites: Phaser.GameObjects.Image[] = [];
   private readonly ownedContainerSprites: Phaser.GameObjects.Image[] = [];
 
-  // Water / Foam / Ink-Tide Tile Arrays
+  // In-Place Water / Foam / Ink-Tide Highlight Arrays
   private waterSprites: Phaser.GameObjects.Image[] = [];
   private waterX = new Float32Array(0);
   private waterY = new Float32Array(0);
@@ -182,15 +183,11 @@ export class LivingWorldPlugin {
   private waterLastFrame = new Int8Array(0);
   private waterVis = new Uint8Array(0);
 
-  // Reactive Grass & Spore Tile Arrays
-  private reactSprites: Phaser.GameObjects.Image[] = [];
+  // In-Place Entity-Reactive Grass & Spore Regions (cropped straight from active map texture)
+  private reactSprites: Array<Phaser.GameObjects.Image | null> = [];
   private reactX = new Float32Array(0);
   private reactY = new Float32Array(0);
-  private reactTileX = new Int16Array(0);
-  private reactTileY = new Int16Array(0);
   private reactKind = new Uint8Array(0);
-  private reactVis = new Uint8Array(0);
-  private reactLastFrame = new Int8Array(0); // -1 = parted/puff
   private reactTimerMs = new Float32Array(0); // >0 while rustling (0..380ms)
   private reactKickDir = new Int8Array(0);    // -1 or +1
   private reactCooldownMs = new Float32Array(0);
@@ -207,18 +204,7 @@ export class LivingWorldPlugin {
   private zoneRadiusSq = new Float32Array(0);
   private zoneAstral = new Uint8Array(0);
 
-  // Diagonal Wind-Wave Sway Tiles (flowers, canopy leaves, serif banners)
-  private swaySprites: Phaser.GameObjects.Image[] = [];
-  private swayX = new Float32Array(0);
-  private swayY = new Float32Array(0);
-  private swayTileX = new Int16Array(0);
-  private swayTileY = new Int16Array(0);
-  private swayKind = new Uint8Array(0);
-  private swayVis = new Uint8Array(0);
-  private swayLastFrame = new Int8Array(0);
-
-  // Carved Home-Row Keycap Stepping Stones + Staggered Glint Overlays
-  private keycapBaseSprites: Phaser.GameObjects.Image[] = [];
+  // Subtle Staggered Additive Glints Over Existing Keycap Stones (no replacement base tiles)
   private keycapGlintSprites: Phaser.GameObjects.Image[] = [];
   private keycapX = new Float32Array(0);
   private keycapY = new Float32Array(0);
@@ -226,7 +212,7 @@ export class LivingWorldPlugin {
   private keycapVis = new Uint8Array(0);
   private keycapLastGlint = new Int8Array(0);
 
-  // Animated Regional Props (lanterns, weathervanes, magma vents, torches, gears, steam)
+  // Native Culled Biome Accents (lanterns, magma vents, torches, gears, steam, weathervanes)
   private propSprites: Phaser.GameObjects.Image[] = [];
   private propX = new Float32Array(0);
   private propY = new Float32Array(0);
@@ -235,13 +221,7 @@ export class LivingWorldPlugin {
   private propVis = new Uint8Array(0);
   private propLastFrame = new Int8Array(0);
 
-  // Static Accent Tiles (cliffs, stairs, signposts, bridge planks)
-  private staticSprites: Phaser.GameObjects.Image[] = [];
-  private staticX = new Float32Array(0);
-  private staticY = new Float32Array(0);
-  private staticVis = new Uint8Array(0);
-
-  // Static 64-Sprite Burst Particle Pool (grass blades, dandelion pollen, cavern spores)
+  // Static 48-Sprite Burst Particle Pool (grass blades, dandelion pollen, cavern spores)
   private readonly particleSprites: Phaser.GameObjects.Image[] = [];
   private readonly pActive = new Uint8Array(PARTICLE_POOL_SIZE);
   private readonly pX = new Float32Array(PARTICLE_POOL_SIZE);
@@ -255,7 +235,7 @@ export class LivingWorldPlugin {
   private particleCursor = 0;
   private activeParticleCount = 0;
 
-  // Static 24-Sprite Step-Ripple Pool (water rings & astral rune rings)
+  // Static 20-Sprite Step-Ripple Pool (water rings & astral rune rings)
   private readonly rippleSprites: Phaser.GameObjects.Image[] = [];
   private readonly rActive = new Uint8Array(RIPPLE_POOL_SIZE);
   private readonly rX = new Float32Array(RIPPLE_POOL_SIZE);
@@ -265,21 +245,24 @@ export class LivingWorldPlugin {
   private readonly rLastFrame = new Int8Array(RIPPLE_POOL_SIZE);
   private rippleCursor = 0;
 
-  // Static 28-Sprite Living-World Ambient Wildlife & Atmosphere Pool (Zero-GC)
-  private readonly ambientSprites: Phaser.GameObjects.Image[] = [];
-  private readonly ambX = new Float32Array(AMBIENT_POOL_SIZE);
-  private readonly ambY = new Float32Array(AMBIENT_POOL_SIZE);
-  private readonly ambVx = new Float32Array(AMBIENT_POOL_SIZE);
-  private readonly ambVy = new Float32Array(AMBIENT_POOL_SIZE);
-  private readonly ambPhase = new Float32Array(AMBIENT_POOL_SIZE);
-  private readonly ambBaseAlpha = new Float32Array(AMBIENT_POOL_SIZE);
-  private readonly ambKind = new Uint8Array(AMBIENT_POOL_SIZE);
-  private readonly ambLastFrame = new Int8Array(AMBIENT_POOL_SIZE);
-  private ambientActiveCount = 0;
-  private ambientSeeded = false;
+  // Lightweight 16-Sprite Biome Screen Atmosphere Pool (Wind Gusts, Blowing Leaves, Snow, Embers, Fireflies)
+  private readonly atmosSprites: Phaser.GameObjects.Image[] = [];
+  private readonly aX = new Float32Array(ATMOS_POOL_SIZE);
+  private readonly aY = new Float32Array(ATMOS_POOL_SIZE);
+  private readonly aVx = new Float32Array(ATMOS_POOL_SIZE);
+  private readonly aVy = new Float32Array(ATMOS_POOL_SIZE);
+  private readonly aPhase = new Float32Array(ATMOS_POOL_SIZE);
+  private readonly aAlpha = new Float32Array(ATMOS_POOL_SIZE);
+  private readonly aKind = new Uint8Array(ATMOS_POOL_SIZE);
+  private readonly aLastFrame = new Int8Array(ATMOS_POOL_SIZE);
+  private atmosCount = 0;
+  private atmosSeeded = false;
 
   // Per-entity ripple cooldowns (indexed by entity slot)
   private readonly entityRippleNextMs = new Float32Array(MAX_TRACKED_ENTITIES);
+
+  // Player tall-grass contact latch (consumed by OverworldScene for hidden wild encounters)
+  private playerRustledGrass = false;
 
   // Shared Clocks, Audio Throttles & Deterministic LCG Seed
   private lastWaterStep = -1;
@@ -287,7 +270,7 @@ export class LivingWorldPlugin {
   private lastRippleSfxMs = -1000;
   private rngState = 0x517cc1b7;
 
-  // Pre-allocated Telemetry Snapshot (zero allocations per getStats() if read-only)
+  // Pre-allocated Telemetry Snapshot (zero allocations per getStats())
   private readonly stats: LivingWorldStats = {
     activeWaterTiles: 0,
     activeGrassTiles: 0,
@@ -307,18 +290,42 @@ export class LivingWorldPlugin {
   ) {
     this.scene = scene;
     this.container = container;
-    this.cityAnchors = cityAnchors ?? null;
+    this.mapTextureKey = cityAnchors?.mapTextureKey ?? null;
     this.layout =
       mapId === 'dojo_interior'
         ? this.createDojoFountainLayout(biomeId)
         : getLivingLayoutForMap(mapId, biomeId);
     this.isAbyssBiome = biomeId === 'InkwellAbyss';
+    this.grassParticleTint = GRASS_PARTICLE_TINT_BY_BIOME[biomeId] ?? 0x7fd45b;
 
     if (this.hasAtlasReady()) {
       this.buildWorld();
     } else {
       this.deferBuildUntilAtlasLoads();
     }
+  }
+
+  /**
+   * Called by OverworldScene whenever the active exterior map texture finishes loading,
+   * slicing in-place reactive grass/spore crops directly from the native map artwork.
+   */
+  public bindMapTexture(mapTextureKey: string): void {
+    if (this.destroyed || !mapTextureKey) return;
+    if (this.mapTextureKey === mapTextureKey && this.reactSpritesBoundToMap) return;
+    this.mapTextureKey = mapTextureKey;
+    if (this.built) {
+      this.bindInPlaceReactiveCrops();
+    }
+  }
+
+  /**
+   * Returns true once if the player entity rustled a tall-grass/spore spot since the last check.
+   * Used by OverworldScene to trigger classic Pokémon-style hidden tall-grass encounters.
+   */
+  public consumePlayerGrassRustle(): boolean {
+    if (!this.playerRustledGrass) return false;
+    this.playerRustledGrass = false;
+    return true;
   }
 
   /** Compact 6-FPS Healing Fountain shimmer & flickering lanterns for Dojo interiors */
@@ -349,7 +356,7 @@ export class LivingWorldPlugin {
   private hasAtlasReady(): boolean {
     if (!this.scene.textures.exists(LIVING_TILES_ATLAS_KEY)) return false;
     const tex = this.scene.textures.get(LIVING_TILES_ATLAS_KEY);
-    return Boolean(tex && tex.has('water_0') && tex.has('grass_idle_0'));
+    return Boolean(tex && tex.has('water_0') && tex.has('leaf_blade_0'));
   }
 
   private deferBuildUntilAtlasLoads(): void {
@@ -385,7 +392,7 @@ export class LivingWorldPlugin {
     x: number,
     y: number,
     frame: string,
-    originY = 0.85,
+    originY = 0.88,
     scale = 1
   ): Phaser.GameObjects.Image {
     const footY = Math.round(y);
@@ -404,28 +411,7 @@ export class LivingWorldPlugin {
 
     const L = this.layout;
 
-    // 1. Static Ground / Sorted Accents
-    const sCount = L.staticAccents.length;
-    this.staticSprites = new Array(sCount);
-    this.staticX = new Float32Array(sCount);
-    this.staticY = new Float32Array(sCount);
-    this.staticVis = new Uint8Array(sCount);
-    for (let i = 0; i < sCount; i++) {
-      const a = L.staticAccents[i];
-      // Avoid stamping a lone flat plank tile over hand-painted diagonal wooden bridges
-      const effAlpha = a.frame === 'bridge_plank' ? 0 : a.alpha;
-      const img = a.groundLayer
-        ? this.addGroundSprite(a.x, a.y, a.frame, effAlpha)
-        : this.addSortedSprite(a.x, a.y, a.frame, 0.88, 1);
-      if (!a.groundLayer && effAlpha < 1) img.setAlpha(effAlpha);
-      if (effAlpha <= 0) img.setVisible(false);
-      this.staticSprites[i] = img;
-      this.staticX[i] = a.x;
-      this.staticY[i] = a.y;
-      this.staticVis[i] = 1;
-    }
-
-    // 2. Water, Shore Foam, Bridge Foam & Abyssal Ink Tides (Ground Layer)
+    // 1. In-Place Water, Shore Foam, Bridge Foam & Abyssal Ink Highlights (Ground Layer)
     const wCount = L.waterTiles.length;
     this.waterSprites = new Array(wCount);
     this.waterX = new Float32Array(wCount);
@@ -455,7 +441,7 @@ export class LivingWorldPlugin {
         w.x,
         w.y,
         initFrame,
-        kindId === WATER_KIND_WATER ? Math.min(0.82, Math.max(0.58, w.alpha)) : w.alpha
+        kindId === WATER_KIND_WATER ? Math.min(0.76, Math.max(0.52, w.alpha)) : w.alpha
       );
       if (kindId === WATER_KIND_WATER || kindId === WATER_KIND_INK) {
         waterImg.setBlendMode(Phaser.BlendModes.SCREEN);
@@ -466,9 +452,8 @@ export class LivingWorldPlugin {
       this.waterKind[i] = kindId;
     }
 
-    // 3. Carved Home-Row Keycap Stepping Stones + Golden Glint Overlays (Ground Layer)
+    // 2. Subtle Staggered Additive Glints Over Existing Painted Keycap Stones (Zero Base Replacement)
     const kCount = L.keycapStones.length;
-    this.keycapBaseSprites = new Array(kCount);
     this.keycapGlintSprites = new Array(kCount);
     this.keycapX = new Float32Array(kCount);
     this.keycapY = new Float32Array(kCount);
@@ -477,17 +462,15 @@ export class LivingWorldPlugin {
     this.keycapLastGlint = new Int8Array(kCount).fill(-1);
     for (let i = 0; i < kCount; i++) {
       const k = L.keycapStones[i];
-      const baseImg = this.addGroundSprite(k.x, k.y, KEYCAP_FRAME_BY_KEY[k.key], 0.96);
       const glintImg = this.addGroundSprite(k.x, k.y, KEYCAP_GLINT_FRAMES[0], 0);
-      glintImg.setVisible(false);
-      this.keycapBaseSprites[i] = baseImg;
+      glintImg.setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
       this.keycapGlintSprites[i] = glintImg;
       this.keycapX[i] = k.x;
       this.keycapY[i] = k.y;
       this.keycapStaggerMs[i] = k.staggerIndex * KEYCAP_STAGGER_MS;
     }
 
-    // 4. Ripple Trigger Zones
+    // 3. Ripple Trigger Zones (Shallow Banks & Inkwell Abyss Floors)
     const zCount = L.rippleZones.length;
     this.zoneX = new Float32Array(zCount);
     this.zoneY = new Float32Array(zCount);
@@ -501,16 +484,12 @@ export class LivingWorldPlugin {
       this.zoneAstral[i] = z.astral ? 1 : 0;
     }
 
-    // 5. Entity-Reactive Tall Grass & Cavern Spores + 48px Spatial Hash
+    // 4. In-Place Entity-Reactive Tall Grass & Spore Spatial Hash (NO overlay grass!)
     const rCount = L.reactiveTiles.length;
-    this.reactSprites = new Array(rCount);
+    this.reactSprites = new Array(rCount).fill(null);
     this.reactX = new Float32Array(rCount);
     this.reactY = new Float32Array(rCount);
-    this.reactTileX = new Int16Array(rCount);
-    this.reactTileY = new Int16Array(rCount);
     this.reactKind = new Uint8Array(rCount);
-    this.reactVis = new Uint8Array(rCount).fill(1);
-    this.reactLastFrame = new Int8Array(rCount).fill(-2);
     this.reactTimerMs = new Float32Array(rCount);
     this.reactKickDir = new Int8Array(rCount);
     this.reactCooldownMs = new Float32Array(rCount);
@@ -520,75 +499,20 @@ export class LivingWorldPlugin {
     this.hashHead = new Int32Array(this.hashCols * this.hashRows).fill(-1);
     this.hashNext = new Int32Array(rCount).fill(-1);
 
-    const grassTintByBiome: Partial<Record<BiomeId, number>> = {
-      HomeRowMeadows: 0xeaf7d8,
-      CanopyReach: 0xc2f0be,
-      TwinPeakCitadel: 0xb0d9cb,
-      ClockworkFoundry: 0xc2d18a,
-      SunkenCaverns: 0x9ce3d6,
-      InkwellAbyss: 0xa4b8f5,
-    };
-    const grassTint = grassTintByBiome[L.biomeId];
-
     for (let i = 0; i < rCount; i++) {
       const t = L.reactiveTiles[i];
-      const kindId = t.kind === 'spore' ? REACTIVE_KIND_SPORE : REACTIVE_KIND_GRASS;
-      const initFrame = kindId === REACTIVE_KIND_SPORE ? SPORE_IDLE_FRAMES[0] : GRASS_IDLE_FRAMES[0];
-      const organicScale = t.scale * (0.86 + ((i * 37) % 21) * 0.01);
-      const sp = this.addSortedSprite(t.x, t.y, initFrame, 0.86, organicScale);
-      if (kindId === REACTIVE_KIND_GRASS) {
-        sp.setAlpha(0.92);
-        if (grassTint !== undefined) sp.setTint(grassTint);
-      } else {
-        sp.setAlpha(0.88);
-      }
-      this.reactSprites[i] = sp;
       this.reactX[i] = t.x;
       this.reactY[i] = t.y;
+      this.reactKind[i] = t.kind === 'spore' ? REACTIVE_KIND_SPORE : REACTIVE_KIND_GRASS;
       const cx = Math.max(0, Math.min(this.hashCols - 1, Math.floor(t.x / HASH_CELL_PX)));
       const cy = Math.max(0, Math.min(this.hashRows - 1, Math.floor(t.y / HASH_CELL_PX)));
-      this.reactTileX[i] = cx;
-      this.reactTileY[i] = cy;
-      this.reactKind[i] = kindId;
       const cellIdx = cy * this.hashCols + cx;
       this.hashNext[i] = this.hashHead[cellIdx];
       this.hashHead[cellIdx] = i;
     }
+    this.bindInPlaceReactiveCrops();
 
-    // 6. Diagonal Wind-Wave Sway Tiles (Delicate Wildflowers, Canopy Fronds, Banners)
-    const allSway = L.swayTiles;
-    const swCount = allSway.length;
-    this.swaySprites = new Array(swCount);
-    this.swayX = new Float32Array(swCount);
-    this.swayY = new Float32Array(swCount);
-    this.swayTileX = new Int16Array(swCount);
-    this.swayTileY = new Int16Array(swCount);
-    this.swayKind = new Uint8Array(swCount);
-    this.swayVis = new Uint8Array(swCount).fill(1);
-    this.swayLastFrame = new Int8Array(swCount).fill(-1);
-    for (let i = 0; i < swCount; i++) {
-      const s = allSway[i];
-      const kindId =
-        s.kind === 'flower'
-          ? SWAY_KIND_FLOWER
-          : s.kind === 'canopy_leaf'
-            ? SWAY_KIND_CANOPY
-            : SWAY_KIND_BANNER;
-      const initFrame =
-        kindId === SWAY_KIND_FLOWER
-          ? FLOWER_FRAMES[0]
-          : kindId === SWAY_KIND_CANOPY
-            ? CANOPY_LEAF_FRAMES[0]
-            : SERIF_BANNER_FRAMES[0];
-      this.swaySprites[i] = this.addSortedSprite(s.x, s.y, initFrame, 0.85, s.scale);
-      this.swayX[i] = s.x;
-      this.swayY[i] = s.y;
-      this.swayTileX[i] = Math.floor(s.x / HASH_CELL_PX);
-      this.swayTileY[i] = Math.floor(s.y / HASH_CELL_PX);
-      this.swayKind[i] = kindId;
-    }
-
-    // 7. Animated Regional & City Props (Subtle flickering lanterns, foundry steam)
+    // 5. Native Culled Biome Accents (Torches, Gears, Magma Vents, Lanterns, Steam)
     const allProps = L.animatedProps;
     const pCount = allProps.length;
     this.propSprites = new Array(pCount);
@@ -614,7 +538,7 @@ export class LivingWorldPlugin {
                   : PROP_KIND_STEAM;
       const initFrame = this.resolvePropFrame(kindId, 0);
       const img = p.groundLayer
-        ? this.addGroundSprite(p.x, p.y, initFrame, 0.94).setScale(p.scale)
+        ? this.addGroundSprite(p.x, p.y, initFrame, 0.92).setScale(p.scale)
         : this.addSortedSprite(p.x, p.y, initFrame, 0.88, p.scale);
       this.propSprites[i] = img;
       this.propX[i] = p.x;
@@ -623,7 +547,7 @@ export class LivingWorldPlugin {
       this.propPhase[i] = i & 3;
     }
 
-    // 8. Pre-allocate Static 64-Sprite Burst Particle Pool (ZERO mid-frame GC)
+    // 6. Pre-allocate Static 48-Sprite Burst Particle Pool (ZERO mid-frame GC)
     for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
       const img = this.scene.add
         .image(-999, -999, LIVING_TILES_ATLAS_KEY, PARTICLE_FRAMES[0])
@@ -634,7 +558,7 @@ export class LivingWorldPlugin {
       this.particleSprites.push(img);
     }
 
-    // 9. Pre-allocate Static 24-Sprite Concentric Step-Ripple Pool (Ground Layer)
+    // 7. Pre-allocate Static 20-Sprite Concentric Step-Ripple Pool (Ground Layer)
     for (let i = 0; i < RIPPLE_POOL_SIZE; i++) {
       const img = this.addGroundSprite(-999, -999, RIPPLE_FRAMES[0], 0);
       img.setVisible(false);
@@ -642,145 +566,340 @@ export class LivingWorldPlugin {
       this.rLastFrame[i] = -1;
     }
 
-    // 10. Pre-allocate Biome-Native Living Atmosphere Pool (Butterflies, Wind Streaks, Snow, Embers, Starlight)
-    this.buildAmbientWildlifePool();
+    // 8. Pre-allocate Lightweight Biome Screen Effects (Wind Gusts, Blowing Leaves, Snow, Embers, Starlight)
+    this.buildScreenAtmospherePool();
   }
 
-  private buildAmbientWildlifePool(): void {
+  private buildScreenAtmospherePool(): void {
     const tex = this.scene.textures.get(LIVING_TILES_ATLAS_KEY);
-    if (!tex || !tex.has('butterfly_gold_0')) {
-      this.ambientActiveCount = 0;
-      return;
-    }
+    if (!tex || !tex.has('wind_streak_0')) return;
+
     const isDojo = this.layout.mapId === 'dojo_interior';
-    const biome = this.layout.biomeId;
-    const kinds: number[] = [];
+    const b = this.layout.biomeId;
+    const kinds: number[] = isDojo
+      ? [ATM_POLLEN, ATM_POLLEN, ATM_POLLEN, ATM_POLLEN]
+      : b === 'HomeRowMeadows'
+        ? [
+            ATM_WIND, ATM_WIND, ATM_WIND, ATM_WIND,
+            ATM_LEAF, ATM_LEAF, ATM_LEAF, ATM_LEAF, ATM_LEAF,
+            ATM_POLLEN, ATM_POLLEN, ATM_POLLEN, ATM_POLLEN,
+            ATM_BUTTERFLY_GOLD, ATM_BUTTERFLY_BLUE,
+          ]
+        : b === 'CanopyReach'
+          ? [
+              ATM_WIND, ATM_WIND, ATM_WIND, ATM_WIND, ATM_WIND,
+              ATM_LEAF, ATM_LEAF, ATM_LEAF, ATM_LEAF, ATM_LEAF, ATM_LEAF, ATM_LEAF,
+              ATM_BUTTERFLY_BLUE, ATM_BUTTERFLY_GOLD, ATM_POLLEN,
+            ]
+          : b === 'SunkenCaverns'
+            ? [
+                ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY,
+                ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER,
+              ]
+            : b === 'TwinPeakCitadel'
+              ? [
+                  ATM_SNOW, ATM_SNOW, ATM_SNOW, ATM_SNOW, ATM_SNOW, ATM_SNOW, ATM_SNOW, ATM_SNOW, ATM_SNOW, ATM_SNOW,
+                  ATM_WIND, ATM_WIND, ATM_WIND, ATM_WIND,
+                ]
+              : b === 'ClockworkFoundry'
+                ? [
+                    ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER, ATM_EMBER,
+                    ATM_SMOKE, ATM_SMOKE, ATM_SMOKE, ATM_SMOKE, ATM_SMOKE, ATM_SMOKE,
+                  ]
+                : [
+                    ATM_STAR, ATM_STAR, ATM_STAR, ATM_STAR, ATM_STAR, ATM_STAR, ATM_STAR, ATM_STAR,
+                    ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY, ATM_FIREFLY, ATM_WIND, ATM_WIND,
+                  ];
 
-    if (isDojo) {
-      for (let i = 0; i < 8; i++) kinds.push(i % 2 === 0 ? AMB_KIND_POLLEN : AMB_KIND_FIREFLY);
-    } else if (biome === 'HomeRowMeadows') {
-      for (let i = 0; i < 5; i++) kinds.push(i % 2 === 0 ? AMB_KIND_BUTTERFLY_GOLD : AMB_KIND_BUTTERFLY_BLUE);
-      for (let i = 0; i < 7; i++) kinds.push(AMB_KIND_WIND_STREAK);
-      for (let i = 0; i < 8; i++) kinds.push(AMB_KIND_POLLEN);
-      for (let i = 0; i < 4; i++) kinds.push(this.cityAnchors?.isTown ? AMB_KIND_SMOKE : AMB_KIND_LEAF);
-    } else if (biome === 'CanopyReach') {
-      for (let i = 0; i < 4; i++) kinds.push(i % 2 === 0 ? AMB_KIND_BUTTERFLY_BLUE : AMB_KIND_BUTTERFLY_GOLD);
-      for (let i = 0; i < 12; i++) kinds.push(AMB_KIND_LEAF);
-      for (let i = 0; i < 8; i++) kinds.push(AMB_KIND_WIND_STREAK);
-    } else if (biome === 'SunkenCaverns') {
-      for (let i = 0; i < 14; i++) kinds.push(AMB_KIND_FIREFLY);
-      for (let i = 0; i < 10; i++) kinds.push(AMB_KIND_EMBER);
-    } else if (biome === 'TwinPeakCitadel') {
-      for (let i = 0; i < 20; i++) kinds.push(AMB_KIND_SNOW);
-      for (let i = 0; i < 6; i++) kinds.push(AMB_KIND_WIND_STREAK);
-    } else if (biome === 'ClockworkFoundry') {
-      for (let i = 0; i < 12; i++) kinds.push(AMB_KIND_SMOKE);
-      for (let i = 0; i < 14; i++) kinds.push(AMB_KIND_EMBER);
-    } else {
-      // InkwellAbyss
-      for (let i = 0; i < 18; i++) kinds.push(AMB_KIND_STAR);
-      for (let i = 0; i < 6; i++) kinds.push(AMB_KIND_FIREFLY);
-    }
-
-    this.ambientActiveCount = Math.min(AMBIENT_POOL_SIZE, kinds.length);
-    for (let i = 0; i < this.ambientActiveCount; i++) {
+    this.atmosCount = Math.min(ATMOS_POOL_SIZE, kinds.length);
+    for (let i = 0; i < this.atmosCount; i++) {
       const k = kinds[i];
-      this.ambKind[i] = k;
-      this.ambPhase[i] = this.nextRand() * Math.PI * 2;
-      this.ambLastFrame[i] = -1;
+      const r1 = this.nextRand();
+      const r2 = this.nextRand();
+      this.aKind[i] = k;
+      this.aPhase[i] = r1 * Math.PI * 2;
+      this.aLastFrame[i] = -1;
 
-      const initFrame = this.resolveAmbientFrame(k, 0);
       const scale =
-        k === AMB_KIND_WIND_STREAK
-          ? 0.95 + this.nextRand() * 0.45
-          : k === AMB_KIND_SMOKE
-            ? 0.65 + this.nextRand() * 0.4
-            : k === AMB_KIND_SNOW
-              ? 0.55 + this.nextRand() * 0.45
-              : k === AMB_KIND_POLLEN
-                ? 0.48 + this.nextRand() * 0.25
-                : 0.72 + this.nextRand() * 0.28;
+        k === ATM_WIND
+          ? 1.15 + r1 * 0.55
+          : k === ATM_LEAF
+            ? 0.78 + r1 * 0.32
+            : k === ATM_POLLEN
+              ? 0.5 + r1 * 0.28
+              : k === ATM_SNOW
+                ? 0.65 + r1 * 0.45
+                : k === ATM_SMOKE
+                  ? 0.72 + r1 * 0.42
+                  : 0.78 + r1 * 0.25;
 
-      const baseAlpha =
-        k === AMB_KIND_WIND_STREAK
-          ? 0.34
-          : k === AMB_KIND_SMOKE
+      const alpha =
+        k === ATM_WIND
+          ? 0.36
+          : k === ATM_SMOKE
             ? 0.38
-            : k === AMB_KIND_POLLEN
-              ? 0.68
-              : k === AMB_KIND_SNOW
-                ? 0.82
-                : 0.9;
-      this.ambBaseAlpha[i] = baseAlpha;
+            : k === ATM_POLLEN
+              ? 0.72
+              : k === ATM_SNOW
+                ? 0.85
+                : 0.92;
+      this.aAlpha[i] = alpha;
 
-      // Velocity tailored to each organic atmospheric element
-      if (k === AMB_KIND_BUTTERFLY_GOLD || k === AMB_KIND_BUTTERFLY_BLUE) {
-        this.ambVx[i] = (this.nextRand() > 0.5 ? 1 : -1) * (18 + this.nextRand() * 18);
-        this.ambVy[i] = (this.nextRand() - 0.5) * 14;
-      } else if (k === AMB_KIND_WIND_STREAK) {
-        this.ambVx[i] = 68 + this.nextRand() * 44;
-        this.ambVy[i] = 16 + this.nextRand() * 12;
-      } else if (k === AMB_KIND_LEAF) {
-        this.ambVx[i] = 28 + this.nextRand() * 24;
-        this.ambVy[i] = 18 + this.nextRand() * 16;
-      } else if (k === AMB_KIND_SNOW) {
-        this.ambVx[i] = -18 - this.nextRand() * 18;
-        this.ambVy[i] = 28 + this.nextRand() * 22;
-      } else if (k === AMB_KIND_EMBER) {
-        this.ambVx[i] = (this.nextRand() - 0.5) * 16;
-        this.ambVy[i] = -18 - this.nextRand() * 22;
-      } else if (k === AMB_KIND_SMOKE) {
-        this.ambVx[i] = 8 + this.nextRand() * 10;
-        this.ambVy[i] = -14 - this.nextRand() * 14;
-      } else if (k === AMB_KIND_STAR || k === AMB_KIND_FIREFLY) {
-        this.ambVx[i] = (this.nextRand() - 0.5) * 14;
-        this.ambVy[i] = -6 - this.nextRand() * 10;
+      if (k === ATM_WIND) {
+        this.aVx[i] = 105 + r1 * 65;
+        this.aVy[i] = 22 + r2 * 16;
+      } else if (k === ATM_LEAF) {
+        this.aVx[i] = 44 + r1 * 34;
+        this.aVy[i] = 20 + r2 * 18;
+      } else if (k === ATM_SNOW) {
+        this.aVx[i] = -24 - r1 * 22;
+        this.aVy[i] = 34 + r2 * 24;
+      } else if (k === ATM_EMBER) {
+        this.aVx[i] = (r1 - 0.5) * 20;
+        this.aVy[i] = -22 - r2 * 24;
+      } else if (k === ATM_SMOKE) {
+        this.aVx[i] = 12 + r1 * 12;
+        this.aVy[i] = -18 - r2 * 16;
+      } else if (k === ATM_BUTTERFLY_GOLD || k === ATM_BUTTERFLY_BLUE) {
+        this.aVx[i] = (r1 > 0.5 ? 1 : -1) * (22 + r2 * 18);
+        this.aVy[i] = (r2 - 0.5) * 14;
+      } else if (k === ATM_STAR || k === ATM_FIREFLY) {
+        this.aVx[i] = (r1 - 0.5) * 16;
+        this.aVy[i] = -8 - r2 * 12;
       } else {
-        // Sunlit pollen
-        this.ambVx[i] = 12 + this.nextRand() * 14;
-        this.ambVy[i] = -4 + this.nextRand() * 10;
+        this.aVx[i] = 18 + r1 * 16;
+        this.aVy[i] = 4 + (r2 - 0.5) * 10;
       }
 
       const img = this.scene.add
-        .image(-999, -999, LIVING_TILES_ATLAS_KEY, initFrame)
+        .image(-999, -999, LIVING_TILES_ATLAS_KEY, ATMOS_FRAMES[k][0])
         .setOrigin(0.5, 0.5)
         .setScale(scale)
-        .setAlpha(baseAlpha)
+        .setAlpha(alpha)
         .setDepth(isDojo ? 760 : 1420);
 
-      if (k === AMB_KIND_FIREFLY) {
+      if (k === ATM_LEAF) {
+        img.setTint(i % 3 === 0 ? 0xcbe86b : this.grassParticleTint);
+      } else if (k === ATM_FIREFLY) {
         img.setTint(i % 2 === 0 ? 0x68e1d2 : 0xccb5fa);
-      } else if (k === AMB_KIND_EMBER || k === AMB_KIND_STAR) {
+      } else if (k === ATM_EMBER || k === ATM_STAR) {
         img.setBlendMode(Phaser.BlendModes.ADD);
       }
       this.ownedSceneSprites.push(img);
-      this.ambientSprites.push(img);
+      this.atmosSprites.push(img);
     }
   }
 
-  private resolveAmbientFrame(kind: number, step: number): string {
-    const f = step & 1;
-    switch (kind) {
-      case AMB_KIND_BUTTERFLY_GOLD:
-        return BUTTERFLY_GOLD_FRAMES[f];
-      case AMB_KIND_BUTTERFLY_BLUE:
-        return BUTTERFLY_BLUE_FRAMES[f];
-      case AMB_KIND_WIND_STREAK:
-        return WIND_STREAK_FRAMES[f];
-      case AMB_KIND_LEAF:
-        return AMBIENT_LEAF_FRAMES[f];
-      case AMB_KIND_SNOW:
-        return SNOW_FLAKE_FRAMES[f];
-      case AMB_KIND_EMBER:
-        return EMBER_MOTE_FRAMES[f];
-      case AMB_KIND_STAR:
-      case AMB_KIND_FIREFLY:
-        return STAR_WISP_FRAMES[f];
-      case AMB_KIND_SMOKE:
-        return SMOKE_WISP_FRAMES[f];
-      default:
-        return 'pollen_dot';
+  /**
+   * Slices compact bottom-anchored grass/spore tufts straight out of the active painted
+   * map image into a dedicated feathered offscreen texture (`gk_inplace_grass_<mapId>`),
+   * leaving the main map texture (`ow_map_<mapId>`) 100% untouched!
+   *
+   * Also performs a fast (<0.5ms) 48px grid scan over the painted map image to detect
+   * every walkable painted grass tuft (excluding dirt paths, water, bridges, fences & trees)
+   * so EVERY tuft in tall-grass fields bends +/-11 deg & pops leaf particles underfoot while
+   * remaining hidden (`0` GPU overdraw) when idle.
+   */
+  private bindInPlaceReactiveCrops(): void {
+    if (!this.mapTextureKey) return;
+    if (!this.scene.textures.exists(this.mapTextureKey)) return;
+
+    const mapTex = this.scene.textures.get(this.mapTextureKey);
+    if (!mapTex || mapTex.key === '__MISSING') return;
+    const srcImg = mapTex.getSourceImage() as HTMLImageElement | HTMLCanvasElement | null;
+    const texW = (srcImg as { width?: number } | null)?.width ?? 0;
+    const texH = (srcImg as { height?: number } | null)?.height ?? 0;
+    if (!srcImg || texW < 64 || texH < 64) return;
+
+    const scaleX = this.layout.worldWidth / texW;
+    const scaleY = this.layout.worldHeight / texH;
+    // Compact tuft crop (~44x38 world px) so bending +/-11 deg is clearly visible & organic on painted turf
+    const cropW = Math.max(18, Math.round(44 / scaleX));
+    const cropH = Math.max(18, Math.round(38 / scaleY));
+    const dispW = cropW * scaleX;
+    const dispH = cropH * scaleY;
+
+    // 1. Merge authored reactiveTiles with 48px grid walkable grass tufts detected from the painted map!
+    const mapId = this.layout.mapId;
+    const isDojo = mapId === 'dojo_interior';
+    if (!isDojo && !this.reactSpritesBoundToMap) {
+      const colsGrid = Math.floor(this.layout.worldWidth / HASH_CELL_PX);
+      const rowsGrid = Math.floor(this.layout.worldHeight / HASH_CELL_PX);
+      const occupiedCells = new Set<number>();
+      const mergedX: number[] = [];
+      const mergedY: number[] = [];
+      const mergedKind: number[] = [];
+
+      // Keep all authored spore/grass spots first
+      for (let i = 0; i < this.reactX.length; i++) {
+        const cx = Math.max(0, Math.min(colsGrid - 1, Math.floor(this.reactX[i] / HASH_CELL_PX)));
+        const cy = Math.max(0, Math.min(rowsGrid - 1, Math.floor(this.reactY[i] / HASH_CELL_PX)));
+        const cellKey = cy * colsGrid + cx;
+        if (!occupiedCells.has(cellKey)) {
+          occupiedCells.add(cellKey);
+          mergedX.push(this.reactX[i]);
+          mergedY.push(this.reactY[i]);
+          mergedKind.push(this.reactKind[i]);
+        }
+      }
+
+      // Sample painted map at 48px cell centers using a tiny 1-pixel-per-tile canvas (~50x28 px)
+      const sampleCanvas = document.createElement('canvas');
+      sampleCanvas.width = colsGrid;
+      sampleCanvas.height = rowsGrid;
+      const sCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+      if (sCtx) {
+        sCtx.drawImage(srcImg, 0, 0, colsGrid, rowsGrid);
+        const rgba = sCtx.getImageData(0, 0, colsGrid, rowsGrid).data;
+        const maxAutoTiles = 260;
+        for (let gy = 1; gy < rowsGrid - 1 && mergedX.length < maxAutoTiles; gy++) {
+          for (let gx = 1; gx < colsGrid - 1 && mergedX.length < maxAutoTiles; gx++) {
+            const cellKey = gy * colsGrid + gx;
+            if (occupiedCells.has(cellKey)) continue;
+            const wx = gx * HASH_CELL_PX + HASH_CELL_PX * 0.5;
+            const wy = gy * HASH_CELL_PX + HASH_CELL_PX * 0.72;
+            if (!isMapPointWalkable(mapId, wx, wy, 6)) continue;
+
+            const off = cellKey * 4;
+            const r = rgba[off];
+            const g = rgba[off + 1];
+            const b = rgba[off + 2];
+            // Lush painted grass / turf (distinctly greener than tan dirt paths, grey stone, brown bridges & blue water)
+            const isGreenGrass = g >= 64 && g <= 190 && g - r >= 16 && g - b >= 18;
+            if (isGreenGrass) {
+              occupiedCells.add(cellKey);
+              mergedX.push(wx);
+              mergedY.push(wy);
+              mergedKind.push(REACTIVE_KIND_GRASS);
+            }
+          }
+        }
+      }
+
+      // Rebuild reactive arrays & 48px spatial hash with the complete dense grass set
+      const nextCount = mergedX.length;
+      for (let i = 0; i < this.reactSprites.length; i++) {
+        this.reactSprites[i]?.destroy();
+      }
+      this.reactSprites = new Array(nextCount).fill(null);
+      this.reactX = new Float32Array(nextCount);
+      this.reactY = new Float32Array(nextCount);
+      this.reactKind = new Uint8Array(nextCount);
+      this.reactTimerMs = new Float32Array(nextCount);
+      this.reactKickDir = new Int8Array(nextCount);
+      this.reactCooldownMs = new Float32Array(nextCount);
+
+      this.hashHead = new Int32Array(this.hashCols * this.hashRows).fill(-1);
+      this.hashNext = new Int32Array(nextCount).fill(-1);
+
+      for (let i = 0; i < nextCount; i++) {
+        this.reactX[i] = mergedX[i];
+        this.reactY[i] = mergedY[i];
+        this.reactKind[i] = mergedKind[i];
+        const cx = Math.max(0, Math.min(this.hashCols - 1, Math.floor(mergedX[i] / HASH_CELL_PX)));
+        const cy = Math.max(0, Math.min(this.hashRows - 1, Math.floor(mergedY[i] / HASH_CELL_PX)));
+        const cellIdx = cy * this.hashCols + cx;
+        this.hashNext[i] = this.hashHead[cellIdx];
+        this.hashHead[cellIdx] = i;
+      }
     }
+
+    const rCount = this.reactSprites.length;
+    if (rCount === 0) return;
+
+    const atlasKey = `gk_inplace_grass_${mapId}`;
+    if (this.scene.textures.exists(atlasKey)) {
+      const existingTex = this.scene.textures.get(atlasKey);
+      if (!existingTex || !existingTex.has(`g_${rCount - 1}`)) {
+        this.scene.textures.remove(atlasKey);
+      }
+    }
+
+    if (!this.scene.textures.exists(atlasKey)) {
+      const cols = Math.min(18, Math.max(1, Math.ceil(Math.sqrt(rCount))));
+      const rows = Math.max(1, Math.ceil(rCount / cols));
+      const canvas = document.createElement('canvas');
+      canvas.width = cols * cropW;
+      canvas.height = rows * cropH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const tileCanvas = document.createElement('canvas');
+      tileCanvas.width = cropW;
+      tileCanvas.height = cropH;
+      const tCtx = tileCanvas.getContext('2d');
+      if (!tCtx) return;
+
+      for (let i = 0; i < rCount; i++) {
+        const rx = this.reactX[i];
+        const ry = this.reactY[i];
+        const srcX = Math.max(0, Math.min(texW - cropW, Math.round(rx / scaleX - cropW * 0.5)));
+        const srcY = Math.max(0, Math.min(texH - cropH, Math.round(ry / scaleY - cropH)));
+        const dstX = (i % cols) * cropW;
+        const dstY = Math.floor(i / cols) * cropH;
+
+        tCtx.clearRect(0, 0, cropW, cropH);
+        tCtx.globalCompositeOperation = 'source-over';
+        tCtx.drawImage(srcImg, srcX, srcY, cropW, cropH, 0, 0, cropW, cropH);
+
+        // Soft organic tuft mask (solid lower blades, feathered upper dome) so bending never shows boxy corners
+        tCtx.globalCompositeOperation = 'destination-in';
+        const grad = tCtx.createRadialGradient(
+          cropW * 0.5,
+          cropH * 0.72,
+          cropW * 0.16,
+          cropW * 0.5,
+          cropH * 0.62,
+          Math.max(cropW, cropH) * 0.56
+        );
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.7, 'rgba(255,255,255,0.94)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        tCtx.fillStyle = grad;
+        tCtx.fillRect(0, 0, cropW, cropH);
+
+        ctx.drawImage(tileCanvas, dstX, dstY);
+      }
+
+      const cropTex = this.scene.textures.addCanvas(atlasKey, canvas);
+      if (!cropTex) return;
+      for (let i = 0; i < rCount; i++) {
+        const dstX = (i % cols) * cropW;
+        const dstY = Math.floor(i / cols) * cropH;
+        cropTex.add(`g_${i}`, 0, dstX, dstY, cropW, cropH);
+      }
+    }
+
+    this.cropAtlasKey = atlasKey;
+
+    for (let i = 0; i < rCount; i++) {
+      const rx = this.reactX[i];
+      const ry = this.reactY[i];
+      const srcX = Math.max(0, Math.min(texW - cropW, Math.round(rx / scaleX - cropW * 0.5)));
+      const srcY = Math.max(0, Math.min(texH - cropH, Math.round(ry / scaleY - cropH)));
+      const anchorX = Math.round((srcX + cropW * 0.5) * scaleX);
+      const anchorY = Math.round((srcY + cropH) * scaleY);
+      const frameName = `g_${i}`;
+
+      const existing = this.reactSprites[i];
+      if (existing) {
+        existing
+          .setTexture(atlasKey, frameName)
+          .setPosition(anchorX, anchorY)
+          .setDisplaySize(dispW, dispH)
+          .setDepth(Math.round(ry));
+      } else {
+        const sp = this.scene.add
+          .image(anchorX, anchorY, atlasKey, frameName)
+          .setOrigin(0.5, 1.0)
+          .setDisplaySize(dispW, dispH)
+          .setDepth(Math.round(ry))
+          .setVisible(false);
+        this.ownedSceneSprites.push(sp);
+        this.reactSprites[i] = sp;
+      }
+    }
+    this.reactSpritesBoundToMap = true;
   }
 
   private resolvePropFrame(kindId: number, step: number): string {
@@ -815,7 +934,7 @@ export class LivingWorldPlugin {
     const baseDepth = Math.round(y) + 2;
     for (let n = 0; n < count; n++) {
       const slot = this.particleCursor;
-      this.particleCursor = (this.particleCursor + 1) & (PARTICLE_POOL_SIZE - 1);
+      this.particleCursor = (this.particleCursor + 1) % PARTICLE_POOL_SIZE;
 
       const wasActive = this.pActive[slot] === 1;
       this.pActive[slot] = 1;
@@ -830,24 +949,24 @@ export class LivingWorldPlugin {
       if (isSpore) {
         sprite.setTint(n === 0 ? 0x68e1d2 : 0xccb5fa);
       } else {
-        sprite.clearTint();
+        // Tint leaf/pollen particles to match the existing biome's grass tile palette
+        sprite.setTint(frameIdx === 2 ? 0xf5eb9a : this.grassParticleTint);
       }
 
       const px = x + (r1 - 0.5) * 14;
       const py = y - 10 - r2 * 8;
       this.pX[slot] = px;
       this.pY[slot] = py;
-      // Outward burst away from ankles + upward vy (-38 -> -12 px/s over 0..90ms)
       this.pVx[slot] = kickDir * (18 + r1 * 28) + (r2 - 0.5) * 16;
       this.pVy[slot] = -38 + r2 * 8;
       this.pAgeMs[slot] = 0;
-      this.pDurMs[slot] = 300 + r1 * 80; // recycles cleanly inside 220..380ms window
+      this.pDurMs[slot] = 300 + r1 * 80;
       this.pRot[slot] = (r1 - 0.5) * 0.8;
       this.pRotSpeed[slot] = kickDir * (2.6 + r2 * 3.4);
 
       sprite
         .setPosition(px, py)
-        .setScale(frameIdx === 2 ? 0.58 : 0.72)
+        .setScale(frameIdx === 2 ? 0.56 : 0.7)
         .setRotation(this.pRot[slot])
         .setAlpha(1)
         .setDepth(baseDepth)
@@ -893,7 +1012,7 @@ export class LivingWorldPlugin {
     const maxY = cameraView.y + cameraView.height + CAMERA_CULL_PAD_PX;
 
     // ------------------------------------------------------------------
-    // 1. Shared 6 FPS Water / Prop Step Clock (166ms per frame)
+    // 1. Shared 6 FPS Water / Accent Step Clock (166ms per frame)
     // ------------------------------------------------------------------
     const waterStep = Math.floor(timeMs / WATER_FRAME_MS);
     if (this.lastWaterStep < 0) {
@@ -903,16 +1022,10 @@ export class LivingWorldPlugin {
       this.lastWaterStep = waterStep;
     }
     const waterFrameIdx = waterStep & 3;
+    this.stats.windWavePhase = (tSec * 5.0) % (Math.PI * 2);
 
     // ------------------------------------------------------------------
-    // 2. Shared 5 FPS Travelling Diagonal Wind Wave Clock
-    //    phi = t * 5.0 + (tileX * 0.35 + tileY * 0.2)
-    // ------------------------------------------------------------------
-    const windClock = tSec * 5.0;
-    this.stats.windWavePhase = windClock % (Math.PI * 2);
-
-    // ------------------------------------------------------------------
-    // 3. Locate Player Position (Zero-GC loop) for Spatial SFX Gating
+    // 2. Locate Player Position (Zero-GC loop) for Spatial SFX Gating
     // ------------------------------------------------------------------
     let hasPlayer = false;
     let playerX = 0;
@@ -928,7 +1041,7 @@ export class LivingWorldPlugin {
     }
 
     // ------------------------------------------------------------------
-    // 4. Water, Shore Foam, Bridge Foam & Abyssal Ink Tides (Culled)
+    // 3. In-Place Water, Shore Foam, Bridge Foam & Ink Highlights (Culled)
     // ------------------------------------------------------------------
     let activeWater = 0;
     const wLen = this.waterSprites.length;
@@ -966,7 +1079,7 @@ export class LivingWorldPlugin {
     this.stats.activeWaterTiles = activeWater;
 
     // ------------------------------------------------------------------
-    // 5. O(1) Spatial-Hash Entity-Reactive Grass & Spore Impact Checks
+    // 4. O(1) Spatial-Hash Entity-Reactive Grass & Spore Impact Checks
     // ------------------------------------------------------------------
     const cols = this.hashCols;
     const rows = this.hashRows;
@@ -975,7 +1088,7 @@ export class LivingWorldPlugin {
       const speedSq = ent.vx * ent.vx + ent.vy * ent.vy;
       if (speedSq <= ENTITY_MIN_SPEED_SQ) continue;
 
-      // 5a. Reactive grass & spore check within 3x3 neighbor cells of 48px hash
+      // 4a. Reactive grass & spore check within 3x3 neighbor cells of 48px hash
       const baseCx = Math.floor(ent.x / HASH_CELL_PX);
       const baseCy = Math.floor(ent.y / HASH_CELL_PX);
       const cMin = baseCx > 0 ? baseCx - 1 : 0;
@@ -995,23 +1108,20 @@ export class LivingWorldPlugin {
                 const kickDir = ent.vx !== 0 ? (ent.vx > 0 ? 1 : -1) : dx >= 0 ? 1 : -1;
                 const isSpore = this.reactKind[idx] === REACTIVE_KIND_SPORE;
 
-                // 0ms Impact: swap to parted tuft / puffed spore + kick +/-11 deg
+                // 0ms Contact: show native cropped turf patch & kick +/-11 deg away from actor velocity
                 this.reactTimerMs[idx] = 0.001;
                 this.reactKickDir[idx] = kickDir;
                 this.reactCooldownMs[idx] = RUSTLE_RETRIGGER_MS;
-                this.reactLastFrame[idx] = -1;
 
                 const sp = this.reactSprites[idx];
-                sp.setFrame(
-                  isSpore
-                    ? 'spore_shroom_puff'
-                    : kickDir > 0
-                      ? 'grass_parted_r'
-                      : 'grass_parted_l'
-                );
-                sp.setAngle(kickDir * 11);
+                if (sp) {
+                  sp.setVisible(true).setAngle(kickDir * 11);
+                }
 
                 this.stats.rustleCount++;
+                if (ent.isPlayer) {
+                  this.playerRustledGrass = true;
+                }
                 this.spawnBurstParticles(this.reactX[idx], this.reactY[idx], kickDir, isSpore);
 
                 // Audio SFX when within 220px of player with >=280ms cooldown
@@ -1036,7 +1146,7 @@ export class LivingWorldPlugin {
         }
       }
 
-      // 5b. Concentric Step-Ripple check near shallow water banks & Inkwell Abyss floors
+      // 4b. Concentric Step-Ripple check near shallow water banks & Inkwell Abyss floors
       const slot = e < MAX_TRACKED_ENTITIES ? e : MAX_TRACKED_ENTITIES - 1;
       if (timeMs >= this.entityRippleNextMs[slot]) {
         let triggered = false;
@@ -1072,7 +1182,8 @@ export class LivingWorldPlugin {
     }
 
     // ------------------------------------------------------------------
-    // 6. Animate Reactive Grass & Spore Tiles (Wind Wave + 0->90->220->380ms Spring)
+    // 5. Update ONLY Active Rustling Grass Patches (0->90->220->380ms Spring)
+    //    Idle grass tiles remain hidden -> 0 GPU draw cost & 0 moving-grass clutter!
     // ------------------------------------------------------------------
     let activeGrass = 0;
     const rLen = this.reactSprites.length;
@@ -1085,148 +1196,62 @@ export class LivingWorldPlugin {
       const rx = this.reactX[i];
       const ry = this.reactY[i];
       const inView = rx >= minX && rx <= maxX && ry >= minY && ry <= maxY;
-      const timer = this.reactTimerMs[i];
+      if (inView) activeGrass++;
 
-      if (!inView) {
-        if (this.reactVis[i] === 1) {
-          this.reactSprites[i].setVisible(false);
-          this.reactVis[i] = 0;
-        }
-        if (timer > 0) {
-          const nextT = timer + dtMs;
-          this.reactTimerMs[i] = nextT >= RUSTLE_DURATION_MS ? 0 : nextT;
+      const timer = this.reactTimerMs[i];
+      if (timer <= 0) continue;
+
+      const sp = this.reactSprites[i];
+      const elapsed = timer + dtMs;
+      if (elapsed >= RUSTLE_DURATION_MS || !inView) {
+        this.reactTimerMs[i] = elapsed >= RUSTLE_DURATION_MS ? 0 : elapsed;
+        if (sp) {
+          sp.setAngle(0).setVisible(false);
         }
         continue;
       }
 
-      activeGrass++;
-      const sp = this.reactSprites[i];
-      if (this.reactVis[i] === 0) {
-        sp.setVisible(true);
-        this.reactVis[i] = 1;
-      }
+      this.reactTimerMs[i] = elapsed;
+      if (!sp) continue;
 
-      if (timer > 0) {
-        const elapsed = timer + dtMs;
-        if (elapsed >= RUSTLE_DURATION_MS) {
-          this.reactTimerMs[i] = 0;
-          this.reactLastFrame[i] = -2;
-          sp.setAngle(0);
-        } else {
-          this.reactTimerMs[i] = elapsed;
-          const dir = this.reactKickDir[i];
-          if (elapsed <= 90) {
-            // 0-90ms Burst hold at +/-11 deg
-            sp.setAngle(dir * 11);
-          } else if (elapsed <= 220) {
-            // 90-220ms Drift: ease +/-11 deg -> 0 deg
-            const u = (elapsed - 90) / 130;
-            sp.setAngle(dir * 11 * (1 - u));
-          } else if (elapsed <= 300) {
-            // 220-300ms Elastic rebound overshoot: 0 -> -3 deg
-            const u = (elapsed - 220) / 80;
-            sp.setAngle(-dir * 3 * u);
-            // Restore idle silhouette partway into rebound
-            if (this.reactLastFrame[i] === -1) {
-              const isSpore = this.reactKind[i] === REACTIVE_KIND_SPORE;
-              sp.setFrame(isSpore ? SPORE_IDLE_FRAMES[0] : GRASS_IDLE_FRAMES[0]);
-              this.reactLastFrame[i] = 0;
-            }
-          } else {
-            // 300-380ms Settle: -3 deg -> 0 deg
-            const u = (elapsed - 300) / 80;
-            sp.setAngle(-dir * 3 * (1 - u));
-          }
-          continue;
-        }
-      }
-
-      // Idle 5 FPS Travelling Diagonal Wind Wave
-      const phi = windClock + (this.reactTileX[i] * 0.35 + this.reactTileY[i] * 0.2);
-      const isSpore = this.reactKind[i] === REACTIVE_KIND_SPORE;
-      if (isSpore) {
-        const fIdx = Math.floor(phi * 0.6) % 3;
-        if (this.reactLastFrame[i] !== fIdx) {
-          this.reactLastFrame[i] = fIdx;
-          sp.setFrame(SPORE_IDLE_FRAMES[fIdx]);
-        }
-        sp.setAngle(0);
+      const dir = this.reactKickDir[i];
+      if (elapsed <= 90) {
+        // 0-90ms Burst hold at +/-11 deg
+        sp.setAngle(dir * 11);
+      } else if (elapsed <= 220) {
+        // 90-220ms Drift: ease +/-11 deg -> 0 deg
+        const u = (elapsed - 90) / 130;
+        sp.setAngle(dir * 11 * (1 - u));
+      } else if (elapsed <= 300) {
+        // 220-300ms Elastic rebound overshoot: 0 -> -3 deg
+        const u = (elapsed - 220) / 80;
+        sp.setAngle(-dir * 3 * u);
       } else {
-        const fIdx = Math.floor(phi) & 3;
-        if (this.reactLastFrame[i] !== fIdx) {
-          this.reactLastFrame[i] = fIdx;
-          sp.setFrame(GRASS_IDLE_FRAMES[fIdx]);
-        }
-        sp.setAngle(Math.sin(phi) * 3.4);
+        // 300-380ms Settle: -3 deg -> 0 deg
+        const u = (elapsed - 300) / 80;
+        sp.setAngle(-dir * 3 * (1 - u));
       }
     }
     this.stats.activeGrassTiles = activeGrass;
 
     // ------------------------------------------------------------------
-    // 7. Diagonal Wind-Wave Sway Tiles (Flowers, Canopy Leaves, Banners)
-    // ------------------------------------------------------------------
-    const swLen = this.swaySprites.length;
-    for (let i = 0; i < swLen; i++) {
-      const sx = this.swayX[i];
-      const sy = this.swayY[i];
-      const inView = sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
-      if (!inView) {
-        if (this.swayVis[i] === 1) {
-          this.swaySprites[i].setVisible(false);
-          this.swayVis[i] = 0;
-        }
-        continue;
-      }
-      const sp = this.swaySprites[i];
-      if (this.swayVis[i] === 0) {
-        sp.setVisible(true);
-        this.swayVis[i] = 1;
-      }
-      const phi = windClock + (this.swayTileX[i] * 0.35 + this.swayTileY[i] * 0.2);
-      const k = this.swayKind[i];
-      if (k === SWAY_KIND_CANOPY) {
-        const fIdx = Math.floor(phi) % 3;
-        if (this.swayLastFrame[i] !== fIdx) {
-          this.swayLastFrame[i] = fIdx;
-          sp.setFrame(CANOPY_LEAF_FRAMES[fIdx]);
-        }
-      } else if (k === SWAY_KIND_BANNER) {
-        const fIdx = Math.floor(phi) & 3;
-        if (this.swayLastFrame[i] !== fIdx) {
-          this.swayLastFrame[i] = fIdx;
-          sp.setFrame(SERIF_BANNER_FRAMES[fIdx]);
-        }
-        sp.setAngle(Math.sin(phi) * 2.4);
-      } else {
-        const fIdx = Math.floor(phi) & 3;
-        if (this.swayLastFrame[i] !== fIdx) {
-          this.swayLastFrame[i] = fIdx;
-          sp.setFrame(FLOWER_FRAMES[fIdx]);
-        }
-      }
-    }
-
-    // ------------------------------------------------------------------
-    // 8. Carved Keycap Stepping-Stone Glints (2.4s Staggered +300ms Pulse)
+    // 6. Staggered Additive Glints Over Existing Keycap Stones (2.4s Pulse)
     // ------------------------------------------------------------------
     const cycleMs = timeMs % KEYCAP_CYCLE_MS;
-    const kLen = this.keycapBaseSprites.length;
+    const kLen = this.keycapGlintSprites.length;
     for (let i = 0; i < kLen; i++) {
       const kx = this.keycapX[i];
       const ky = this.keycapY[i];
       const inView = kx >= minX && kx <= maxX && ky >= minY && ky <= maxY;
       if (!inView) {
         if (this.keycapVis[i] === 1) {
-          this.keycapBaseSprites[i].setVisible(false);
           this.keycapGlintSprites[i].setVisible(false);
           this.keycapVis[i] = 0;
+          this.keycapLastGlint[i] = -1;
         }
         continue;
       }
-      if (this.keycapVis[i] === 0) {
-        this.keycapBaseSprites[i].setVisible(true);
-        this.keycapVis[i] = 1;
-      }
+      this.keycapVis[i] = 1;
       const local = cycleMs - this.keycapStaggerMs[i];
       const glintSp = this.keycapGlintSprites[i];
       if (local >= 0 && local < KEYCAP_GLINT_DURATION_MS) {
@@ -1235,7 +1260,7 @@ export class LivingWorldPlugin {
           this.keycapLastGlint[i] = fIdx;
           glintSp.setFrame(KEYCAP_GLINT_FRAMES[fIdx]);
         }
-        const alpha = fIdx === 1 ? 0.95 : 0.72;
+        const alpha = fIdx === 1 ? 0.72 : 0.48;
         glintSp.setAlpha(alpha).setVisible(true);
       } else if (this.keycapLastGlint[i] !== -1) {
         this.keycapLastGlint[i] = -1;
@@ -1244,7 +1269,7 @@ export class LivingWorldPlugin {
     }
 
     // ------------------------------------------------------------------
-    // 9. Animated Regional Props (Lanterns, Gears, Magma, Torches, Vanes, Steam)
+    // 7. Native Culled Biome Accents (Lanterns, Gears, Torches, Magma, Steam)
     // ------------------------------------------------------------------
     const pLen = this.propSprites.length;
     for (let i = 0; i < pLen; i++) {
@@ -1264,11 +1289,9 @@ export class LivingWorldPlugin {
       }
       const k = this.propKind[i];
       const step =
-        k === PROP_KIND_LANTERN
+        k === PROP_KIND_LANTERN || k === PROP_KIND_WEATHERVANE
           ? (waterStep >> 1) + this.propPhase[i]
-          : k === PROP_KIND_WEATHERVANE
-            ? (waterStep >> 1) + this.propPhase[i]
-            : waterStep + this.propPhase[i];
+          : waterStep + this.propPhase[i];
       const mod = k === PROP_KIND_LANTERN ? 2 : k === PROP_KIND_STEAM ? 3 : 4;
       const fIdx = step % mod;
       if (this.propLastFrame[i] !== fIdx) {
@@ -1276,28 +1299,13 @@ export class LivingWorldPlugin {
         this.propSprites[i].setFrame(this.resolvePropFrame(k, fIdx));
       }
       if (k === PROP_KIND_LANTERN) {
-        // Warm town lantern glow flicker/pulse (zero allocations)
         const pulse = 0.84 + Math.sin(tSec * 4.8 + this.propPhase[i] * 1.9) * 0.16;
         this.propSprites[i].setAlpha(pulse);
       }
     }
 
     // ------------------------------------------------------------------
-    // 10. Static Accent Culling
-    // ------------------------------------------------------------------
-    const sLen = this.staticSprites.length;
-    for (let i = 0; i < sLen; i++) {
-      const sx = this.staticX[i];
-      const sy = this.staticY[i];
-      const inView = sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
-      if (inView !== (this.staticVis[i] === 1)) {
-        this.staticSprites[i].setVisible(inView);
-        this.staticVis[i] = inView ? 1 : 0;
-      }
-    }
-
-    // ------------------------------------------------------------------
-    // 11. Pooled Burst Particle Physics (0-90ms Burst -> 90-220ms Drift -> 220-380ms Recycle)
+    // 8. Pooled Burst Particle Physics (0-90ms Burst -> 90-220ms Drift -> 220-380ms Recycle)
     // ------------------------------------------------------------------
     if (this.activeParticleCount > 0) {
       for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
@@ -1311,14 +1319,13 @@ export class LivingWorldPlugin {
         }
         this.pAgeMs[i] = age;
 
-        // 0-90ms upward burst (-38 -> -12 px/s), 90-220ms breeze drift & gentle drop
         let vx = this.pVx[i];
         let vy = this.pVy[i];
         if (age <= 90) {
-          vy += 288 * dtSec; // -38 -> ~-12 over 0.09s
+          vy += 288 * dtSec;
           vx *= 1 - 1.2 * dtSec;
         } else {
-          vx += 22 * dtSec; // diagonal breeze drift
+          vx += 22 * dtSec;
           vy += 120 * dtSec;
         }
         const nx = this.pX[i] + vx * dtSec;
@@ -1330,7 +1337,6 @@ export class LivingWorldPlugin {
         this.pVy[i] = vy;
         this.pRot[i] = rot;
 
-        // Crisp retro step-fade (1.0 -> 0.72 -> 0.45 -> 0.22)
         const alpha = age < 90 ? 1.0 : age < 160 ? 0.75 : age < 230 ? 0.45 : 0.22;
         this.particleSprites[i].setPosition(nx, ny).setRotation(rot).setAlpha(alpha);
       }
@@ -1338,7 +1344,7 @@ export class LivingWorldPlugin {
     this.stats.activeParticles = this.activeParticleCount;
 
     // ------------------------------------------------------------------
-    // 12. Pooled Concentric Step-Ripples (12px -> 34px over 450ms)
+    // 9. Pooled Concentric Step-Ripples (12px -> 34px over 450ms)
     // ------------------------------------------------------------------
     for (let i = 0; i < RIPPLE_POOL_SIZE; i++) {
       if (this.rActive[i] === 0) continue;
@@ -1362,74 +1368,77 @@ export class LivingWorldPlugin {
     }
 
     // ------------------------------------------------------------------
-    // 13. Zero-GC Biome-Native Ambient Wildlife & Atmosphere Loop
+    // 10. Lightweight Biome Screen Atmosphere (Wind Gusts, Blowing Leaves, Snow, Embers, Starlight)
     // ------------------------------------------------------------------
-    const ambCount = this.ambientActiveCount;
-    if (ambCount > 0) {
-      const pad = 72;
-      const viewLeft = cameraView.x - pad;
-      const viewTop = cameraView.y - pad;
-      const viewW = Math.max(320, cameraView.width + pad * 2);
-      const viewH = Math.max(240, cameraView.height + pad * 2);
+    const aLen = this.atmosCount;
+    if (aLen > 0) {
+      const pad = 64;
+      const vLeft = cameraView.x - pad;
+      const vTop = cameraView.y - pad;
+      const vW = Math.max(320, cameraView.width + pad * 2);
+      const vH = Math.max(240, cameraView.height + pad * 2);
 
-      if (!this.ambientSeeded) {
-        this.ambientSeeded = true;
-        for (let i = 0; i < ambCount; i++) {
-          this.ambX[i] = viewLeft + this.nextRand() * viewW;
-          this.ambY[i] = viewTop + this.nextRand() * viewH;
+      if (!this.atmosSeeded) {
+        this.atmosSeeded = true;
+        for (let i = 0; i < aLen; i++) {
+          this.aX[i] = vLeft + this.nextRand() * vW;
+          this.aY[i] = vTop + this.nextRand() * vH;
         }
       }
 
-      const flapStep = Math.floor(timeMs / 135);
-      const slowStep = Math.floor(timeMs / 340);
+      // Organic breeze gust envelope (0.65..1.45x wind speed so gusts breathe naturally)
+      const gust = 1.0 + 0.4 * Math.sin(tSec * 0.68) * Math.cos(tSec * 0.31);
+      const fastStep = Math.floor(timeMs / 145);
+      const slowStep = Math.floor(timeMs / 360);
 
-      for (let i = 0; i < ambCount; i++) {
-        const k = this.ambKind[i];
-        const ph = this.ambPhase[i];
-        let x = this.ambX[i] + this.ambVx[i] * dtSec;
-        let y = this.ambY[i] + this.ambVy[i] * dtSec;
+      for (let i = 0; i < aLen; i++) {
+        const k = this.aKind[i];
+        const ph = this.aPhase[i];
+        const windMult = k === ATM_WIND || k === ATM_LEAF || k === ATM_SNOW ? gust : 1;
+        let x = this.aX[i] + this.aVx[i] * windMult * dtSec;
+        let y = this.aY[i] + this.aVy[i] * windMult * dtSec;
 
-        if (k === AMB_KIND_BUTTERFLY_GOLD || k === AMB_KIND_BUTTERFLY_BLUE) {
-          x += Math.cos(tSec * 1.6 + ph) * 12 * dtSec;
-          y += Math.sin(tSec * 3.4 + ph) * 20 * dtSec;
-        } else if (k === AMB_KIND_LEAF || k === AMB_KIND_SNOW) {
-          x += Math.sin(tSec * 2.1 + ph) * 14 * dtSec;
-        } else if (k === AMB_KIND_FIREFLY || k === AMB_KIND_POLLEN || k === AMB_KIND_STAR) {
-          x += Math.sin(tSec * 1.4 + ph) * 9 * dtSec;
-          y += Math.cos(tSec * 1.7 + ph) * 7 * dtSec;
+        if (k === ATM_LEAF || k === ATM_SNOW) {
+          x += Math.sin(tSec * 2.4 + ph) * 16 * dtSec;
+          y += Math.cos(tSec * 1.9 + ph) * 10 * dtSec;
+        } else if (k === ATM_BUTTERFLY_GOLD || k === ATM_BUTTERFLY_BLUE) {
+          x += Math.cos(tSec * 1.7 + ph) * 14 * dtSec;
+          y += Math.sin(tSec * 3.6 + ph) * 22 * dtSec;
+        } else if (k === ATM_FIREFLY || k === ATM_STAR || k === ATM_POLLEN) {
+          x += Math.sin(tSec * 1.5 + ph) * 10 * dtSec;
+          y += Math.cos(tSec * 1.8 + ph) * 8 * dtSec;
         }
 
-        // Seamless camera-viewport wrap (always rich & alive wherever the player walks!)
-        if (x < viewLeft) x += viewW;
-        else if (x > viewLeft + viewW) x -= viewW;
-        if (y < viewTop) y += viewH;
-        else if (y > viewTop + viewH) y -= viewH;
+        if (x < vLeft) x += vW;
+        else if (x > vLeft + vW) x -= vW;
+        if (y < vTop) y += vH;
+        else if (y > vTop + vH) y -= vH;
 
-        this.ambX[i] = x;
-        this.ambY[i] = y;
+        this.aX[i] = x;
+        this.aY[i] = y;
 
-        const sp = this.ambientSprites[i];
+        const sp = this.atmosSprites[i];
         const fIdx =
-          k === AMB_KIND_BUTTERFLY_GOLD || k === AMB_KIND_BUTTERFLY_BLUE
-            ? (flapStep + i) & 1
+          k === ATM_BUTTERFLY_GOLD || k === ATM_BUTTERFLY_BLUE
+            ? (fastStep + i) & 1
             : (slowStep + i) & 1;
-        if (this.ambLastFrame[i] !== fIdx) {
-          this.ambLastFrame[i] = fIdx;
-          sp.setFrame(this.resolveAmbientFrame(k, fIdx));
+        if (this.aLastFrame[i] !== fIdx) {
+          this.aLastFrame[i] = fIdx;
+          sp.setFrame(ATMOS_FRAMES[k][fIdx]);
         }
 
-        let alpha = this.ambBaseAlpha[i];
-        if (k === AMB_KIND_FIREFLY || k === AMB_KIND_STAR || k === AMB_KIND_EMBER) {
-          alpha *= 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 3.2 + ph));
-        } else if (k === AMB_KIND_WIND_STREAK) {
-          alpha *= 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + ph));
+        let alpha = this.aAlpha[i];
+        if (k === ATM_WIND) {
+          // Wind ribbons fade in gracefully during gusts & dissolve cleanly
+          const wave = Math.max(0, Math.sin(tSec * 1.45 + ph));
+          alpha *= wave * (0.55 + 0.45 * gust);
+          sp.setRotation(0.2);
+        } else if (k === ATM_LEAF) {
+          sp.setRotation(Math.sin(tSec * 3.1 + ph) * 0.85);
+        } else if (k === ATM_FIREFLY || k === ATM_STAR || k === ATM_EMBER) {
+          alpha *= 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(tSec * 3.1 + ph));
         }
         sp.setPosition(x, y).setAlpha(alpha);
-        if (k === AMB_KIND_LEAF) {
-          sp.setRotation(Math.sin(tSec * 2.6 + ph) * 0.65);
-        } else if (k === AMB_KIND_WIND_STREAK) {
-          sp.setRotation(0.22);
-        }
       }
     }
   }
@@ -1457,10 +1466,13 @@ export class LivingWorldPlugin {
     }
     this.ownedContainerSprites.length = 0;
 
+    this.reactSprites.length = 0;
     this.particleSprites.length = 0;
     this.rippleSprites.length = 0;
-    this.ambientSprites.length = 0;
-    this.ambientActiveCount = 0;
+    this.atmosSprites.length = 0;
+    this.atmosCount = 0;
     this.activeParticleCount = 0;
+    this.playerRustledGrass = false;
+    this.cropAtlasKey = null;
   }
 }

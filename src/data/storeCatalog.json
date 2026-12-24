@@ -27,16 +27,16 @@
   },
   {
     "id": "item_aether_draught",
-    "name": "Aether Draught",
+    "name": "Flow Tonic",
     "category": "apothecary",
     "priceNibs": 40,
     "regionUnlockAct": 1,
     "icon": "🧪",
-    "tagline": "+2 Starting Wild Aether Next Battle",
-    "description": "Effervescent prism tonic granting +2 Wild Aether pips at the opening bell of your next encounter.",
+    "tagline": "+40% Starting Flow Next Battle",
+    "description": "Effervescent prism tonic granting +40% Flow Gauge at the opening bell of your next encounter.",
     "effectType": "aether_draught",
     "repeatable": true,
-    "value": 2
+    "value": 40
   },
   {
     "id": "item_sanctuary_elixir",
@@ -124,12 +124,12 @@
     "priceNibs": 70,
     "regionUnlockAct": 1,
     "icon": "💧",
-    "tagline": "Move Sticker: +1 Poise Break on Clean Cast",
-    "description": "Luminous aqua resin sticker that cracks +1 extra Poise Shield pip on zero-typo strikes.",
+    "tagline": "Move Sticker: +15% Clean-Cast Power",
+    "description": "Luminous aqua resin sticker that empowers zero-typo strikes with +15% extra attack power.",
     "effectType": "move_sticker",
     "repeatable": true,
     "targetId": "stk_02",
-    "value": 1
+    "value": 15
   },
   {
     "id": "mod_sticker_volt",
@@ -138,12 +138,12 @@
     "priceNibs": 80,
     "regionUnlockAct": 2,
     "icon": "⚡",
-    "tagline": "Move Sticker: +1 Bonus Aether on Crit",
-    "description": "Gold-plated coil sticker that sparks +1 bonus Elemental Aether whenever Flow hits 100%.",
+    "tagline": "Move Sticker: +15% Bonus Flow on Clean Cast",
+    "description": "Gold-plated coil sticker that surges +15% extra Flow whenever you land a zero-typo strike.",
     "effectType": "move_sticker",
     "repeatable": true,
     "targetId": "stk_03",
-    "value": 1
+    "value": 15
   },
   {
     "id": "charm_brass_fj",

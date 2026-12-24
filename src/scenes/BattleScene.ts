@@ -52,6 +52,7 @@ import {
   computeParryWindowSec,
   computeWordWpm,
   getElementMultiplier,
+  rollPerfectCatchShiny,
   smoothWordWpm,
   xpForNextLevel,
 } from '../combat/formulas';
@@ -310,6 +311,7 @@ export class BattleScene extends Phaser.Scene {
       trainerId: data?.trainerId,
       encounterRank: data?.encounterRank,
       skipPreBattleTaunt: data?.skipPreBattleTaunt,
+      rematchTier: Math.max(0, Math.floor(data?.rematchTier ?? 0)),
     };
 
     let activeSave = gameRuntime.save ?? saveStore.getCachedSave();
@@ -384,8 +386,29 @@ export class BattleScene extends Phaser.Scene {
     this.outroRunning = false;
 
     // Build 1-3 enemies (or sequential Pokémon-style Trainer party starting with lead!)
+    // Always honor scaled rematch level & party roster when initPayload provides them!
     if (this.trainer && this.trainer.partySpec.length > 0) {
-      const specs = this.trainer.partySpec;
+      const rematchTier = this.initPayload.rematchTier ?? 0;
+      const usePayloadRoster =
+        this.trainer.rank !== 'scribe_boss' && enemyIds.length > 0;
+      const specs: TrainerPartySlotSpec[] = usePayloadRoster
+        ? enemyIds.map((id, idx) => ({
+            monsterId: id,
+            level: Math.max(
+              1,
+              Math.min(30, idx === enemyIds.length - 1 ? this.initPayload.enemyLevel : Math.max(1, this.initPayload.enemyLevel - 1))
+            ),
+            isAce: idx === enemyIds.length - 1,
+          }))
+        : this.trainer.partySpec.map((s) => {
+            const baseAceLv = this.trainer!.partySpec[this.trainer!.partySpec.length - 1]?.level || s.level;
+            const boost = Math.max(0, this.initPayload.enemyLevel - baseAceLv);
+            return {
+              ...s,
+              level: Math.max(1, Math.min(30, (s.level || this.initPayload.enemyLevel) + boost)),
+            };
+          });
+
       this.trainerTotalParty = specs.length;
       const leadSpec = specs[0];
       this.trainerQueue = specs.slice(1).map((s) => ({ ...s }));
@@ -397,7 +420,7 @@ export class BattleScene extends Phaser.Scene {
       const isBossAce =
         this.trainer.rank === 'scribe_boss' && Boolean(leadSpec.isAce);
       const baseLvl = Math.max(1, Math.min(30, leadSpec.level || this.initPayload.enemyLevel));
-      this.enemies = [this.buildEnemyState(leadEnemyDef, baseLvl, 0, isBossAce, false)];
+      this.enemies = [this.buildEnemyState(leadEnemyDef, baseLvl, 0, isBossAce, rematchTier >= 2 && Boolean(leadSpec.isAce))];
     } else {
       this.enemies = enemyIds.map((eId, slotIdx) => {
         const def =
@@ -845,13 +868,10 @@ export class BattleScene extends Phaser.Scene {
     return [primary];
   }
 
-  private getCatchThresholdFor(enemy: BattleEnemyState): number {
+  private getCatchThresholdFor(_enemy: BattleEnemyState): number {
     const mods = this.getPassiveMods();
-    const base = enemy.poise.isStaggered
-      ? STAGGER_CATCH_HP_THRESHOLD
-      : BASE_CATCH_HP_THRESHOLD;
     const sanctuaryBonus = (this.save.sanctuaryUpgrades?.upg_prism_pouch ?? 0) * 0.05;
-    return clamp(base + mods.catchThresholdBonus + sanctuaryBonus, 0.25, 0.75);
+    return clamp(BASE_CATCH_HP_THRESHOLD + mods.catchThresholdBonus + sanctuaryBonus, 0.25, 0.75);
   }
 
   private isCatchAvailable(): boolean {
@@ -872,11 +892,14 @@ export class BattleScene extends Phaser.Scene {
     isAlpha: boolean
   ): BattleEnemyState {
     const stats = computeMonsterStats(def.baseStats, level, false);
-    const hpMult = isBoss ? 1.35 : isAlpha ? 1.25 : 1.0;
+    const rematchTier = Math.max(0, this.initPayload.rematchTier ?? 0);
+    const rematchScale = 1 + Math.min(0.45, rematchTier * 0.08);
+    const hpMult = (isBoss ? 1.35 : isAlpha ? 1.25 : 1.0) * rematchScale;
     const maxHp = Math.round(stats.maxHp * hpMult);
     const moves = contentRegistry.getMovesForMonster(def.id);
+    const scaledSpd = Math.round(stats.spd * (1 + Math.min(0.25, rematchTier * 0.05)));
     const intervalSec = computeEnemyAttackIntervalSec(
-      stats.spd,
+      scaledSpd,
       this.getEffectiveWpm(),
       this.save.settings.tempoScale
     );
@@ -891,9 +914,9 @@ export class BattleScene extends Phaser.Scene {
       level,
       currentHp: maxHp,
       maxHp,
-      atk: isAlpha ? Math.round(stats.atk * 1.12) : stats.atk,
-      def: stats.def,
-      spd: stats.spd,
+      atk: Math.round((isAlpha ? stats.atk * 1.12 : stats.atk) * rematchScale),
+      def: Math.round(stats.def * (1 + Math.min(0.25, rematchTier * 0.04))),
+      spd: scaledSpd,
       moves,
       attackIntervalMs: intervalMs,
       attackChargeMs: Math.round(intervalMs * staggerOffset),
@@ -909,42 +932,38 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private applyBattleStartEffects(): void {
-    // 1. Payload + Run bonus (roguelite only) + Sanctuary starting Wild Aether
-    const startingBonus = cloneAetherPool(this.initPayload.initialAether ?? {});
+    // 1. Convert any Flow Spring / Sanctuary / Flow Tonic bonuses into starting Flow gauge!
+    let bonusFlow = 0;
     const runBonus = this.isRogueliteBattle()
       ? (this.save.activeRunSnapshot?.activeAetherBonus ?? {})
       : {};
-    for (const [el, amt] of Object.entries(runBonus)) {
-      if (typeof amt === 'number' && amt > 0) {
-        startingBonus[el as AetherElement] = (startingBonus[el as AetherElement] ?? 0) + amt;
-      }
-    }
-    const upgWild = this.save.sanctuaryUpgrades?.upg_start_aether ?? 0;
-    if (upgWild > 0) startingBonus.Wild += upgWild;
+    const runBonusTotal = Object.values(runBonus).reduce(
+      (sum, v) => sum + (typeof v === 'number' && v > 0 ? v : 0),
+      0
+    );
+    if (runBonusTotal > 0) bonusFlow += Math.min(60, runBonusTotal * 15);
 
-    // Consume primed Aether Draught (+2 Wild Aether) & decrement Glyph Incense encounters
+    const upgFlow = this.save.sanctuaryUpgrades?.upg_start_aether ?? 0;
+    if (upgFlow > 0) bonusFlow += upgFlow * 15;
+
+    // Consume primed Flow Tonic (+40% starting Flow) & decrement Glyph Incense encounters
     const eco = ensureSaveEconomy(this.save);
     if (eco.activeBuffs.aetherDraughtCharges > 0) {
-      startingBonus.Wild += 2;
+      bonusFlow += 40;
       eco.activeBuffs.aetherDraughtCharges = Math.max(0, eco.activeBuffs.aetherDraughtCharges - 1);
     }
     if (eco.activeBuffs.glyphIncenseEncounters > 0) {
       eco.activeBuffs.glyphIncenseEncounters = Math.max(0, eco.activeBuffs.glyphIncenseEncounters - 1);
     }
 
-    for (const [el, amt] of Object.entries(startingBonus)) {
-      if (amt > 0) {
-        this.aetherPool = addAether(this.aetherPool, el as AetherElement, amt);
-      }
+    if (bonusFlow > 0) {
+      this.flow = clamp(this.flow + bonusFlow, 0, 100);
+      this.updateFlowShimmer();
     }
 
     // 2. Evaluate on_battle_start traits, relics, and active Scribe Class
     const agg = evaluateTrigger('on_battle_start', this.getTraitContext(), {});
     this.applyAggregateToBattle(agg, false);
-
-    if (agg.startPoiseCrack > 0 && this.enemies[0]) {
-      this.applyPoiseToEnemy(this.enemies[0], agg.startPoiseCrack, false, false);
-    }
   }
 
   // ==================== BACKDROP, SPRITES & POOLED FX ====================
@@ -1450,72 +1469,16 @@ export class BattleScene extends Phaser.Scene {
    * whenever the shared Elemental Aether pool meets the squad Synergy requirements.
    */
   private syncSynergyCard(): void {
-    const lead = this.getLeadMember();
-    const leadDef = this.getLeadMonsterDef();
-    const partner = this.getLivingSupportPartner();
-    const leadMoves = contentRegistry.getMovesForMonster(lead.monster.monsterId, lead.monster.moves);
-    const mods = this.getPassiveMods();
-
-    const syn = computeSynergyMoveForSquad(
-      leadDef,
-      partner?.def ?? null,
-      leadMoves,
-      mods.synergyCostReduction
-    );
-    this.synergyTitle = syn.title;
-    this.synergyPartnerName = syn.partnerName;
-
-    const affordable = canAffordAether(this.aetherPool, syn.cost);
-    const existing = this.cards[3];
-
-    if (!affordable) {
-      if (existing) {
-        if (this.lockTarget?.kind === 'card' && this.lockTarget.slotIndex === 3) {
-          this.lockTarget = null;
-          this.currentTypoChars = [];
-        }
-        this.cards.splice(3, 1);
+    // Aether-gated 4th Synergy card removed — keep clean 3-card combat deck + Golden CATCH card
+    this.synergyTitle = null;
+    this.synergyPartnerName = null;
+    if (this.cards[3]) {
+      if (this.lockTarget?.kind === 'card' && this.lockTarget.slotIndex === 3) {
+        this.lockTarget = null;
+        this.currentTypoChars = [];
       }
-      return;
+      this.cards.splice(3, 1);
     }
-
-    if (existing && existing.isSynergy) {
-      existing.move = syn.move;
-      existing.synergyCost = syn.cost;
-      existing.synergyReady = true;
-      existing.synergyPartnerIndex = partner?.squadIndex;
-      const badges = this.computeCardBadges(syn.move);
-      existing.effectiveness = badges.effectiveness;
-      existing.estimatedPoiseDamage = badges.estimatedPoiseDamage;
-      return;
-    }
-
-    const excluded = this.getActiveFirstLetters(3, true);
-    const word = this.wordPuller.pullWord({
-      packIds: this.getActivePackIds(),
-      bucket: 'synergy_combo',
-      activeFirstLetters: excluded,
-      weakKeys: this.save.stats.weakKeys,
-      reserveCaptureKey: this.isCatchAvailable(),
-    });
-    const badges = this.computeCardBadges(syn.move);
-
-    this.cards[3] = {
-      slotIndex: 3,
-      move: syn.move,
-      word,
-      typed: '',
-      typos: 0,
-      startedAt: null,
-      locked: false,
-      fadeAlpha: 1.0,
-      isSynergy: true,
-      synergyPartnerIndex: partner?.squadIndex,
-      synergyCost: syn.cost,
-      synergyReady: true,
-      effectiveness: badges.effectiveness,
-      estimatedPoiseDamage: badges.estimatedPoiseDamage,
-    };
   }
 
   private clearCaptureKeyCollision(): void {
@@ -2324,13 +2287,20 @@ export class BattleScene extends Phaser.Scene {
           ? { x: partnerSlot.x + 24, y: partnerSlot.y - 72, element: partnerMember.element }
           : undefined,
     });
-    const impactTier =
-      flowFull || isSuperEffective || isSynergy
-        ? 'super'
-        : move.slot === 'Heavy Strike' || move.slot === 'Finisher'
-          ? 'heavy'
-          : 'quick';
-    if (move.power > 0) {
+    // Deduplicate camera shake & zoom tween: BattleVfxDirector.playMoveVfx already executes
+    // the tailored camera shake + zoom punch; only fall back to applyTieredCameraJuice if no VFX ran!
+    if (vfxRecipe) {
+      soundManager.playSfx(vfxRecipe.sfx, { gain: flowFull || isSynergy ? 1.0 : 0.9 });
+      if (vfxRecipe.hitStopMs > 0) {
+        this.hitStopMs = Math.max(this.hitStopMs, vfxRecipe.hitStopMs);
+      }
+    } else if (move.power > 0) {
+      const impactTier =
+        flowFull || isSuperEffective || isSynergy
+          ? 'super'
+          : move.slot === 'Heavy Strike' || move.slot === 'Finisher'
+            ? 'heavy'
+            : 'quick';
       const tieredStop = applyTieredCameraJuice(
         this,
         impactTier,
@@ -2338,12 +2308,6 @@ export class BattleScene extends Phaser.Scene {
         1
       );
       this.hitStopMs = Math.max(this.hitStopMs, tieredStop);
-    }
-    if (vfxRecipe) {
-      soundManager.playSfx(vfxRecipe.sfx, { gain: flowFull || isSynergy ? 1.0 : 0.9 });
-      if (vfxRecipe.hitStopMs > 0) {
-        this.hitStopMs = Math.max(this.hitStopMs, vfxRecipe.hitStopMs);
-      }
     }
 
     // Crisp floating speed/clean feedback above Lead monster on 0-typo words
@@ -2577,126 +2541,21 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private applyPoiseToEnemy(
-    enemy: BattleEnemyState,
-    baseAmount: number,
-    isSuperEffective: boolean,
-    cleanHeavyBurst: boolean
+    _enemy: BattleEnemyState,
+    _baseAmount: number,
+    _isSuperEffective: boolean,
+    _cleanHeavyBurst: boolean
   ): void {
-    if (enemy.currentHp <= 0 || enemy.poise.isStaggered) return;
-    const res = applyPoiseDamage(
-      enemy.poise,
-      baseAmount,
-      isSuperEffective,
-      cleanHeavyBurst,
-      DEFAULT_STAGGER_DURATION_SEC
-    );
-    enemy.poise = res.poise;
-
-    if (res.cracked <= 0) return;
-
-    const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
-    this.spawnFloatingText(slot.x, slot.y - 146, `POISE -${res.cracked}`, '#ffe078');
-
-    const crackAgg = evaluateTrigger('on_poise_crack', this.getTraitContext(), {
-      targetStatuses: enemy.statuses.map((s) => s.type),
-    });
-    this.applyAggregateToBattle(crackAgg, true);
-
-    if (res.triggeredStagger) {
-      this.handleStaggerBreak(enemy);
-    }
-  }
-
-  private handleStaggerBreak(enemy: BattleEnemyState): void {
-    const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
-
-    // Cancel any active enemy parry/attack from this enemy immediately
-    enemy.attackChargeMs = 0;
-    if (this.parry?.active && this.parry.attackerIndex === enemy.slotIndex) {
-      const wasLockedParry = this.lockTarget?.kind === 'parry';
-      this.parry = null;
-      if (wasLockedParry) {
-        this.lockTarget = null;
-        this.currentTypoChars = [];
-      }
-      this.safeAudioHook('setBattleDucking', false);
-    }
-
-    const stagAgg = evaluateTrigger('on_stagger_break', this.getTraitContext(), {
-      targetStatuses: enemy.statuses.map((s) => s.type),
-    });
-    if (stagAgg.extendStaggerSec > 0) {
-      enemy.poise.staggerRemainingSec = Number(
-        (enemy.poise.staggerRemainingSec + stagAgg.extendStaggerSec).toFixed(2)
-      );
-    }
-    if (stagAgg.staggerBurnBurstRatio > 0 && this.hasStatus(enemy.statuses, 'Burn')) {
-      const burstDmg = Math.max(4, Math.round(enemy.maxHp * stagAgg.staggerBurnBurstRatio));
-      this.dealDamageToEnemy(enemy, burstDmg, 'Ember', true, 'super', false);
-      this.spawnFloatingText(slot.x, slot.y - 165, `PYRE BURST -${burstDmg}!`, '#ff944d');
-    }
-    this.applyAggregateToBattle(stagAgg, true);
-
-    this.staggersTriggered += 1;
-    this.save.stats.staggersTriggered = (this.save.stats.staggersTriggered ?? 0) + 1;
-
-    this.playStaggerBreakSfx();
-    const staggerStop = applyTieredCameraJuice(
-      this,
-      'stagger',
-      this.save.settings.screenShake ?? 'subtle',
-      1
-    );
-    this.hitStopMs = Math.max(this.hitStopMs, staggerStop);
-    this.vfx?.playStaggerBreakVfx(slot.x, slot.y - 82);
-    this.spawnElementParticles(slot.x, slot.y - 82, 'Wild', 24);
-    this.spawnFloatingText(slot.x, slot.y - 140, '★ STAGGERED! 1.5x DMG', '#ffe666', 1.28);
-    this.hud?.showToast(
-      `✦ STAGGER BREAK ON ${enemy.name.toUpperCase()}! (${enemy.poise.staggerRemainingSec.toFixed(1)}s)`,
-      'gold',
-      1650
-    );
-
-    emitMilestone('stagger_break', {
-      enemyId: enemy.monsterId,
-      enemyName: enemy.name,
-      actIndex: this.initPayload.actIndex ?? 1,
-      nodeId: this.initPayload.nodeId,
-    });
+    // Poise & Stagger mechanic removed for clean elemental typing combat
   }
 
   private grantAether(
-    element: AetherElement,
-    amount: number,
-    fromX?: number,
-    fromY?: number
+    _element: AetherElement,
+    _amount: number,
+    _fromX?: number,
+    _fromY?: number
   ): void {
-    const safeAmt = Math.max(0, Math.floor(amount));
-    if (safeAmt <= 0) return;
-
-    const before = this.aetherGainTotals[element] ?? 0;
-    this.aetherPool = addAether(this.aetherPool, element, safeAmt);
-    const after = before + safeAmt;
-    this.aetherGainTotals[element] = after;
-
-    // Pooled Aether orb flying toward top-center Aether bar
-    if (fromX !== undefined && fromY !== undefined) {
-      this.spawnAetherOrb(fromX, fromY, element);
-    }
-
-    const gainAgg = evaluateTrigger('on_aether_gain', this.getTraitContext(), {
-      aetherElement: element,
-      aetherGainedAmount: safeAmt,
-      aetherGainedTotalBefore: before,
-      aetherGainedTotalAfter: after,
-    });
-    if (gainAgg.flowBonus > 0) {
-      this.flow = clamp(this.flow + gainAgg.flowBonus, 0, 100);
-      this.updateFlowShimmer();
-    }
-    if (gainAgg.aoeDamage > 0) {
-      this.dealAoeDamageToEnemies(gainAgg.aoeDamage, element === 'Wild' ? 'Neutral' : element);
-    }
+    // Aether mechanic removed for clean elemental typing combat
   }
 
   private applyAggregateToBattle(
@@ -3883,9 +3742,10 @@ export class BattleScene extends Phaser.Scene {
     const targetSlot = this.enemySlots[targetIdx] ?? this.enemySlots[0];
     const targetSprite = this.enemySprites[targetIdx];
 
-    const pristineBond = Boolean(
+    const isPerfectCatch = Boolean(
       cap && cap.totalTypos === 0 && !caughtOnTimeout && cap.currentWordIndex >= cap.words.length
     );
+    const pristineBond = rollPerfectCatchShiny(isPerfectCatch);
     if (cap) cap.active = false;
     this.capture = null;
     this.safeAudioHook('setBattleDucking', false);
@@ -3893,7 +3753,19 @@ export class BattleScene extends Phaser.Scene {
 
     soundManager.playCaptureFanfare();
 
-    if (rolledChancePct < 100) {
+    if (pristineBond) {
+      this.hud?.showToast(
+        `★ SHINY PRISTINE BOND! ${targetDef.name.toUpperCase()} SHIMMERS!`,
+        'gold',
+        2400
+      );
+    } else if (isPerfectCatch) {
+      this.hud?.showToast(
+        `✦ PERFECT CATCH! ${targetDef.name.toUpperCase()} BOUND!`,
+        'emerald',
+        2000
+      );
+    } else if (rolledChancePct < 100) {
       this.hud?.showToast(
         `${targetDef.name.toUpperCase()} CAUGHT ON ${rolledChancePct}% BIND CHANCE!`,
         'emerald',

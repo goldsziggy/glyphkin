@@ -2005,16 +2005,16 @@ export class TrailMapScene extends Phaser.Scene {
                   </div>
                   <div style="background:#1a2b24;border:2px solid var(--gk-emerald);border-radius:8px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                     <div>
-                      <strong style="font-size:14px;color:var(--gk-emerald);">Option B: +2 Wild Aether Every Battle</strong>
-                      <div style="font-size:12px;color:#d6ffe3;">Begin every remaining battle in this run with +2 extra Wild Aether pips!</div>
+                      <strong style="font-size:14px;color:var(--gk-emerald);">Option B: +30% Starting Flow Every Battle</strong>
+                      <div style="font-size:12px;color:#d6ffe3;">Begin every remaining battle in this run with +30% extra Flow charge!</div>
                     </div>
-                    <button class="gk-btn gk-btn-primary" data-action="take-wild-2">Claim +2 Wild Aether</button>
+                    <button class="gk-btn gk-btn-primary" data-action="take-wild-2">Claim +30% Starting Flow</button>
                   </div>
                 `
                 : `
                   <div style="background:#1b2634;border:2px solid var(--gk-amber);border-radius:8px;padding:12px;text-align:center;">
                     <div style="font-size:13px;color:#f5e5c4;margin-bottom:10px;">
-                      The spring still honors your cadence! Claim <strong>+1 Wild Aether</strong> for the rest of the run &amp; restore 15% squad HP.
+                      The spring still honors your cadence! Claim <strong>+15% Starting Flow</strong> for the rest of the run &amp; restore 15% squad HP.
                     </div>
                     <button class="gk-btn gk-btn-amber" data-action="take-consolation">Claim Spring Blessing</button>
                   </div>
@@ -2054,7 +2054,7 @@ export class TrailMapScene extends Phaser.Scene {
           this.run.activeAetherBonus.Wild = (this.run.activeAetherBonus.Wild ?? 0) + 2;
           soundManager.playSfx('level_up');
           modal.close();
-          this.completeUtilityNode(node, 'Blessed with +2 Wild Aether at battle start for this run!');
+          this.completeUtilityNode(node, 'Blessed with +30% Starting Flow at battle start for this run!');
         });
 
         modal.backdrop.querySelector('[data-action="take-consolation"]')?.addEventListener('click', () => {
@@ -2067,7 +2067,7 @@ export class TrailMapScene extends Phaser.Scene {
           }
           soundManager.playSfx('dojo_heal');
           modal.close();
-          this.completeUtilityNode(node, 'Claimed +1 starting Wild Aether & 15% squad recovery!');
+          this.completeUtilityNode(node, 'Claimed +15% Starting Flow & 15% squad recovery!');
         });
       }
     };

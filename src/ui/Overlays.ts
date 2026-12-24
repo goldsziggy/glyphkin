@@ -1400,7 +1400,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
     const activeBuffChips: string[] = [];
     if (eco.activeBuffs.aetherDraughtCharges > 0) {
       activeBuffChips.push(
-        `<span class="gk-buff-chip">🧪 +2 Aether Ready${eco.activeBuffs.aetherDraughtCharges > 1 ? ` ×${eco.activeBuffs.aetherDraughtCharges}` : ''}</span>`
+        `<span class="gk-buff-chip">🧪 +40% Flow Ready${eco.activeBuffs.aetherDraughtCharges > 1 ? ` ×${eco.activeBuffs.aetherDraughtCharges}` : ''}</span>`
       );
     }
     if (eco.activeBuffs.gildedPrismCharges > 0) {
@@ -1463,7 +1463,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
                .join('')}
            </div>`
         : `<div style="font-size:12px;color:var(--gk-muted);padding:4px 2px;">
-             Satchel empty — visit any Town Scribe Market to stock up on Honeybrook Tea, Aether Draughts &amp; Field Gear!
+             Satchel empty — visit any Town Scribe Market to stock up on Honeybrook Tea, Flow Tonics &amp; Field Gear!
            </div>`;
 
     return `
@@ -3033,7 +3033,7 @@ export function openPostBattleSummary(opts: OpenPostBattleSummaryOptions): Overl
               <span data-count="parries" data-target="${result.parriesLanded}">0</span>
             </div>
             <div class="gk-toybox-kpi-lbl">WORDS · PARRIES</div>
-            <div class="gk-toybox-kpi-sub">${result.staggersTriggered ?? 0} STAGGERS · ${result.totalTypos} TYPOS</div>
+            <div class="gk-toybox-kpi-sub">${result.maxCleanStreak ?? 0} MAX STREAK · ${result.totalTypos} TYPOS</div>
           </div>
         </div>
 
@@ -3373,17 +3373,13 @@ export function openSoulDraftOverlay(opts: OpenSoulDraftOverlayOptions): Overlay
     const classCardsHtml = classes
       .map((cls) => {
         const isSel = cls.id === selectedClass;
-        const aetherSummary = Object.entries(cls.startingAether)
-          .filter(([, amt]) => (amt ?? 0) > 0)
-          .map(([el, amt]) => `+${amt} ${el}`)
-          .join(', ');
         return `
           <button class="gk-class-card ${isSel ? 'selected' : ''}" data-action="pick-class" data-id="${cls.id}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <strong style="font-size:13.5px;color:${isSel ? 'var(--gk-emerald)' : 'var(--gk-brass-light)'};">${escapeHtml(cls.name)}</strong>
               ${renderElementBadge(cls.primaryElement)}
             </div>
-            <div style="font-size:11px;color:var(--gk-muted);">${escapeHtml(cls.title)} · ${escapeHtml(aetherSummary)}</div>
+            <div style="font-size:11px;color:var(--gk-muted);">${escapeHtml(cls.title)}</div>
             <div style="font-size:11px;line-height:1.35;color:#d6e2f0;">${escapeHtml(cls.passiveDescription)}</div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px;">
               ${cls.favoredTags.map((t) => `<span class="gk-tag-chip">${escapeHtml(t)}</span>`).join('')}

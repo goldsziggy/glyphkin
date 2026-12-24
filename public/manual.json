@@ -29,13 +29,13 @@
     },
     {
       "id": "p3_battle",
-      "title": "Aether, Poise Shields, Parries & Soul-Binding",
+      "title": "Elemental Typing, Flow, Parries & Soul-Binding",
       "subtitle": "Rhythmic Typing Mastery & Pristine Bonds",
       "voClip": "manual_p3",
-      "body": "Rest your index fingers gently on F and J. Cleanly typing moves generates Elemental Aether pips to unleash Dual-Monster Synergy Combos, while elemental weaknesses and 0-typo Heavy Strikes crack enemy Poise Shields to trigger a 4.5-second STAGGER Break (1.5x damage!). Type red center-stage PARRY prompts to deflect enemy attacks and cleanse Ink Blot. When a wild Glyphkin drops to 30% HP (or 40% while Staggered), type CATCH to start the 3-word Soul-Binding Chant!",
+      "body": "Rest your index fingers gently on F and J. Type any of your three move cards cleanly to strike with 1.5x elemental advantages and fill your Flow Gauge for 1.5x FLOW CRITS! Type red center-stage PARRY prompts to deflect enemy attacks and cleanse Ink Blot. When a wild Glyphkin drops to 30% HP or less, type CATCH to start the 3-word Soul-Binding Chant!",
       "tips": [
         "Three Catch Modes: Chance (Default—perfects boost up to 100%, misses still roll %), Relaxed (No Timer), and Hard (Timed + Perfect).",
-        "Finish a Soul-Binding Chant with 0 typos to awaken a shimmering Pristine Bond (+5% Speed & live remapped palette)!",
+        "Finish a Soul-Binding Chant with 0 typos for a 33% chance to awaken a shimmering Shiny Pristine Bond (+5% Speed & live remapped palette)!",
         "WPM is smoothly stabilized on short Quick Jab words so your accuracy and cadence always shine fairly."
       ]
     },

@@ -187,9 +187,9 @@ function decorateNodeContent(
     }
 
     case 'aether_spring': {
-      node.title = 'Aether Spring';
-      node.subtitle = '30s Zero-Typo Typing Trial for a Pristine Blessing or Wild Aether';
-      node.rewardPreview = '★ Pristine Bond OR +2 Starting Wild Aether';
+      node.title = 'Flow Spring';
+      node.subtitle = '30s Zero-Typo Typing Trial for a Pristine Blessing or Starting Flow';
+      node.rewardPreview = '★ Pristine Bond OR +30% Starting Flow';
       break;
     }
 
@@ -205,7 +205,7 @@ function decorateNodeContent(
       node.subtitle = useMythical && guardian
         ? `30s Zero-Typo Trial · Witness of ${getMonsterDisplayName(guardian)}`
         : '30s Zero-Typo Trial · Channel Pure Calligraphy';
-      node.rewardPreview = '★ Pristine Bond OR +2 Starting Wild Aether';
+      node.rewardPreview = '★ Pristine Bond OR +30% Starting Flow';
       break;
     }
 

@@ -64,17 +64,22 @@ import {
   WORLD_REGION_MAP_PATH,
   WORLD_TOWN_CONNECTIONS,
   WORLD_TOWN_ORDER,
+  computeTrainerRematchSpec,
   getEarnedSealCount,
   getLocalWildSpeciesIds,
   getNextMythicalId,
   getOverworldMapConfig,
   getRegionUnlockRequirement,
+  getTrainerWinCount,
   hasRegionSeal,
   isGymUnlocked,
+  isPlayerSpottedByTrainer,
   isRegionUnlocked,
   isTownMap,
   isWildernessRouteMap,
+  pickHiddenTallGrassEncounter,
   pickRegionWildSpawns,
+  recordTrainerWin,
   type GymAcolyteConfig,
   type OverworldMapId,
   type OverworldNpcConfig,
@@ -816,6 +821,7 @@ export class OverworldScene extends Phaser.Scene {
   private pauseMenuOpen = false;
   private transitioning = false;
   private healChoreographyActive = false;
+  private trainerSpotActive = false;
   private spawnGraceMs = 950;
   private exitGraceMs = 900;
   private nearbyTarget: InteractTarget = null;
@@ -827,6 +833,8 @@ export class OverworldScene extends Phaser.Scene {
   private prevLivingPlayerY = 720;
   private prevLivingFollowerX = 850;
   private prevLivingFollowerY = 720;
+  private tallGrassSteps = 0;
+  private grassEncounterCooldownMs = 1200;
   private cleanedUp = false;
 
   constructor() {
@@ -907,11 +915,14 @@ export class OverworldScene extends Phaser.Scene {
     this.cleanedUp = false;
     this.transitioning = false;
     this.healChoreographyActive = false;
+    this.trainerSpotActive = false;
     this.pauseMenuOpen = false;
     this.activeOverlay = null;
     this.nearbyTarget = null;
     this.spawnGraceMs = this.initData.battleResult ? 1300 : 850;
     this.exitGraceMs = 1000;
+    this.tallGrassSteps = 0;
+    this.grassEncounterCooldownMs = 1400;
 
     gameRuntime.setScreen('overworld');
     ensureOverworldStyles();
@@ -1043,6 +1054,7 @@ export class OverworldScene extends Phaser.Scene {
 
         if (prevContext?.trainerId && wonBattle) {
           defeatedTrainerIds.add(prevContext.trainerId);
+          recordTrainerWin(this.save, prevContext.trainerId);
         }
 
         const isStoryBeatBattle = Boolean(prevStoryBeat || prevContext?.isStoryBattle);
@@ -2013,10 +2025,10 @@ export class OverworldScene extends Phaser.Scene {
     const { w, h } = this.getActiveWorldDimensions();
     if (this.hasValidTexture(key)) {
       if (this.mapImage) {
-        this.mapImage.setTexture(key).setDisplaySize(w, h).setVisible(true);
+        this.mapImage.setTexture(key, '__BASE').setDisplaySize(w, h).setVisible(true);
       } else {
         this.mapImage = this.add
-          .image(0, 0, key)
+          .image(0, 0, key, '__BASE')
           .setOrigin(0, 0)
           .setDisplaySize(w, h)
           .setDepth(-100);
@@ -2026,6 +2038,9 @@ export class OverworldScene extends Phaser.Scene {
       if (this.mapFallbackRect) {
         this.mapFallbackRect.setVisible(false);
         this.worldContainer.sendToBack(this.mapFallbackRect);
+      }
+      if (this.viewMode === 'exterior') {
+        this.livingWorld?.bindMapTexture(key);
       }
     }
   }
@@ -2047,6 +2062,8 @@ export class OverworldScene extends Phaser.Scene {
     const townRegion = WORLD_REGIONS[this.currentBiome];
 
     if (this.viewMode === 'exterior') {
+      this.tallGrassSteps = 0;
+      this.grassEncounterCooldownMs = 1200;
       this.livingWorld = new LivingWorldPlugin(
         this,
         this.worldContainer,
@@ -2054,6 +2071,7 @@ export class OverworldScene extends Phaser.Scene {
         this.currentBiome,
         {
           isTown: isTownMap(this.currentMapId),
+          mapTextureKey: mapCfg.mapTextureKey,
           marketDoor: mapCfg.marketDoor,
           dojoDoor: mapCfg.dojoDoor,
           gymDoor: mapCfg.gymDoor,
@@ -2568,14 +2586,16 @@ export class OverworldScene extends Phaser.Scene {
       );
     }
 
-    // 5. Townsfolk Guides, Sages & Optional Route Trainers
+    // 5. Townsfolk Guides, Sages & Route/Town Trainers
     for (const npc of region.npcs) {
-      const defeated = defeatedTrainerIds.has(npc.id);
+      const wins = npc.role === 'trainer' ? getTrainerWinCount(this.save, npc.id) : 0;
       const badge =
         npc.role === 'trainer'
-          ? defeated
-            ? '✓'
-            : '⚔'
+          ? wins >= 2
+            ? `★${wins}`
+            : wins === 1
+              ? '✓'
+              : '⚔'
           : npc.role === 'sage'
             ? '✦'
             : '?';
@@ -2720,15 +2740,26 @@ export class OverworldScene extends Phaser.Scene {
 
     // 2 Gym Acolyte Trainers flanking the central carpet
     for (const acolyte of region.gymAcolytes) {
-      const defeated = defeatedTrainerIds.has(acolyte.id);
-      this.spawnNpcEntity(
+      const wins = getTrainerWinCount(this.save, acolyte.id);
+      const spec = computeTrainerRematchSpec({
+        baseLevel: acolyte.level,
+        baseEnemyIds: acolyte.enemyIds,
+        wins,
+        biomeSpawns: contentRegistry.getBiomeSpawns(region.biomeId),
+        resolveMonster: (id) => contentRegistry.getMonster(id),
+      });
+      const ent = this.spawnNpcEntity(
         acolyte.id,
-        `${acolyte.name} (Lv.${acolyte.level})`,
+        `${acolyte.name} (Lv.${spec.level})`,
         acolyte.x,
         acolyte.y,
         'acolyte',
-        defeated ? '✓' : '⚔'
+        wins >= 2 ? `★${wins}` : wins === 1 ? '✓' : '⚔'
       );
+      // Face inward toward the Gym's central carpet like classic Pokémon Gyms
+      const inwardDir: CharacterDirection = acolyte.x < 640 ? 'right' : 'left';
+      ent.defaultDir = inwardDir;
+      this.setNpcFacing(ent, inwardDir);
     }
 
     // Elevated North Champion Podium: Scribe Master + Ace Glyphkin
@@ -3842,6 +3873,7 @@ export class OverworldScene extends Phaser.Scene {
     accentColor?: string;
     primaryLabel?: string;
     onPrimary?: () => void;
+    mandatory?: boolean;
   }): void {
     if (this.activeOverlay) {
       this.activeOverlay.close();
@@ -3851,6 +3883,7 @@ export class OverworldScene extends Phaser.Scene {
     this.setHudVisible(false);
     soundManager.playSfx('ui_click');
 
+    const isMandatory = Boolean(opts.mandatory && opts.onPrimary);
     const root = document.getElementById('hud-overlay-root') ?? document.body;
     const backdrop = document.createElement('div');
     backdrop.className = 'gk-modal-backdrop gk-interactive';
@@ -3872,6 +3905,7 @@ export class OverworldScene extends Phaser.Scene {
     };
 
     const closeOnly = () => {
+      if (isMandatory) return;
       cleanup();
       soundManager.playSfx('ui_click');
       this.activeOverlay = null;
@@ -3890,7 +3924,7 @@ export class OverworldScene extends Phaser.Scene {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        closeOnly();
+        if (!isMandatory) closeOnly();
       } else if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         e.stopPropagation();
@@ -3904,7 +3938,7 @@ export class OverworldScene extends Phaser.Scene {
     window.addEventListener('keydown', onKeyDown, true);
 
     backdrop.addEventListener('pointerdown', (e) => {
-      if (e.target === backdrop) {
+      if (e.target === backdrop && !isMandatory) {
         closeOnly();
       }
     });
@@ -3917,7 +3951,7 @@ export class OverworldScene extends Phaser.Scene {
             <h2 class="gk-modal-title" style="color:${accent};">${escapeHtml(opts.speaker)}</h2>
             <div style="font-size:11.5px;color:var(--gk-muted);font-weight:700;">${escapeHtml(opts.subtitle)}</div>
           </div>
-          <button class="gk-btn gk-btn-sm" data-action="close">Close (ESC)</button>
+          ${isMandatory ? '' : '<button class="gk-btn gk-btn-sm" data-action="close">Close (ESC)</button>'}
         </div>
 
         <div style="background:#172230;border:1px solid #41556e;border-radius:7px;padding:13px 15px;font-size:14px;line-height:1.55;color:var(--gk-ivory);">
@@ -3927,7 +3961,7 @@ export class OverworldScene extends Phaser.Scene {
         <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
           ${
             opts.onPrimary
-              ? `<button class="gk-btn" data-action="close">Step Back</button>
+              ? `${isMandatory ? '' : '<button class="gk-btn" data-action="close">Step Back</button>'}
                  <button class="gk-btn gk-btn-primary" data-action="primary">
                    ${escapeHtml(opts.primaryLabel ?? 'Battle!')}
                    <span class="gk-keycap" style="margin-left:7px;height:20px;font-size:10px;">SPACE</span>
@@ -4253,37 +4287,17 @@ export class OverworldScene extends Phaser.Scene {
         this.setNpcFacing(npcEnt, this.computeLookDir(npcEnt.x, npcEnt.y, this.playerX, this.playerY));
       }
       if (npc.role === 'trainer' && npc.trainerEnemyIds?.length) {
-        const defeated = defeatedTrainerIds.has(npc.id);
-        const biomeTrainers = contentRegistry.getTrainersForBiome(this.currentBiome);
-        const hashIdx = npc.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-        const persona = biomeTrainers.length > 0 ? biomeTrainers[hashIdx % biomeTrainers.length] : undefined;
-        this.triggerTrainerExclamationBadge(npc.x, npc.y - 54);
-        this.openDialogueModal({
-          speaker: persona ? `${persona.title} ${persona.name}` : npc.name,
-          subtitle: defeated
-            ? `${mapCfg.townName} Trainer · Defeated (Rematch Available)`
-            : `${mapCfg.townName} Trainer · Lv. ${npc.trainerLevel ?? 5}`,
-          body: persona?.introTaunt ?? npc.dialogue,
-          accentColor: persona?.accentColor ?? '#ff9b73',
-          primaryLabel: defeated ? 'Rematch Trainer' : 'Accept Battle!',
-          onPrimary: () => {
-            this.startBattleTransition(
-              {
-                enemyMonsterId: npc.trainerEnemyIds![0],
-                enemyIds: [...npc.trainerEnemyIds!],
-                enemyLevel: npc.trainerLevel ?? 5,
-                mode: 'trial',
-                biomeId: this.currentBiome,
-                wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
-                actIndex: mapCfg.actNumber,
-                returnScene: 'OverworldScene',
-                trainerId: persona?.id,
-                encounterRank: 'trainer',
-                skipPreBattleTaunt: true,
-              },
-              { trainerId: npc.id }
-            );
-          },
+        this.openTrainerBattleDialog({
+          id: npc.id,
+          name: npc.name,
+          x: npc.x,
+          y: npc.y,
+          baseLevel: npc.trainerLevel ?? 5,
+          baseEnemyIds: npc.trainerEnemyIds,
+          introLine: npc.dialogue,
+          locationLabel: `${mapCfg.townName} Trainer`,
+          actNumber: mapCfg.actNumber,
+          mandatory: false,
         });
       } else {
         this.openDialogueModal({
@@ -4350,36 +4364,19 @@ export class OverworldScene extends Phaser.Scene {
       if (acEnt) {
         this.setNpcFacing(acEnt, this.computeLookDir(acEnt.x, acEnt.y, this.playerX, this.playerY));
       }
-      const defeated = defeatedTrainerIds.has(ac.id);
       const gymLabel = townRegion.gymDoor?.label ?? `${townRegion.townName} Gym`;
-      const biomeTrainers = contentRegistry.getTrainersForBiome(this.currentBiome);
-      const hashIdx = ac.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-      const persona = biomeTrainers.length > 0 ? biomeTrainers[hashIdx % biomeTrainers.length] : undefined;
-      this.triggerTrainerExclamationBadge(ac.x, ac.y - 54);
-      this.openDialogueModal({
-        speaker: persona ? `${persona.title} ${persona.name}` : ac.name,
-        subtitle: `${gymLabel} Acolyte · Lv. ${ac.level}${defeated ? ' · Defeated' : ''}`,
-        body: persona?.introTaunt ?? ac.intro,
-        accentColor: persona?.accentColor ?? '#f7b538',
-        primaryLabel: defeated ? 'Rematch Acolyte' : 'Battle Gym Acolyte!',
-        onPrimary: () => {
-          this.startBattleTransition(
-            {
-              enemyMonsterId: ac.enemyIds[0],
-              enemyIds: [...ac.enemyIds],
-              enemyLevel: ac.level,
-              mode: 'trial',
-              biomeId: this.currentBiome,
-              wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
-              actIndex: townRegion.actNumber,
-              returnScene: 'OverworldScene',
-              trainerId: persona?.id,
-              encounterRank: 'trainer',
-              skipPreBattleTaunt: true,
-            },
-            { trainerId: ac.id }
-          );
-        },
+      this.openTrainerBattleDialog({
+        id: ac.id,
+        name: ac.name,
+        x: ac.x,
+        y: ac.y,
+        baseLevel: ac.level,
+        baseEnemyIds: ac.enemyIds,
+        introLine: ac.intro,
+        locationLabel: `${gymLabel} Acolyte`,
+        actNumber: townRegion.actNumber,
+        accentFallback: '#f7b538',
+        mandatory: false,
       });
       return;
     }
@@ -4387,24 +4384,38 @@ export class OverworldScene extends Phaser.Scene {
     if (target.kind === 'gym_master') {
       const gm = townRegion.gymMaster;
       const sealEarned = hasRegionSeal(this.save, townRegion.biomeId);
+      const wins = getTrainerWinCount(this.save, gm.id) || (sealEarned ? 1 : 0);
+      const spec = computeTrainerRematchSpec({
+        baseLevel: gm.level,
+        baseEnemyIds: [gm.monsterId, ...gm.guardIds],
+        wins,
+        biomeSpawns: contentRegistry.getBiomeSpawns(this.currentBiome),
+        resolveMonster: (id) => contentRegistry.getMonster(id),
+      });
       const aceDef = contentRegistry.getMonster(gm.monsterId);
       const gymLabel = townRegion.gymDoor?.label ?? `${townRegion.townName} Gym`;
       const bossPersona = contentRegistry.getScribeMasterForBiome(this.currentBiome);
       this.triggerTrainerExclamationBadge(640, 172);
       this.openDialogueModal({
         speaker: bossPersona ? `${bossPersona.title} ${bossPersona.name}` : gm.name,
-        subtitle: `${gymLabel} · Ace: ${aceDef?.name ?? gm.monsterId} Lv.${gm.level}${
-          sealEarned ? ` · ★ ${townRegion.sealName} Held` : ''
+        subtitle: `${gymLabel} · Ace: ${aceDef?.name ?? gm.monsterId} Lv.${spec.level}${
+          sealEarned
+            ? ` · ★ ${townRegion.sealName} Held · Rematch #${wins}`
+            : ''
         }`,
-        body: sealEarned ? gm.victoryLine : (bossPersona?.introTaunt ?? gm.intro),
+        body: sealEarned
+          ? `We've sharpened our cadence since last time! My team is now Lv. ${spec.level}—care for Rematch #${wins}?`
+          : (bossPersona?.introTaunt ?? gm.intro),
         accentColor: bossPersona?.accentColor ?? '#ffd754',
-        primaryLabel: sealEarned ? 'Rematch Scribe Master' : `Challenge for ${townRegion.sealName}!`,
+        primaryLabel: sealEarned
+          ? `Rematch Scribe Master (Lv. ${spec.level})`
+          : `Challenge for ${townRegion.sealName}!`,
         onPrimary: () => {
           this.startBattleTransition(
             {
               enemyMonsterId: gm.monsterId,
               enemyIds: [gm.monsterId, ...gm.guardIds],
-              enemyLevel: gm.level,
+              enemyLevel: spec.level,
               mode: 'boss',
               biomeId: this.currentBiome,
               wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
@@ -4413,8 +4424,9 @@ export class OverworldScene extends Phaser.Scene {
               trainerId: bossPersona?.id,
               encounterRank: 'scribe_boss',
               skipPreBattleTaunt: true,
+              rematchTier: spec.rematchTier,
             },
-            { isGymMaster: true }
+            { trainerId: gm.id, isGymMaster: true }
           );
         },
       });
@@ -4565,6 +4577,188 @@ export class OverworldScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Opens either a first-time Trainer battle dialog (mandatory when spotted on sight!)
+   * or an escalating higher-level Rematch dialog whenever the player talks to a defeated trainer.
+   */
+  private openTrainerBattleDialog(opts: {
+    id: string;
+    name: string;
+    x: number;
+    y: number;
+    baseLevel: number;
+    baseEnemyIds: readonly string[];
+    introLine: string;
+    locationLabel: string;
+    actNumber: number;
+    accentFallback?: string;
+    mandatory: boolean;
+    skipExclamation?: boolean;
+  }): void {
+    const wins = getTrainerWinCount(this.save, opts.id);
+    const spec = computeTrainerRematchSpec({
+      baseLevel: opts.baseLevel,
+      baseEnemyIds: opts.baseEnemyIds,
+      wins,
+      biomeSpawns: contentRegistry.getBiomeSpawns(this.currentBiome),
+      resolveMonster: (id) => contentRegistry.getMonster(id),
+    });
+    const biomeTrainers = contentRegistry.getTrainersForBiome(this.currentBiome);
+    const hashIdx = opts.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const persona = biomeTrainers.length > 0 ? biomeTrainers[hashIdx % biomeTrainers.length] : undefined;
+
+    if (!opts.skipExclamation) {
+      this.triggerTrainerExclamationBadge(opts.x, opts.y - 54);
+    }
+
+    const bodyLine = spec.isRematch
+      ? `You beat me ${wins} time${wins === 1 ? '' : 's'}—so I trained my ${spec.enemyIds.length}-Glyphkin squad up to Lv. ${spec.level}! Ready for a tougher rematch?`
+      : (persona?.introTaunt ?? opts.introLine);
+
+    this.openDialogueModal({
+      speaker: persona ? `${persona.title} ${persona.name}` : opts.name,
+      subtitle: spec.isRematch
+        ? `${opts.locationLabel} · Rematch #${wins} · Lv. ${spec.level} (${spec.enemyIds.length} Glyphkin)`
+        : `${opts.locationLabel} · Lv. ${spec.level}`,
+      body: bodyLine,
+      accentColor: persona?.accentColor ?? opts.accentFallback ?? '#ff9b73',
+      primaryLabel: spec.isRematch
+        ? `Rematch (Lv. ${spec.level})!`
+        : opts.mandatory
+          ? 'Start Battle!'
+          : 'Accept Battle!',
+      mandatory: opts.mandatory,
+      onPrimary: () => {
+        this.startBattleTransition(
+          {
+            enemyMonsterId: spec.enemyIds[0],
+            enemyIds: [...spec.enemyIds],
+            enemyLevel: spec.level,
+            mode: 'trial',
+            biomeId: this.currentBiome,
+            wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
+            actIndex: opts.actNumber,
+            returnScene: 'OverworldScene',
+            trainerId: persona?.id,
+            encounterRank: 'trainer',
+            skipPreBattleTaunt: true,
+            rematchTier: spec.rematchTier,
+          },
+          { trainerId: opts.id }
+        );
+      },
+    });
+  }
+
+  /**
+   * Pokémon-Style Line-of-Sight Trainer Aggro:
+   * Undefeated Route/Town Trainers & Gym Acolytes immediately stop the player on sight,
+   * pop `[!]`, face the player, and initiate their first battle. Once defeated, they never
+   * auto-stop the player again (talk with SPACE for escalating higher-level rematches!).
+   */
+  private checkTrainerLineOfSightAggro(): boolean {
+    if (
+      this.spawnGraceMs > 0 ||
+      this.activeOverlay ||
+      this.pauseMenuOpen ||
+      this.transitioning ||
+      this.healChoreographyActive ||
+      this.trainerSpotActive
+    ) {
+      return false;
+    }
+
+    const triggerSpot = (opts: {
+      id: string;
+      name: string;
+      x: number;
+      y: number;
+      baseLevel: number;
+      baseEnemyIds: readonly string[];
+      introLine: string;
+      locationLabel: string;
+      actNumber: number;
+      accentFallback?: string;
+    }) => {
+      this.trainerSpotActive = true;
+      this.pressedKeys.clear();
+      this.clickPath = [];
+
+      // Stop player immediately & turn to face the trainer
+      const lookAtTrainer = this.computeLookDir(this.playerX, this.playerY, opts.x, opts.y);
+      this.playerDir = lookAtTrainer;
+      if (this.playerLpcReady && this.playerSprite?.active) {
+        playCharacterAnim(this.playerSprite, this, this.playerPresetId, 'idle', this.playerDir);
+      }
+
+      // Turn trainer to face player & pop classic [!] badge
+      const npcEnt = this.npcEntities.find((n) => n.id === opts.id);
+      if (npcEnt) {
+        this.setNpcFacing(npcEnt, this.computeLookDir(npcEnt.x, npcEnt.y, this.playerX, this.playerY));
+      }
+      this.triggerTrainerExclamationBadge(opts.x, opts.y - 54);
+      this.showToast(`! ${opts.name} spotted you!`, 900);
+
+      this.time.delayedCall(560, () => {
+        this.trainerSpotActive = false;
+        if (this.cleanedUp || this.transitioning || this.activeOverlay) return;
+        this.openTrainerBattleDialog({
+          ...opts,
+          mandatory: true,
+          skipExclamation: true,
+        });
+      });
+    };
+
+    if (this.viewMode === 'exterior') {
+      const mapCfg = getOverworldMapConfig(this.currentMapId);
+      for (const npc of mapCfg.npcs) {
+        if (npc.role !== 'trainer' || !npc.trainerEnemyIds?.length) continue;
+        if (getTrainerWinCount(this.save, npc.id) > 0) continue;
+        const npcEnt = this.npcEntities.find((n) => n.id === npc.id);
+        const facing = npcEnt?.defaultDir ?? 'down';
+        if (isPlayerSpottedByTrainer(npc.x, npc.y, facing, this.playerX, this.playerY)) {
+          triggerSpot({
+            id: npc.id,
+            name: npc.name,
+            x: npc.x,
+            y: npc.y,
+            baseLevel: npc.trainerLevel ?? 5,
+            baseEnemyIds: npc.trainerEnemyIds,
+            introLine: npc.dialogue,
+            locationLabel: `${mapCfg.townName} Trainer`,
+            actNumber: mapCfg.actNumber,
+          });
+          return true;
+        }
+      }
+    } else if (this.viewMode === 'gym') {
+      const townRegion = WORLD_REGIONS[this.currentBiome];
+      const gymLabel = townRegion.gymDoor?.label ?? `${townRegion.townName} Gym`;
+      for (const ac of townRegion.gymAcolytes) {
+        if (getTrainerWinCount(this.save, ac.id) > 0) continue;
+        const facing: CharacterDirection = ac.x < 640 ? 'right' : 'left';
+        if (isPlayerSpottedByTrainer(ac.x, ac.y, facing, this.playerX, this.playerY, 155, 58, 86)) {
+          triggerSpot({
+            id: ac.id,
+            name: ac.name,
+            x: ac.x,
+            y: ac.y,
+            baseLevel: ac.level,
+            baseEnemyIds: ac.enemyIds,
+            introLine: ac.intro,
+            locationLabel: `${gymLabel} Acolyte`,
+            actNumber: townRegion.actNumber,
+            accentFallback: '#f7b538',
+          });
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   private startBattleTransition(
     payload: BattleInitPayload,
     ctx?: {
@@ -4612,7 +4806,13 @@ export class OverworldScene extends Phaser.Scene {
     this.updateAmbientAnimations(t);
     this.updateSprintDustPool(delta, dt);
 
-    if (this.activeOverlay || this.pauseMenuOpen || this.transitioning || this.healChoreographyActive) {
+    if (
+      this.activeOverlay ||
+      this.pauseMenuOpen ||
+      this.transitioning ||
+      this.healChoreographyActive ||
+      this.trainerSpotActive
+    ) {
       if (this.livingWorld && (this.viewMode === 'exterior' || this.viewMode === 'dojo')) {
         this.livingWorld.update(time, dt, this.livingSamples, this.cameras.main.worldView);
       }
@@ -4624,6 +4824,9 @@ export class OverworldScene extends Phaser.Scene {
     }
     if (this.exitGraceMs > 0) {
       this.exitGraceMs = Math.max(0, this.exitGraceMs - delta);
+    }
+    if (this.grassEncounterCooldownMs > 0) {
+      this.grassEncounterCooldownMs = Math.max(0, this.grassEncounterCooldownMs - delta);
     }
 
     // 1. 4-directional movement (WASD + Arrows + Shift Sprint) with 22x14 ankle collider,
@@ -4952,6 +5155,11 @@ export class OverworldScene extends Phaser.Scene {
       this.updateRoamingWilds(t, dt, delta);
     }
 
+    // 5b. Pokémon-style Line-of-Sight Trainer Aggro (First encounter only!)
+    if (this.checkTrainerLineOfSightAggro()) {
+      return;
+    }
+
     // 6. Living Overworld Animated Tiles, City Life & Dojo Fountain 6-FPS Shimmer (Zero-GC update)
     if (this.livingWorld && (this.viewMode === 'exterior' || this.viewMode === 'dojo')) {
       const invDt = dt > 0.0001 ? 1 / dt : 60;
@@ -4991,6 +5199,52 @@ export class OverworldScene extends Phaser.Scene {
       }
 
       this.livingWorld.update(time, dt, this.livingSamples, this.cameras.main.worldView);
+
+      // 7. Surprise Wild Encounters in Tall Grass (Wilderness Routes only — never in Safe Cities!)
+      if (
+        this.viewMode === 'exterior' &&
+        isWildernessRouteMap(this.currentMapId) &&
+        this.livingWorld.consumePlayerGrassRustle() &&
+        this.spawnGraceMs <= 0 &&
+        this.grassEncounterCooldownMs <= 0 &&
+        !this.transitioning &&
+        !isCalmBellActive(this.save)
+      ) {
+        this.tallGrassSteps += 1;
+        this.grassEncounterCooldownMs = 950;
+        if (this.tallGrassSteps >= 2) {
+          const hasIncense = (this.save.economy?.activeBuffs?.glyphIncenseEncounters ?? 0) > 0;
+          const encounterChance = this.tallGrassSteps >= 8 ? 1.0 : hasIncense ? 0.28 : 0.18;
+          if (Math.random() < encounterChance) {
+            const visibleIds = this.roamingEntities.map((r) => r.spec.monsterId);
+            const pick = pickHiddenTallGrassEncounter(
+              this.currentMapId,
+              contentRegistry.getBiomeSpawns(this.currentBiome),
+              this.save,
+              visibleIds
+            );
+            if (pick) {
+              this.tallGrassSteps = 0;
+              this.grassEncounterCooldownMs = 4500;
+              const def = contentRegistry.getMonster(pick.monsterId);
+              const mapCfg = getOverworldMapConfig(this.currentMapId);
+              this.showToast(
+                `🌿 Hidden ${def?.name ?? 'Glyphkin'} leaped from the tall grass!`,
+                1800
+              );
+              this.startBattleTransition({
+                enemyMonsterId: pick.monsterId,
+                enemyLevel: pick.level,
+                mode: 'wild',
+                biomeId: mapCfg.biomeId,
+                wordPackId: BIOME_WORD_PACK_MAP[mapCfg.biomeId],
+                actIndex: mapCfg.actNumber,
+                returnScene: 'OverworldScene',
+              });
+            }
+          }
+        }
+      }
     }
   }
 
@@ -5097,13 +5351,24 @@ export class OverworldScene extends Phaser.Scene {
       // NPCs
       for (const npc of mapCfg.npcs) {
         const d = Math.hypot(this.playerX - npc.x, this.playerY - npc.y);
+        let prompt = `Talk to ${npc.name}`;
+        if (npc.role === 'trainer' && npc.trainerEnemyIds?.length) {
+          const wins = getTrainerWinCount(this.save, npc.id);
+          const spec = computeTrainerRematchSpec({
+            baseLevel: npc.trainerLevel ?? 5,
+            baseEnemyIds: npc.trainerEnemyIds,
+            wins,
+            biomeSpawns: contentRegistry.getBiomeSpawns(this.currentBiome),
+            resolveMonster: (id) => contentRegistry.getMonster(id),
+          });
+          prompt = spec.isRematch
+            ? `Rematch ${npc.name} (Lv. ${spec.level})`
+            : `Challenge ${npc.name} (Lv. ${spec.level})`;
+        }
         consider(d, 72, {
           kind: 'exterior_npc',
           npc,
-          prompt:
-            npc.role === 'trainer'
-              ? `Challenge ${npc.name}`
-              : `Talk to ${npc.name}`,
+          prompt,
         });
       }
     } else if (this.viewMode === 'gym') {
@@ -5130,10 +5395,20 @@ export class OverworldScene extends Phaser.Scene {
       // 2 Gym Acolytes
       for (const ac of townRegion.gymAcolytes) {
         const d = Math.hypot(this.playerX - ac.x, this.playerY - ac.y);
+        const wins = getTrainerWinCount(this.save, ac.id);
+        const spec = computeTrainerRematchSpec({
+          baseLevel: ac.level,
+          baseEnemyIds: ac.enemyIds,
+          wins,
+          biomeSpawns: contentRegistry.getBiomeSpawns(this.currentBiome),
+          resolveMonster: (id) => contentRegistry.getMonster(id),
+        });
         consider(d, 76, {
           kind: 'gym_acolyte',
           acolyte: ac,
-          prompt: `Challenge ${ac.name} (Lv. ${ac.level})`,
+          prompt: spec.isRematch
+            ? `Rematch ${ac.name} (Lv. ${spec.level})`
+            : `Challenge ${ac.name} (Lv. ${spec.level})`,
         });
       }
 
@@ -5142,9 +5417,21 @@ export class OverworldScene extends Phaser.Scene {
         this.playerX - GYM_INTERIOR_POINTS.masterInteract.x,
         this.playerY - GYM_INTERIOR_POINTS.masterInteract.y
       );
+      const gmWins =
+        getTrainerWinCount(this.save, townRegion.gymMaster.id) ||
+        (hasRegionSeal(this.save, townRegion.biomeId) ? 1 : 0);
+      const gmSpec = computeTrainerRematchSpec({
+        baseLevel: townRegion.gymMaster.level,
+        baseEnemyIds: [townRegion.gymMaster.monsterId, ...townRegion.gymMaster.guardIds],
+        wins: gmWins,
+        biomeSpawns: contentRegistry.getBiomeSpawns(this.currentBiome),
+        resolveMonster: (id) => contentRegistry.getMonster(id),
+      });
       consider(dMaster, GYM_INTERIOR_POINTS.masterInteract.radius, {
         kind: 'gym_master',
-        prompt: `Challenge ${townRegion.gymMaster.name} (Lv. ${townRegion.gymMaster.level})`,
+        prompt: gmSpec.isRematch
+          ? `Rematch ${townRegion.gymMaster.name} (Lv. ${gmSpec.level})`
+          : `Challenge ${townRegion.gymMaster.name} (Lv. ${gmSpec.level})`,
       });
     } else {
       // Dojo Interior Exit Mat

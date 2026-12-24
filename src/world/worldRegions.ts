@@ -1,5 +1,6 @@
-import type { BiomeId, BiomeSpawnEntry, PlayerSaveData } from '../types';
+import type { BiomeId, BiomeSpawnEntry, MonsterDefinition, PlayerSaveData } from '../types';
 import { BIOME_ORDER, ENDGAME_MYTHICAL_IDS } from '../data/biomes';
+import { getSubRoutesForBiome } from '../data/subRoutes';
 import type { MusicTrackId } from '../audio/soundManager';
 import { EXTERIOR_WORLD_SCALE } from './walkability';
 
@@ -2608,4 +2609,222 @@ export function pickRegionWildSpawns(
   });
 
   return results;
+}
+
+export interface HiddenGrassEncounterPick {
+  monsterId: string;
+  level: number;
+  wasUnseen: boolean;
+}
+
+/**
+ * Picks a surprise tall-grass encounter on Wilderness Routes from the region's full wild
+ * roster (base biome spawns + 3 regional sub-routes), prioritizing unseen & non-roaming
+ * species so hidden Glyphkin emerge organically when players explore tall grass!
+ * Strictly returns `null` inside Safe Cities & Outpost Towns.
+ */
+export function pickHiddenTallGrassEncounter(
+  mapId: OverworldMapId,
+  biomeSpawns: BiomeSpawnEntry[],
+  save: Pick<PlayerSaveData, 'lexidex'>,
+  visibleRoamingIds: ReadonlyArray<string> = [],
+  rng: () => number = Math.random
+): HiddenGrassEncounterPick | null {
+  if (!isWildernessRouteMap(mapId)) return null;
+  const region = getOverworldMapConfig(mapId);
+  if (!region) return null;
+
+  const levelBoost = region.habitatSlot === 3 ? 2 : region.habitatSlot === 2 ? 1 : 0;
+  const candidateMap = new Map<string, { monsterId: string; minLevel: number; maxLevel: number }>();
+
+  for (const entry of biomeSpawns) {
+    if (entry.zone === 'boss') continue;
+    const minLevel = Math.max(1, entry.minLevel + levelBoost);
+    const maxLevel = Math.max(minLevel, entry.maxLevel + levelBoost);
+    candidateMap.set(entry.monsterId, { monsterId: entry.monsterId, minLevel, maxLevel });
+  }
+
+  for (const subRoute of getSubRoutesForBiome(region.biomeId)) {
+    const [bandMin, bandMax] = subRoute.levelBand;
+    const minLevel = Math.max(1, bandMin + (levelBoost > 0 ? 1 : 0));
+    const maxLevel = Math.max(minLevel, bandMax);
+    for (const id of subRoute.wildIds) {
+      if (!candidateMap.has(id)) {
+        candidateMap.set(id, { monsterId: id, minLevel, maxLevel });
+      }
+    }
+  }
+
+  const allCandidates = Array.from(candidateMap.values());
+  if (allCandidates.length === 0) return null;
+
+  const lexidex = save.lexidex ?? {};
+  const visibleSet = new Set(visibleRoamingIds);
+
+  const unseenHidden = allCandidates.filter((c) => !lexidex[c.monsterId]?.seen && !visibleSet.has(c.monsterId));
+  const unseenAny = allCandidates.filter((c) => !lexidex[c.monsterId]?.seen);
+  const uncaughtHidden = allCandidates.filter((c) => !lexidex[c.monsterId]?.caught && !visibleSet.has(c.monsterId));
+  const hiddenAny = allCandidates.filter((c) => !visibleSet.has(c.monsterId));
+
+  const pool =
+    unseenHidden.length > 0
+      ? unseenHidden
+      : unseenAny.length > 0
+        ? unseenAny
+        : uncaughtHidden.length > 0
+          ? uncaughtHidden
+          : hiddenAny.length > 0
+            ? hiddenAny
+            : allCandidates;
+
+  const r1 = Math.max(0, Math.min(0.999999, rng()));
+  const chosen = pool[Math.floor(r1 * pool.length)] ?? pool[0];
+  const r2 = Math.max(0, Math.min(0.999999, rng()));
+  const levelSpan = Math.max(1, chosen.maxLevel - chosen.minLevel + 1);
+  const level = chosen.minLevel + Math.floor(r2 * levelSpan);
+
+  return {
+    monsterId: chosen.monsterId,
+    level,
+    wasUnseen: !lexidex[chosen.monsterId]?.seen,
+  };
+}
+
+// ============================================================================
+// Pokémon-Style Trainer Sight-Spot Detection & Escalating Rematch Scaling
+// ============================================================================
+
+export function getTrainerWinCount(
+  save: Pick<PlayerSaveData, 'flags' | 'defeatedTrainers'> | null | undefined,
+  trainerId: string
+): number {
+  if (!save || !trainerId) return 0;
+  const fromMap = save.flags?.trainerWins?.[trainerId];
+  if (typeof fromMap === 'number' && Number.isFinite(fromMap) && fromMap > 0) {
+    return Math.floor(fromMap);
+  }
+  if (Array.isArray(save.defeatedTrainers) && save.defeatedTrainers.includes(trainerId)) {
+    return 1;
+  }
+  return 0;
+}
+
+export function recordTrainerWin(save: PlayerSaveData, trainerId: string): number {
+  if (!save.flags) {
+    save.flags = { homeRowSeal: false, introSeen: false, tutorialSeen: false };
+  }
+  if (!save.flags.trainerWins) {
+    save.flags.trainerWins = {};
+  }
+  const prev = getTrainerWinCount(save, trainerId);
+  const next = prev + 1;
+  save.flags.trainerWins[trainerId] = next;
+  if (!Array.isArray(save.defeatedTrainers)) {
+    save.defeatedTrainers = [];
+  }
+  if (!save.defeatedTrainers.includes(trainerId)) {
+    save.defeatedTrainers.push(trainerId);
+  }
+  return next;
+}
+
+export interface TrainerRematchSpec {
+  level: number;
+  enemyIds: string[];
+  rematchTier: number;
+  isRematch: boolean;
+}
+
+/**
+ * Scales a trainer's party level (+3 Lv per win, capped at Lv. 30), expands their team
+ * up to 3 Glyphkin on rematches, and evolves their monsters when they reach evolution level!
+ */
+export function computeTrainerRematchSpec(opts: {
+  baseLevel: number;
+  baseEnemyIds: readonly string[];
+  wins: number;
+  biomeSpawns?: readonly BiomeSpawnEntry[];
+  resolveMonster?: (id: string) => MonsterDefinition | undefined;
+}): TrainerRematchSpec {
+  const safeWins = Math.max(0, Math.floor(opts.wins));
+  const baseLv = Math.max(1, Math.min(30, Math.floor(opts.baseLevel || 4)));
+
+  if (safeWins <= 0) {
+    return {
+      level: baseLv,
+      enemyIds: [...opts.baseEnemyIds],
+      rematchTier: 0,
+      isRematch: false,
+    };
+  }
+
+  const scaledLevel = Math.min(30, baseLv + safeWins * 3);
+  const party = [...opts.baseEnemyIds];
+
+  // Expand team size up to 3 Glyphkin on rematches so trainers feel genuinely tougher!
+  if (party.length < 3 && opts.biomeSpawns && opts.biomeSpawns.length > 0) {
+    const desiredSize = Math.min(3, opts.baseEnemyIds.length + safeWins);
+    const pool = opts.biomeSpawns
+      .filter((s) => s.zone !== 'boss' && !party.includes(s.monsterId))
+      .map((s) => s.monsterId);
+    for (let i = 0; i < pool.length && party.length < desiredSize; i++) {
+      party.push(pool[i]);
+    }
+  }
+
+  // Automatically evolve party members whose evolution milestone has been reached at scaledLevel
+  const evolvedParty = opts.resolveMonster
+    ? party.map((id) => {
+        let curId = id;
+        for (let hop = 0; hop < 3; hop++) {
+          const def = opts.resolveMonster!(curId);
+          if (def?.evolution && scaledLevel >= def.evolution.minLevel) {
+            curId = def.evolution.evolvesTo;
+          } else {
+            break;
+          }
+        }
+        return curId;
+      })
+    : party;
+
+  return {
+    level: scaledLevel,
+    enemyIds: evolvedParty,
+    rematchTier: safeWins,
+    isRematch: true,
+  };
+}
+
+/**
+ * Classic Pokémon-style trainer line-of-sight detection:
+ * Triggers when the player walks into the trainer's forward gaze corridor (up to `sightDist`)
+ * OR enters close proximity (`proximityDist`).
+ */
+export function isPlayerSpottedByTrainer(
+  trainerX: number,
+  trainerY: number,
+  facing: 'up' | 'down' | 'left' | 'right',
+  playerX: number,
+  playerY: number,
+  sightDist = 148,
+  corridorHalfW = 54,
+  proximityDist = 82
+): boolean {
+  const dx = playerX - trainerX;
+  const dy = playerY - trainerY;
+  const distSq = dx * dx + dy * dy;
+  if (distSq <= proximityDist * proximityDist) return true;
+  if (distSq > sightDist * sightDist) return false;
+
+  switch (facing) {
+    case 'down':
+      return dy >= 0 && dy <= sightDist && Math.abs(dx) <= corridorHalfW;
+    case 'up':
+      return dy <= 0 && -dy <= sightDist && Math.abs(dx) <= corridorHalfW;
+    case 'right':
+      return dx >= 0 && dx <= sightDist && Math.abs(dy) <= corridorHalfW;
+    case 'left':
+      return dx <= 0 && -dx <= sightDist && Math.abs(dy) <= corridorHalfW;
+  }
 }

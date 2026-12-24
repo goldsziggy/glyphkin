@@ -76,6 +76,8 @@ export interface PlayerFlags {
   visitedMaps?: string[];
   storyBeats?: Record<string, boolean>;
   currentMapId?: string;
+  /** Number of times each trainer / acolyte / Gym Master has been defeated (drives escalating rematches) */
+  trainerWins?: Record<string, number>;
 }
 
 export interface PlayerSaveData {

@@ -189,9 +189,21 @@ function getSlotPillLabel(card: ActiveMoveCard, synergyTitle?: string | null): s
   return card.move.word.toUpperCase();
 }
 
+const lastScaleXMap = new WeakMap<HTMLElement, string>();
+
 function setScaleX(el: HTMLElement, ratio: number): void {
   const clamped = Math.max(0, Math.min(1, ratio));
-  el.style.transform = `scaleX(${clamped.toFixed(4)})`;
+  const next = clamped.toFixed(4);
+  if (lastScaleXMap.get(el) !== next) {
+    lastScaleXMap.set(el, next);
+    el.style.transform = `scaleX(${next})`;
+  }
+}
+
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) {
+    el.textContent = text;
+  }
 }
 
 function ensureStylesInjected(): void {
@@ -1571,42 +1583,10 @@ export class BattleHud {
     squadStack.appendChild(badgesStrip);
     topRow.appendChild(squadStack);
 
-    // --- 2. TOP-CENTER: SHARED AETHER BAR + TELEMETRY + TOAST ---
+    // --- 2. TOP-CENTER: TELEMETRY + TOAST ---
     const centerTop = document.createElement('div');
     centerTop.className = 'gk-center-top';
-
-    const aetherBar = document.createElement('div');
-    aetherBar.className = 'gk-aether-bar';
     this.aetherRefs.clear();
-    for (const el of AETHER_ORDER) {
-      const meta = AETHER_META[el];
-      const pip = document.createElement('div');
-      pip.className = 'gk-aether-pip';
-      pip.title = `${el} Aether`;
-      pip.style.borderColor = meta.border;
-      pip.style.background = meta.bg;
-
-      const dot = document.createElement('span');
-      dot.className = 'gk-aether-dot';
-      dot.style.color = meta.color;
-      dot.textContent = ELEMENT_GLYPH[el];
-
-      const label = document.createElement('span');
-      label.style.color = meta.color;
-      label.style.fontSize = '10px';
-      label.textContent = meta.label;
-
-      const count = document.createElement('span');
-      count.className = 'gk-aether-count';
-      count.textContent = '0';
-
-      pip.appendChild(dot);
-      pip.appendChild(label);
-      pip.appendChild(count);
-      aetherBar.appendChild(pip);
-      this.aetherRefs.set(el, { root: pip, count, lastVal: -1 });
-    }
-    centerTop.appendChild(aetherBar);
 
     this.telemetryPillEl = document.createElement('div');
     this.telemetryPillEl.className = 'gk-telemetry-pill';
@@ -1663,10 +1643,8 @@ export class BattleHud {
           </div>
         </div>
         <div class="gk-poise-row">
-          <div class="gk-poise-pips" data-e="poise-wrap">
-            <span class="gk-poise-label">POISE</span>
-          </div>
-          <span class="gk-stagger-badge" data-e="stagger" style="display:none;">STAGGERED 4.5s</span>
+          <div class="gk-poise-pips" data-e="poise-wrap" style="display:none;"></div>
+          <span class="gk-stagger-badge" data-e="stagger" style="display:none;"></span>
           <div class="gk-weak-group" data-e="weak-wrap">
             <span class="gk-weak-label">WEAK</span>
           </div>
@@ -1765,7 +1743,7 @@ export class BattleHud {
         </div>
       </div>
       <div class="gk-capture-steps" data-ref="capture-steps"></div>
-      <div class="gk-capture-pristine" data-ref="capture-pristine">✦ 0 TYPOS = PRISTINE BOND (+5% SPD)</div>
+      <div class="gk-capture-pristine" data-ref="capture-pristine">✦ 0 TYPOS = 33% ★ SHINY PRISTINE (+5% SPD)</div>
     `;
     const capStepsWrap = captureOverlay.querySelector('[data-ref="capture-steps"]') as HTMLElement;
     this.captureStepEls = [];
@@ -1876,7 +1854,7 @@ export class BattleHud {
       </div>
       <div class="gk-card-word"><span class="gk-typed" data-ref="catch-typed"></span><span class="gk-remain" data-ref="catch-remain">catch</span></div>
       <div class="gk-card-sub-row">
-        <span class="gk-mini-badge poise">0 TYPOS = PRISTINE</span>
+        <span class="gk-mini-badge poise">0 TYPOS = 33% SHINY</span>
       </div>
       <div class="gk-slot-pill">✦ SOUL-BIND</div>
     `;
@@ -1969,8 +1947,8 @@ export class BattleHud {
   }
 
   private renderSquadPanel(player: BattleHudPlayerState, cozyMode: boolean): void {
-    this.playerNameEl.textContent = player.name.toUpperCase();
-    this.playerLvEl.textContent = `Lv. ${player.level}`;
+    setText(this.playerNameEl, player.name.toUpperCase());
+    setText(this.playerLvEl, `Lv. ${player.level}`);
 
     // Remaining Player Squad Prism Pips (● ● ○)
     const showPlayerPips = player.totalPartyCount > 1;
@@ -1987,7 +1965,7 @@ export class BattleHud {
     const elemMeta = ELEMENT_META[player.element];
     this.playerElemBadgeEl.style.background = elemMeta.bg;
     this.playerElemBadgeEl.style.color = elemMeta.color;
-    this.playerElemBadgeEl.textContent = elemMeta.glyph;
+    setText(this.playerElemBadgeEl, elemMeta.glyph);
     this.playerElemBadgeEl.title = player.element;
 
     const maxHp = Math.max(1, player.maxHp);
@@ -1996,9 +1974,8 @@ export class BattleHud {
     const shieldRatio = Math.max(0, Math.min(1, (player.shieldHp ?? 0) / maxHp));
 
     setScaleX(this.playerHpFillEl, hpRatio);
-    this.playerHpFillEl.className = `gk-bar-fill ${
-      hpRatio > 0.45 ? 'hp-high' : hpRatio > 0.2 ? 'hp-mid' : 'hp-low'
-    }`;
+    const pHpCls = `gk-bar-fill ${hpRatio > 0.45 ? 'hp-high' : hpRatio > 0.2 ? 'hp-mid' : 'hp-low'}`;
+    if (this.playerHpFillEl.className !== pHpCls) this.playerHpFillEl.className = pHpCls;
     setScaleX(this.playerBlotFillEl, blotRatio);
     this.playerBlotFillEl.style.display = blotRatio > 0 ? 'block' : 'none';
     setScaleX(this.playerShieldFillEl, shieldRatio);
@@ -2006,18 +1983,22 @@ export class BattleHud {
 
     const curHpInt = Math.max(0, Math.ceil(player.currentHp));
     const effMax = Math.max(1, maxHp - Math.floor(player.inkBlotHp ?? 0));
-    this.playerHpTextEl.textContent =
+    setText(
+      this.playerHpTextEl,
       player.inkBlotHp > 0
         ? `${curHpInt} / ${effMax} (BLOT -${Math.floor(player.inkBlotHp)})`
         : player.shieldHp > 0
           ? `${curHpInt} / ${maxHp} (+${Math.ceil(player.shieldHp)} SHD)`
-          : `${curHpInt} / ${maxHp}`;
+          : `${curHpInt} / ${maxHp}`
+    );
 
     const flowRatio = Math.max(0, Math.min(1, player.flow / 100));
     setScaleX(this.playerFlowFillEl, flowRatio);
     this.playerFlowFillEl.classList.toggle('flow-full', player.flow >= 100);
-    this.playerFlowTextEl.textContent =
-      player.flow >= 100 ? 'FLOW CRIT READY!' : `${Math.round(player.flow)}%`;
+    setText(
+      this.playerFlowTextEl,
+      player.flow >= 100 ? 'FLOW CRIT READY!' : `${Math.round(player.flow)}%`
+    );
 
     // Pre-allocated pills (Zero innerHTML!)
     const pillSpecs: Array<{ text: string; cls: string }> = [];
@@ -2040,8 +2021,8 @@ export class BattleHud {
       const spec = pillSpecs[i];
       if (spec) {
         el.style.display = 'inline-flex';
-        el.className = spec.cls;
-        el.textContent = spec.text;
+        if (el.className !== spec.cls) el.className = spec.cls;
+        setText(el, spec.text);
       } else {
         el.style.display = 'none';
       }
@@ -2050,7 +2031,7 @@ export class BattleHud {
     const canSwap = player.livingPartyCount > 1;
     this.swapBtnEl.style.display = canSwap ? 'inline-flex' : 'none';
     if (canSwap) {
-      this.swapBtnEl.textContent = `[TAB] SWAP (${player.activePartyIndex + 1}/${player.totalPartyCount})`;
+      setText(this.swapBtnEl, `[TAB] SWAP (${player.activePartyIndex + 1}/${player.totalPartyCount})`);
     }
 
     // Support mini-bars (all non-lead members)
@@ -2067,15 +2048,14 @@ export class BattleHud {
       ref.partyIndex = mon.partyIndex;
       ref.root.classList.toggle('fainted', mon.currentHp <= 0);
       ref.dot.style.background = ELEMENT_META[mon.element].color;
-      ref.name.textContent = mon.name.toUpperCase();
-      ref.lv.textContent = `Lv.${mon.level}`;
+      setText(ref.name, mon.name.toUpperCase());
+      setText(ref.lv, `Lv.${mon.level}`);
       const sMax = Math.max(1, mon.maxHp);
       const sHpRatio = Math.max(0, Math.min(1, mon.currentHp / sMax));
       const sBlotRatio = Math.max(0, Math.min(0.5, mon.inkBlotHp / sMax));
       setScaleX(ref.hpFill, sHpRatio);
-      ref.hpFill.className = `gk-bar-fill ${
-        sHpRatio > 0.45 ? 'hp-high' : sHpRatio > 0.2 ? 'hp-mid' : 'hp-low'
-      }`;
+      const sHpCls = `gk-bar-fill ${sHpRatio > 0.45 ? 'hp-high' : sHpRatio > 0.2 ? 'hp-mid' : 'hp-low'}`;
+      if (ref.hpFill.className !== sHpCls) ref.hpFill.className = sHpCls;
       setScaleX(ref.blotFill, sBlotRatio);
       ref.blotFill.style.display = sBlotRatio > 0 ? 'block' : 'none';
     }
@@ -2087,8 +2067,9 @@ export class BattleHud {
       const badge = badges[i];
       if (badge) {
         chip.style.display = 'inline-block';
-        chip.className = `gk-icon-chip kind-${badge.kind}`;
-        chip.textContent = badge.short;
+        const cCls = `gk-icon-chip kind-${badge.kind}`;
+        if (chip.className !== cCls) chip.className = cCls;
+        setText(chip, badge.short);
         chip.title = badge.label;
       } else {
         chip.style.display = 'none';
@@ -2096,17 +2077,8 @@ export class BattleHud {
     }
   }
 
-  private renderAetherBar(pool: AetherPool): void {
-    for (const el of AETHER_ORDER) {
-      const ref = this.aetherRefs.get(el);
-      if (!ref) continue;
-      const val = Math.max(0, Math.floor(pool[el] ?? 0));
-      if (val !== ref.lastVal) {
-        ref.lastVal = val;
-        ref.count.textContent = String(val);
-        ref.root.classList.toggle('has-pips', val > 0);
-      }
-    }
+  private renderAetherBar(_pool: AetherPool): void {
+    // Aether mechanic removed for a cleaner typing combat HUD
   }
 
   private renderTelemetry(rollingWpm: number, cleanStreak: number): void {
@@ -2132,7 +2104,7 @@ export class BattleHud {
     const label = pips.trainerName
       ? `${pips.trainerName.toUpperCase()} · ${pips.remaining}/${pips.total}`
       : `PARTY · ${pips.remaining}/${pips.total}`;
-    this.trainerPartyNameEl.textContent = label;
+    setText(this.trainerPartyNameEl, label);
     for (let i = 0; i < this.enemyPrismPips.length; i++) {
       const pip = this.enemyPrismPips[i];
       if (i < pips.total) {
@@ -2156,24 +2128,23 @@ export class BattleHud {
       ref.root.style.display = 'block';
       ref.slotIndex = enemy.slotIndex;
       const defeated = enemy.currentHp <= 0;
-      const staggered = Boolean(enemy.poise?.isStaggered) && !defeated;
 
       ref.root.classList.toggle('is-target', enemy.isTargeted && !defeated);
-      ref.root.classList.toggle('is-staggered', staggered);
+      ref.root.classList.remove('is-staggered');
       ref.root.classList.toggle('is-defeated', defeated);
 
       ref.targetTag.style.display = enemy.isTargeted && !defeated && multiEnemy ? 'inline' : 'none';
-      ref.name.textContent = enemy.name.toUpperCase();
-      ref.lv.textContent = `Lv.${enemy.level}`;
+      setText(ref.name, enemy.name.toUpperCase());
+      setText(ref.lv, `Lv.${enemy.level}`);
 
       if (enemy.isBoss) {
         ref.rolePill.style.display = 'inline-flex';
-        ref.rolePill.className = 'gk-pill boss';
-        ref.rolePill.textContent = '★ ACE';
+        if (ref.rolePill.className !== 'gk-pill boss') ref.rolePill.className = 'gk-pill boss';
+        setText(ref.rolePill, '★ ACE');
       } else if (enemy.isAlpha) {
         ref.rolePill.style.display = 'inline-flex';
-        ref.rolePill.className = 'gk-pill alpha';
-        ref.rolePill.textContent = '◆ ALPHA';
+        if (ref.rolePill.className !== 'gk-pill alpha') ref.rolePill.className = 'gk-pill alpha';
+        setText(ref.rolePill, '◆ ALPHA');
       } else {
         ref.rolePill.style.display = 'none';
       }
@@ -2181,18 +2152,18 @@ export class BattleHud {
       const elemMeta = ELEMENT_META[enemy.element];
       ref.elemBadge.style.background = elemMeta.bg;
       ref.elemBadge.style.color = elemMeta.color;
-      ref.elemBadge.textContent = elemMeta.glyph;
+      setText(ref.elemBadge, elemMeta.glyph);
       ref.elemBadge.title = enemy.element;
 
       const maxHp = Math.max(1, enemy.maxHp);
       const hpRatio = Math.max(0, Math.min(1, enemy.currentHp / maxHp));
       setScaleX(ref.hpFill, hpRatio);
-      ref.hpFill.className = `gk-bar-fill ${
-        hpRatio > 0.45 ? 'hp-high' : hpRatio > 0.2 ? 'hp-mid' : 'hp-low'
-      }`;
-      ref.hpText.textContent = defeated
-        ? 'DEFEATED'
-        : `${Math.max(0, Math.ceil(enemy.currentHp))} / ${maxHp}`;
+      const eHpCls = `gk-bar-fill ${hpRatio > 0.45 ? 'hp-high' : hpRatio > 0.2 ? 'hp-mid' : 'hp-low'}`;
+      if (ref.hpFill.className !== eHpCls) ref.hpFill.className = eHpCls;
+      setText(
+        ref.hpText,
+        defeated ? 'DEFEATED' : `${Math.max(0, Math.ceil(enemy.currentHp))} / ${maxHp}`
+      );
 
       const showTick = !enemy.isBoss && !defeated;
       ref.catchTick.style.display = showTick ? 'block' : 'none';
@@ -2201,25 +2172,11 @@ export class BattleHud {
         ref.catchTick.style.left = `${tickPct}%`;
       }
 
-      // Poise Shield Pips + STAGGERED countdown
-      const maxPips = Math.min(8, enemy.poise?.maxPips ?? 0);
-      const curPips = Math.max(0, enemy.poise?.currentPips ?? 0);
+      // Poise & Stagger removed — hide pips and badge, show only crisp Elemental Weaknesses
       for (let p = 0; p < ref.poisePips.length; p++) {
-        const pipEl = ref.poisePips[p];
-        if (!staggered && p < maxPips) {
-          pipEl.style.display = 'inline-block';
-          pipEl.classList.toggle('cracked', p >= curPips);
-        } else {
-          pipEl.style.display = 'none';
-        }
+        ref.poisePips[p].style.display = 'none';
       }
-
-      if (staggered) {
-        ref.staggerBadge.style.display = 'inline-block';
-        ref.staggerBadge.textContent = `STAGGERED ${enemy.poise.staggerRemainingSec.toFixed(1)}s`;
-      } else {
-        ref.staggerBadge.style.display = 'none';
-      }
+      ref.staggerBadge.style.display = 'none';
 
       // Elemental Weaknesses
       const weakEls = enemy.poise?.weakElements ?? [];
@@ -2232,7 +2189,7 @@ export class BattleHud {
           chip.style.background = wMeta.bg;
           chip.style.color = wMeta.color;
           chip.style.borderColor = wMeta.color;
-          chip.textContent = ELEMENT_SHORT[weakEl];
+          setText(chip, ELEMENT_SHORT[weakEl]);
         } else {
           chip.style.display = 'none';
         }
@@ -2240,9 +2197,8 @@ export class BattleHud {
 
       // ATB Charge bar
       setScaleX(ref.chargeFill, defeated ? 0 : enemy.chargeRatio);
-      ref.chargeFill.className = `gk-bar-fill charge${
-        staggered ? ' staggered' : enemy.stunMs > 0 ? ' stunned' : ''
-      }`;
+      const chCls = `gk-bar-fill charge${enemy.stunMs > 0 ? ' stunned' : ''}`;
+      if (ref.chargeFill.className !== chCls) ref.chargeFill.className = chCls;
 
       // Status pills
       const statusSpecs: Array<{ text: string; cls: string }> = [];
@@ -2258,8 +2214,8 @@ export class BattleHud {
         const spec = statusSpecs[s];
         if (spec) {
           pill.style.display = 'inline-flex';
-          pill.className = spec.cls;
-          pill.textContent = spec.text;
+          if (pill.className !== spec.cls) pill.className = spec.cls;
+          setText(pill, spec.text);
         } else {
           pill.style.display = 'none';
         }
@@ -2277,18 +2233,16 @@ export class BattleHud {
     this.bridgeBoxEl.classList.toggle('parry-active', parryActive);
 
     if (parryActive && state.parry) {
-      this.parryTypedSpan.textContent = state.parry.word.slice(0, state.parry.typed.length);
-      this.parryRemainSpan.textContent = state.parry.word.slice(state.parry.typed.length);
+      setText(this.parryTypedSpan, state.parry.word.slice(0, state.parry.typed.length));
+      setText(this.parryRemainSpan, state.parry.word.slice(state.parry.typed.length));
       const remSec = Math.max(0, state.parry.remainingMs / 1000);
-      this.parryTimeEl.textContent = `[${remSec.toFixed(1)}s]`;
+      setText(this.parryTimeEl, `[${remSec.toFixed(1)}s]`);
       const ratio =
         state.parry.durationMs > 0 ? state.parry.remainingMs / state.parry.durationMs : 0;
       setScaleX(this.parryBarFillEl, ratio);
     } else {
       let idleText: string;
-      if (state.intent.allStaggered) {
-        idleText = `✦ ALL ENEMIES STAGGERED — BURST NOW! ✦`;
-      } else if (state.cozyMode) {
+      if (state.cozyMode) {
         idleText = `COZY TEMPO · Target: ${state.intent.targetName} · Type any card below`;
       } else {
         const sec = Math.max(0.1, state.intent.nextStrikeSec).toFixed(1);
@@ -2326,23 +2280,26 @@ export class BattleHud {
 
       ref.dot.style.background = elemColor;
       ref.root.style.setProperty('--gk-card-accent', elemColor);
-      ref.elemText.textContent = card.isSynergy
-        ? state.synergyPartnerName
-          ? `SYNERGY + ${state.synergyPartnerName.toUpperCase()}`
-          : 'SYNERGY'
-        : card.move.element === 'Universal' || card.move.element === 'Neutral'
-          ? 'NEUTRAL'
-          : card.move.element.toUpperCase();
+      setText(
+        ref.elemText,
+        card.isSynergy
+          ? state.synergyPartnerName
+            ? `SYNERGY + ${state.synergyPartnerName.toUpperCase()}`
+            : 'SYNERGY'
+          : card.move.element === 'Universal' || card.move.element === 'Neutral'
+            ? 'NEUTRAL'
+            : card.move.element.toUpperCase()
+      );
 
       // Effectiveness badge
       if (card.move.power > 0 && card.effectiveness === 'super') {
         ref.effBadge.style.display = 'inline-block';
-        ref.effBadge.className = 'gk-mini-badge super';
-        ref.effBadge.textContent = '▲ 1.5× SUPER';
+        if (ref.effBadge.className !== 'gk-mini-badge super') ref.effBadge.className = 'gk-mini-badge super';
+        setText(ref.effBadge, '▲ 1.5× SUPER');
       } else if (card.move.power > 0 && card.effectiveness === 'resisted') {
         ref.effBadge.style.display = 'inline-block';
-        ref.effBadge.className = 'gk-mini-badge resisted';
-        ref.effBadge.textContent = '▼ 0.75×';
+        if (ref.effBadge.className !== 'gk-mini-badge resisted') ref.effBadge.className = 'gk-mini-badge resisted';
+        setText(ref.effBadge, '▼ 0.75×');
       } else {
         ref.effBadge.style.display = 'none';
       }
@@ -2354,39 +2311,24 @@ export class BattleHud {
       // Sticker badge
       ref.stickerBadge.style.display = card.stickerId ? 'inline-block' : 'none';
 
-      // Poise badge
-      const poiseDmg = card.estimatedPoiseDamage ?? card.move.poiseDamage ?? 0;
-      if (poiseDmg > 0 && card.move.power > 0) {
-        ref.poiseBadge.style.display = 'inline-block';
-        ref.poiseBadge.textContent = `POISE -${poiseDmg}`;
-      } else {
-        ref.poiseBadge.style.display = 'none';
-      }
+      // Poise & Aether badges removed for a crisp, clutter-free typing move card
+      ref.poiseBadge.style.display = 'none';
 
       // Status badge
       if (card.move.status && card.move.status !== 'None') {
         ref.statusBadge.style.display = 'inline-block';
-        ref.statusBadge.textContent = card.move.status.toUpperCase();
+        setText(ref.statusBadge, card.move.status.toUpperCase());
       } else {
         ref.statusBadge.style.display = 'none';
       }
 
-      // Aether gain / Synergy cost badge
-      if (card.isSynergy) {
-        ref.aetherBadge.style.display = 'inline-block';
-        ref.aetherBadge.textContent = formatAetherCostCompact(card.synergyCost);
-      } else if (card.move.aetherGen > 0) {
-        ref.aetherBadge.style.display = 'inline-block';
-        ref.aetherBadge.textContent = `+${card.move.aetherGen} AETHER`;
-      } else {
-        ref.aetherBadge.style.display = 'none';
-      }
+      ref.aetherBadge.style.display = 'none';
 
-      ref.typedSpan.textContent = card.word.slice(0, card.typed.length);
-      ref.remainSpan.textContent = card.word.slice(card.typed.length);
+      setText(ref.typedSpan, card.word.slice(0, card.typed.length));
+      setText(ref.remainSpan, card.word.slice(card.typed.length));
       ref.remainSpan.style.opacity = String(card.fadeAlpha);
 
-      ref.slotPill.textContent = getSlotPillLabel(card, state.synergyTitle);
+      setText(ref.slotPill, getSlotPillLabel(card, state.synergyTitle));
 
       ref.root.classList.toggle('locked', card.locked);
       ref.root.classList.toggle('dimmed', state.anyTargetLocked && !card.locked);
@@ -2409,11 +2351,12 @@ export class BattleHud {
     this.catchCardEl.style.display = showCatch ? 'flex' : 'none';
     if (showCatch) {
       const fullWord = 'catch';
-      this.catchTypedSpan.textContent = fullWord.slice(0, state.catchTyped.length);
-      this.catchRemainSpan.textContent = fullWord.slice(state.catchTyped.length);
-      this.catchTargetSpan.textContent = state.catchTargetName
-        ? `BIND ${state.catchTargetName.toUpperCase()}`
-        : 'SOUL-BIND';
+      setText(this.catchTypedSpan, fullWord.slice(0, state.catchTyped.length));
+      setText(this.catchRemainSpan, fullWord.slice(state.catchTyped.length));
+      setText(
+        this.catchTargetSpan,
+        state.catchTargetName ? `BIND ${state.catchTargetName.toUpperCase()}` : 'SOUL-BIND'
+      );
       const catchLocked = state.catchTyped.length > 0;
       this.catchCardEl.classList.toggle('locked', catchLocked);
       this.catchCardEl.classList.toggle('dimmed', state.anyTargetLocked && !catchLocked);
@@ -2450,18 +2393,18 @@ export class BattleHud {
     );
 
     if (isRelaxed) {
-      this.captureHeaderEl.textContent = '✦ SOUL-BINDING · NO TIMER ✦';
+      setText(this.captureHeaderEl, '✦ SOUL-BINDING · NO TIMER ✦');
     } else if (isHard) {
       const sec = (capture.ringRemainingMs / 1000).toFixed(1);
-      this.captureHeaderEl.textContent = `✦ HARD BIND · PERFECT ONLY (${sec}s) ✦`;
+      setText(this.captureHeaderEl, `✦ HARD BIND · PERFECT ONLY (${sec}s) ✦`);
     } else {
       const sec = (capture.ringRemainingMs / 1000).toFixed(1);
-      this.captureHeaderEl.textContent = `✦ SOUL-BINDING · ${capture.currentChancePct}% CHANCE (${sec}s) ✦`;
+      setText(this.captureHeaderEl, `✦ SOUL-BINDING · ${capture.currentChancePct}% CHANCE (${sec}s) ✦`);
     }
 
     const activeWord = capture.words[capture.currentWordIndex] ?? '';
-    this.captureTypedSpan.textContent = activeWord.slice(0, capture.typed.length);
-    this.captureRemainSpan.textContent = activeWord.slice(capture.typed.length);
+    setText(this.captureTypedSpan, activeWord.slice(0, capture.typed.length));
+    setText(this.captureRemainSpan, activeWord.slice(capture.typed.length));
 
     for (let i = 0; i < this.captureStepEls.length; i++) {
       const stepEl = this.captureStepEls[i];
@@ -2474,11 +2417,11 @@ export class BattleHud {
 
     if (isHard) {
       this.capturePristineEl.classList.remove('broken');
-      this.capturePristineEl.textContent = '⚠ HARD MODE: 0 TYPOS & BEAT TIMER REQUIRED (★ PRISTINE)';
+      this.capturePristineEl.textContent = '⚠ HARD MODE: 0 TYPOS & BEAT TIMER REQUIRED (33% ★ SHINY)';
     } else if (isRelaxed) {
       if (capture.totalTypos === 0) {
         this.capturePristineEl.classList.remove('broken');
-        this.capturePristineEl.textContent = '∞ NO TIMER · 0 TYPOS = ★ PRISTINE BOND (+5% SPD)';
+        this.capturePristineEl.textContent = '∞ NO TIMER · 0 TYPOS = 33% ★ SHINY PRISTINE (+5% SPD)';
       } else {
         this.capturePristineEl.classList.add('broken');
         this.capturePristineEl.textContent = `∞ NO TIMER · TYPOS: ${capture.totalTypos} — FINISH ALL 3 TO CATCH!`;
@@ -2486,7 +2429,7 @@ export class BattleHud {
     } else {
       if (capture.totalTypos === 0) {
         this.capturePristineEl.classList.remove('broken');
-        this.capturePristineEl.textContent = `CATCH CHANCE: ${capture.currentChancePct}% · 0 TYPOS = 100% + ★ PRISTINE!`;
+        this.capturePristineEl.textContent = `CATCH CHANCE: ${capture.currentChancePct}% · 0 TYPOS = 100% + 33% ★ SHINY!`;
       } else {
         this.capturePristineEl.classList.add('broken');
         this.capturePristineEl.textContent = `CATCH CHANCE: ${capture.currentChancePct}% · TYPOS: ${capture.totalTypos} — PERFECT WORDS BOOST %!`;

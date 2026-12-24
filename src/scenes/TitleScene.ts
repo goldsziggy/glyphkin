@@ -38,7 +38,7 @@ const FALLBACK_MANUAL_PAGES: ManualPage[] = [
   },
   {
     title: 'Soul-Binding & Pristine Bonds',
-    body: 'Lower a wild Glyphkin to 30% HP or less, then type CATCH to begin the 3-word Soul-Binding ritual inside the shrinking ring. Finish all three words with zero typos to forge a shimmering Pristine Bond (+5% Speed)!',
+    body: 'Lower a wild Glyphkin to 30% HP or less, then type CATCH to begin the 3-word Soul-Binding ritual inside the shrinking ring. Finish all three words with zero typos for a 33% chance to forge a shimmering Shiny Pristine Bond (+5% Speed)!',
     voClip: 'manual_p3',
   },
   {

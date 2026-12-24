@@ -219,4 +219,6 @@ export interface BattleInitPayload {
   trainerId?: string;
   encounterRank?: EncounterRank;
   skipPreBattleTaunt?: boolean;
+  /** 0 for first encounter, 1+ for progressively harder & higher-level rematches */
+  rematchTier?: number;
 }
