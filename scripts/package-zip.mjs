@@ -1,7 +1,7 @@
-#!/usr/bin/env node
 /**
  * Glyphkin Standalone Sideload Zip Packager
- * Audits dist/web/ for offline standalone compliance and writes dist/glyphkin.zip.
+ * Audits dist/web/ for offline standalone compliance, verifies cold-boot payload < 3.0 MB,
+ * and writes dist/glyphkin.zip.
  */
 
 import fs from 'node:fs';
@@ -15,8 +15,44 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const WEB_DIR = path.join(DIST_DIR, 'web');
 const OUT_ZIP = path.join(DIST_DIR, 'glyphkin.zip');
 
+const COLD_BOOT_BUDGET_BYTES = 3.0 * 1024 * 1024;
+const TOTAL_ZIP_TARGET_BYTES = 22.0 * 1024 * 1024;
 const REQUIRED_FILES = ['index.html', 'manifest.json', 'manual.json'];
 const SCAN_EXTENSIONS = new Set(['.html', '.css', '.js']);
+
+const COLD_BOOT_MONSTER_IDS = [
+  'gk_001',
+  'gk_004',
+  'gk_007',
+  'gk_121',
+  'gk_124',
+];
+
+const COLD_BOOT_CORE_SFX = [
+  'key_thock',
+  'key_thock_alt',
+  'combo_chime',
+  'typo_thud',
+  'parry_clink',
+  'binding_pulse',
+  'capture_fanfare',
+  'hit_ember',
+  'hit_tide',
+  'hit_volt',
+  'hit_terra',
+  'hit_gloom',
+  'ui_click',
+];
+
+const COLD_BOOT_SHARED_ASSETS = [
+  'assets/backgrounds/title_panorama.webp',
+  'assets/world/map_home_row_meadows.webp',
+  'assets/backgrounds/home_row_meadows_battle.webp',
+  'assets/tiles/living_world_tiles.webp',
+  'assets/tiles/living_world_tiles.json',
+  'assets/vfx/elemental_fx.webp',
+  'assets/vfx/aether_poise_fx.webp',
+];
 
 const FORBIDDEN_PATTERNS = [
   { label: 'external <script src="http...">', regex: /<script\b[^>]*\bsrc\s*=\s*["']https?:\/\//i },
@@ -75,6 +111,67 @@ function isAllowedUrl(urlStr) {
 
 function stripLicenseComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+function measureColdBootPayload(indexHtml) {
+  const countedPaths = new Set();
+  let codeBytes = 0;
+  let coreAssetBytes = 0;
+
+  const addFile = (relPath, bucket) => {
+    const normalized = relPath.replace(/^\.\//, '').replace(/\\/g, '/');
+    if (countedPaths.has(normalized)) return;
+    const fullPath = path.join(WEB_DIR, normalized);
+    if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) return;
+    countedPaths.add(normalized);
+    const bytes = fs.statSync(fullPath).size;
+    if (bucket === 'code') codeBytes += bytes;
+    else coreAssetBytes += bytes;
+  };
+
+  // Initial document + entry JS/CSS bundles referenced in index.html
+  addFile('index.html', 'code');
+  const assetRefs = indexHtml.match(/(?:src|href)\s*=\s*["'](\.\/[^"']+)["']/gi) || [];
+  for (const ref of assetRefs) {
+    const m = ref.match(/["'](\.\/[^"']+)["']/);
+    if (m && m[1]) {
+      addFile(m[1], 'code');
+    }
+  }
+
+  // Include all initial built JS/CSS assets under dist/web/assets/
+  const assetsDir = path.join(WEB_DIR, 'assets');
+  if (fs.existsSync(assetsDir)) {
+    for (const entry of fs.readdirSync(assetsDir, { withFileTypes: true })) {
+      if (entry.isFile() && /\.(js|css)$/i.test(entry.name)) {
+        addFile(`assets/${entry.name}`, 'code');
+      }
+    }
+  }
+
+  // Shared cold-boot world/VFX images
+  for (const rel of COLD_BOOT_SHARED_ASSETS) {
+    addFile(rel, 'asset');
+  }
+
+  // Cold-boot monster atlases (5 Home-Row Stage-1 starters; Pristine remapped at runtime, zero _pristine.webp!)
+  for (const id of COLD_BOOT_MONSTER_IDS) {
+    addFile(`assets/monsters/${id}.webp`, 'asset');
+    addFile(`assets/monsters/${id}.json`, 'asset');
+  }
+
+  // Preloaded core typing & battle SFX
+  for (const sfxId of COLD_BOOT_CORE_SFX) {
+    addFile(`assets/audio/sfx/${sfxId}.ogg`, 'asset');
+  }
+
+  const totalBytes = codeBytes + coreAssetBytes;
+  return {
+    codeBytes,
+    coreAssetBytes,
+    totalBytes,
+    fileCount: countedPaths.size,
+  };
 }
 
 function auditDistWeb() {
@@ -148,6 +245,30 @@ function auditDistWeb() {
     );
   }
 
+  // 3b) Enforce zero on-disk _pristine.webp files (v2.0 runtime Pristine palette remapping)
+  const pristineFiles = allFiles
+    .map((fp) => path.relative(WEB_DIR, fp).replace(/\\/g, '/'))
+    .filter((rel) => /_pristine\.webp$/i.test(rel));
+  if (pristineFiles.length > 0) {
+    throw new Error(
+      `Audit failed: found ${pristineFiles.length} deprecated *_pristine.webp file(s) in dist/web/ (Pristine is now runtime-remapped):\n  - ${pristineFiles.slice(0, 10).join('\n  - ')}`
+    );
+  }
+
+  // 4) Cold-boot payload audit (must stay < 3.0 MB)
+  const coldBoot = measureColdBootPayload(indexHtml);
+  const codeMb = (coldBoot.codeBytes / (1024 * 1024)).toFixed(2);
+  const assetKb = (coldBoot.coreAssetBytes / 1024).toFixed(1);
+  const totalMb = (coldBoot.totalBytes / (1024 * 1024)).toFixed(2);
+  console.log(
+    `[glyphkin:package-zip] Cold-boot payload: ${totalMb} MB / 3.00 MB budget (JS/CSS: ${codeMb} MB, core assets: ${assetKb} KB across ${coldBoot.fileCount} files).`
+  );
+  if (coldBoot.totalBytes >= COLD_BOOT_BUDGET_BYTES) {
+    throw new Error(
+      `Audit failed: cold-boot payload (${totalMb} MB) exceeds 3.00 MB budget.`
+    );
+  }
+
   return allFiles.length;
 }
 
@@ -181,8 +302,15 @@ async function main() {
   const totalBytes = await createZipArchive();
   const sizeMb = (totalBytes / (1024 * 1024)).toFixed(2);
 
-  console.log('[glyphkin:package-zip] Audit passed (zero external CDN URLs, relative ./ paths verified).');
-  console.log(`[glyphkin:package-zip] Packed ${fileCount} files -> ${OUT_ZIP} (${sizeMb} MB)`);
+  console.log('[glyphkin:package-zip] Audit passed (zero external CDN URLs, zero _pristine.webp files, relative ./ paths verified).');
+  console.log(`[glyphkin:package-zip] Packed ${fileCount} files -> ${OUT_ZIP} (${sizeMb} MB / 22.00 MB target)`);
+  if (totalBytes >= TOTAL_ZIP_TARGET_BYTES) {
+    console.warn(
+      `[glyphkin:package-zip] WARNING: total zip size (${sizeMb} MB) exceeds 22.00 MB v2.0 target budget!`
+    );
+  } else {
+    console.log(`[glyphkin:package-zip] Total zip budget PASS (${sizeMb} MB < 22.00 MB).`);
+  }
 }
 
 main().catch((err) => {

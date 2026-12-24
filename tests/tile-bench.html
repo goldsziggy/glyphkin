@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Glyphkin v2.0 — 6-Biome Living Overworld Tile & Choreography QA Bench</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px 18px 28px;
+      background: #121822;
+      color: #f6f1e3;
+      font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: #1c2534;
+      border: 2px solid #c99d56;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 19px;
+      color: #fff2a6;
+      letter-spacing: 0.03em;
+    }
+    .sub {
+      font-size: 12px;
+      color: #a6b5c8;
+      margin-top: 3px;
+    }
+    .telemetry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .metric {
+      background: #111822;
+      border: 1.5px solid #3d495e;
+      border-radius: 7px;
+      padding: 5px 10px;
+      min-width: 92px;
+    }
+    .metric .label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #8fa3bd;
+    }
+    .metric .val {
+      font-family: Consolas, monospace;
+      font-size: 15px;
+      font-weight: 800;
+      color: #92d457;
+    }
+    .metric.gold .val { color: #ffd257; }
+    .metric.cyan .val { color: #68e1d2; }
+    .metric.violet .val { color: #ccb5fa; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    button {
+      background: #233044;
+      color: #f6f1e3;
+      border: 1.5px solid #57667f;
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { border-color: #c99d56; }
+    button.active {
+      background: #1f4d36;
+      border-color: #65b54a;
+      color: #c2eb72;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(340px, 1fr));
+      gap: 12px;
+    }
+    .grid.single {
+      grid-template-columns: minmax(520px, 920px);
+      justify-content: center;
+    }
+    @media (max-width: 1120px) {
+      .grid { grid-template-columns: repeat(2, minmax(300px, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: #1a2331;
+      border: 2px solid #3d495e;
+      border-radius: 9px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 11px;
+      background: #141c27;
+      border-bottom: 1px solid #2e3b4e;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff2a6;
+    }
+    .card-tag {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #253348;
+      color: #d3dde8;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #101620;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .card-foot {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 10px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: #a6b5c8;
+      background: #141c27;
+      border-top: 1px solid #2e3b4e;
+    }
+    #atlasPanel {
+      display: none;
+      margin-top: 14px;
+      background: #1a2331;
+      border: 2px solid #c99d56;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    #atlasPanel.open { display: block; }
+    .atlas-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .atlas-cell {
+      background: #111822;
+      border: 1px solid #35445a;
+      border-radius: 6px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .atlas-cell canvas {
+      width: 48px;
+      height: 48px;
+      background: repeating-conic-gradient(#1f2a38 0% 25%, #161f2b 0% 50%) 50% / 12px 12px;
+      border-radius: 4px;
+    }
+    .atlas-cell span {
+      font-family: Consolas, monospace;
+      font-size: 10px;
+      color: #d3dde8;
+      text-align: center;
+      word-break: break-all;
+    }
+    .err {
+      padding: 16px;
+      background: #471c22;
+      border: 2px solid #e86238;
+      border-radius: 8px;
+      color: #fff2e8;
+      font-family: Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Glyphkin v2.0 — 6-Biome Living Overworld Tile & Choreography QA Bench</h1>
+      <div class="sub">
+        CC0-1.0 + Custom 48×48 Lossless WebP Atlas · 5 FPS Diagonal Wind Wave · 6 FPS Water/Props · 0→90→220→380ms Reactive Grass & Spores · Move cursor over any vignette to part grass & create ripples!
+      </div>
+    </div>
+    <div class="telemetry">
+      <div class="metric"><div class="label">FPS</div><div class="val" id="mFps">--</div></div>
+      <div class="metric"><div class="label">Frame Time</div><div class="val" id="mFrameMs">-- ms</div></div>
+      <div class="metric gold"><div class="label">Rustles</div><div class="val" id="mRustles">0</div></div>
+      <div class="metric cyan"><div class="label">Ripples</div><div class="val" id="mRipples">0</div></div>
+      <div class="metric violet"><div class="label">Atlas Size</div><div class="val" id="mAtlasKb">-- KB</div></div>
+    </div>
+  </header>
+
+  <div class="toolbar" id="toolbar">
+    <button class="active" data-view="all">All 6 Biomes</button>
+    <button data-view="HomeRowMeadows">1. Home-Row Meadows</button>
+    <button data-view="CanopyReach">2. Canopy Reach</button>
+    <button data-view="SunkenCaverns">3. Sunken Caverns</button>
+    <button data-view="TwinPeakCitadel">4. Twin-Peak Citadel</button>
+    <button data-view="ClockworkFoundry">5. Clockwork Foundry</button>
+    <button data-view="InkwellAbyss">6. Inkwell Abyss</button>
+    <button id="btnPause">Pause</button>
+    <button id="btnAtlas">Inspect All 93 Frames</button>
+  </div>
+
+  <div id="errorHost"></div>
+  <div class="grid" id="biomeGrid"></div>
+
+  <section id="atlasPanel">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong style="color:#fff2a6;" id="atlasTitle">Atlas Frame Inspector</strong>
+      <span style="font-size:12px;color:#a6b5c8;">16×16 Native → 48×48 (3× Nearest-Neighbor) · Warm 64-Color Master Palette · #1C222D Outline</span>
+    </div>
+    <div class="atlas-grid" id="atlasGrid"></div>
+  </section>
+
+  <script>
+    const TILE = 48;
+    const VIEW_W = 432; // 9 tiles wide
+    const VIEW_H = 270; // ~5.6 tiles tall
+
+    const WATER_FRAMES = ['water_0', 'water_1', 'water_2', 'water_3'];
+    const SHORE_FRAMES = ['shore_foam_0', 'shore_foam_1', 'shore_foam_2', 'shore_foam_3'];
+    const BRIDGE_FOAM_FRAMES = ['bridge_foam_0', 'bridge_foam_1', 'bridge_foam_2', 'bridge_foam_3'];
+    const INK_TIDE_FRAMES = ['ink_tide_0', 'ink_tide_1', 'ink_tide_2', 'ink_tide_3'];
+    const GRASS_IDLE = ['grass_idle_0', 'grass_idle_1', 'grass_idle_2', 'grass_idle_3'];
+    const SPORE_IDLE = ['spore_shroom_idle_0', 'spore_shroom_idle_1', 'spore_shroom_idle_2'];
+    const FLOWER_FRAMES = ['flower_0', 'flower_1', 'flower_2', 'flower_3'];
+    const CANOPY_FRAMES = ['canopy_leaf_0', 'canopy_leaf_1', 'canopy_leaf_2'];
+    const BANNER_FRAMES = ['serif_banner_0', 'serif_banner_1', 'serif_banner_2', 'serif_banner_3'];
+    const KEYCAP_GLINT = ['keycap_glint_0', 'keycap_glint_1', 'keycap_glint_2'];
+    const RIPPLE_FRAMES = ['ripple_ring_0', 'ripple_ring_1', 'ripple_ring_2'];
+    const RUNE_RIPPLE_FRAMES = ['rune_ripple_0', 'rune_ripple_1', 'rune_ripple_2'];
+    const PARTICLE_FRAMES = ['leaf_blade_0', 'leaf_blade_1', 'pollen_dot'];
+    const LANTERN_FRAMES = ['lantern_0', 'lantern_1'];
+    const VANE_FRAMES = ['weathervane_0', 'weathervane_1', 'weathervane_2', 'weathervane_3'];
+    const MAGMA_FRAMES = ['magma_vent_0', 'magma_vent_1', 'magma_vent_2', 'magma_vent_3'];
+    const TORCH_FRAMES = ['wall_torch_0', 'wall_torch_1', 'wall_torch_2', 'wall_torch_3'];
+    const GEAR_FRAMES = ['brass_gear_0', 'brass_gear_1', 'brass_gear_2', 'brass_gear_3'];
+    const STEAM_FRAMES = ['steam_puff_0', 'steam_puff_1', 'steam_puff_2'];
+
+    const BIOME_SPECS = [
+      {
+        id: 'HomeRowMeadows',
+        title: 'Act 1 · Home-Row Meadows',
+        tag: 'A S D F · 6 FPS Creek · Reactive Grass',
+        bg: '#5da645',
+        accent: '#65b54a',
+      },
+      {
+        id: 'CanopyReach',
+        title: 'Act 2 · Canopy Reach',
+        tag: 'Canopy Wind Wave · Weathervanes · Pond',
+        bg: '#3b7c48',
+        accent: '#62bfe5',
+      },
+      {
+        id: 'SunkenCaverns',
+        title: 'Act 3 · Sunken Caverns',
+        tag: 'Magma Vents · Spore Puff · Cavern River',
+        bg: '#2c2738',
+        accent: '#f7933b',
+      },
+      {
+        id: 'TwinPeakCitadel',
+        title: 'Act 4 · Twin-Peak Citadel',
+        tag: 'Serif Banners · Wall Torches · Alpine Gorge',
+        bg: '#4b5a70',
+        accent: '#ffd257',
+      },
+      {
+        id: 'ClockworkFoundry',
+        title: 'Act 5 · Clockwork Foundry',
+        tag: 'Brass Gears · Steam Puffs · Catwalk Tufts',
+        bg: '#3c2e24',
+        accent: '#dcad52',
+      },
+      {
+        id: 'InkwellAbyss',
+        title: 'Act 6 · Inkwell Abyss',
+        tag: 'Ink-Tide Floor · Rune Ripples · Abyssal Spores',
+        bg: '#16122a',
+        accent: '#9d7de6',
+      },
+    ];
+
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Failed to load image: ' + url));
+        img.src = url;
+      });
+    }
+
+    async function loadMonster(id, name) {
+      const [img, json] = await Promise.all([
+        loadImage(`../public/assets/monsters/${id}.webp`),
+        fetch(`../public/assets/monsters/${id}.json`).then((r) => r.json()),
+      ]);
+      const frame = json.frames.idle?.frame ?? { x: 2, y: 2, w: 64, h: 64 };
+      return { id, name, img, frame };
+    }
+
+    function createBiomeStage(spec, monsters) {
+      const reactive = [];
+      const particles = [];
+      const ripples = [];
+      const waterZones = [];
+      const props = [];
+      const keycaps = [];
+
+      const addReactive = (x, y, kind) => {
+        reactive.push({
+          x, y, kind,
+          tileX: Math.floor(x / TILE),
+          tileY: Math.floor(y / TILE),
+          timerMs: 0,
+          kickDir: 1,
+          cooldownMs: 0,
+        });
+      };
+
+      if (spec.id === 'HomeRowMeadows') {
+        // Keycap stepping stones A S D F
+        ['A', 'S', 'D', 'F'].forEach((k, i) => {
+          keycaps.push({ x: 52 + i * 52, y: 120, key: k, stagger: i * 300 });
+        });
+        // Tall grass patches around west & east clearings
+        for (let gx = 46; gx <= 198; gx += 38) {
+          addReactive(gx, 184, 'grass');
+          addReactive(gx + 10, 224, 'grass');
+        }
+        for (let gx = 326; gx <= 402; gx += 38) {
+          addReactive(gx, 178, 'grass');
+          addReactive(gx - 8, 222, 'grass');
+        }
+        waterZones.push({ x: 266, y: 135, rx: 42, ry: 135, astral: false });
+      } else if (spec.id === 'CanopyReach') {
+        for (let gx = 48; gx <= 230; gx += 42) {
+          addReactive(gx, 172, 'grass');
+          addReactive(gx + 14, 218, 'grass');
+        }
+        waterZones.push({ x: 344, y: 186, rx: 64, ry: 48, astral: false });
+      } else if (spec.id === 'SunkenCaverns') {
+        for (let gx = 54; gx <= 192; gx += 44) {
+          addReactive(gx, 170, 'spore');
+          addReactive(gx + 16, 218, 'spore');
+        }
+        for (let gx = 318; gx <= 394; gx += 44) {
+          addReactive(gx, 184, 'spore');
+        }
+        waterZones.push({ x: 256, y: 140, rx: 40, ry: 120, astral: false });
+      } else if (spec.id === 'TwinPeakCitadel') {
+        for (let gx = 48; gx <= 186; gx += 42) {
+          addReactive(gx, 176, 'grass');
+          addReactive(gx + 12, 222, 'grass');
+        }
+        waterZones.push({ x: 280, y: 162, rx: 46, ry: 85, astral: false });
+      } else if (spec.id === 'ClockworkFoundry') {
+        for (let gx = 56; gx <= 212; gx += 42) {
+          addReactive(gx, 188, 'grass');
+          addReactive(gx + 14, 228, 'grass');
+        }
+        waterZones.push({ x: 356, y: 204, rx: 46, ry: 34, astral: false });
+      } else if (spec.id === 'InkwellAbyss') {
+        for (let gx = 64; gx <= 196; gx += 44) {
+          addReactive(gx, 198, 'spore');
+        }
+        for (let gx = 290; gx <= 380; gx += 44) {
+          addReactive(gx, 198, 'spore');
+        }
+        // Entire central astral ink floor triggers rune ripples!
+        waterZones.push({ x: 216, y: 148, rx: 190, ry: 95, astral: true });
+      }
+
+      // Live roaming Ashkit, Saladon, and Flaskit cruising smoothly through grass & water banks!
+      const actors = monsters.map((m, idx) => ({
+        monster: m,
+        phase: idx * 2.1 + BIOME_SPECS.findIndex((b) => b.id === spec.id) * 0.7,
+        x: 90 + idx * 120,
+        y: 165 + (idx % 2) * 42,
+        vx: 48,
+        vy: 0,
+        speed: 0.75 + idx * 0.18,
+        centerX: idx === 0 ? 132 : idx === 1 ? 268 : 216,
+        centerY: idx === 0 ? 196 : idx === 1 ? 156 : 186,
+        rx: idx === 0 ? 92 : idx === 1 ? 104 : 148,
+        ry: idx === 0 ? 34 : idx === 1 ? 48 : 36,
+        rippleNextMs: 0,
+      }));
+
+      return {
+        spec,
+        reactive,
+        particles,
+        ripples,
+        waterZones,
+        props,
+        keycaps,
+        actors,
+        pointer: { active: false, x: 0, y: 0, px: 0, py: 0, rippleNextMs: 0 },
+        rustles: 0,
+        rippleCount: 0,
+        canvas: null,
+        ctx: null,
+        footEl: null,
+      };
+    }
+
+    async function boot() {
+      const errorHost = document.getElementById('errorHost');
+      try {
+        const atlasResp = await fetch('../public/assets/tiles/living_world_tiles.webp');
+        if (!atlasResp.ok) throw new Error('Could not fetch living_world_tiles.webp');
+        const atlasBlob = await atlasResp.blob();
+        const atlasKb = (atlasBlob.size / 1024).toFixed(2);
+        const atlasUrl = URL.createObjectURL(atlasBlob);
+
+        const [atlasImg, atlasJson, ashkit, saladon, flaskit] = await Promise.all([
+          loadImage(atlasUrl),
+          fetch('../public/assets/tiles/living_world_tiles.json').then((r) => r.json()),
+          loadMonster('gk_001', 'Ashkit'),
+          loadMonster('gk_010', 'Saladon'),
+          loadMonster('gk_004', 'Flaskit'),
+        ]);
+
+        const frameNames = Object.keys(atlasJson.frames);
+        document.getElementById('mAtlasKb').textContent = `${atlasKb} KB (${frameNames.length}f)`;
+
+        const drawFrame = (ctx, name, cx, cy, opts = {}) => {
+          const entry = atlasJson.frames[name];
+          if (!entry) return;
+          const f = entry.frame;
+          const scale = opts.scale ?? 1;
+          const ox = opts.ox ?? 0.5;
+          const oy = opts.oy ?? 0.5;
+          const w = f.w * scale;
+          const h = f.h * scale;
+          ctx.save();
+          ctx.translate(Math.round(cx), Math.round(cy));
+          if (opts.angleDeg) ctx.rotate((opts.angleDeg * Math.PI) / 180);
+          if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+          ctx.drawImage(atlasImg, f.x, f.y, f.w, f.h, -w * ox, -h * oy, w, h);
+          ctx.restore();
+        };
+
+        // Populate Atlas Frame Inspector
+        const atlasGrid = document.getElementById('atlasGrid');
+        document.getElementById('atlasTitle').textContent =
+          `Atlas Frame Inspector — ${frameNames.length} Named Frames (${atlasKb} KB Lossless WebP)`;
+        for (const name of frameNames) {
+          const cell = document.createElement('div');
+          cell.className = 'atlas-cell';
+          const c = document.createElement('canvas');
+          c.width = 48;
+          c.height = 48;
+          const cctx = c.getContext('2d');
+          cctx.imageSmoothingEnabled = false;
+          const f = atlasJson.frames[name].frame;
+          cctx.drawImage(atlasImg, f.x, f.y, f.w, f.h, (48 - f.w) / 2, (48 - f.h) / 2, f.w, f.h);
+          const lbl = document.createElement('span');
+          lbl.textContent = name;
+          cell.appendChild(c);
+          cell.appendChild(lbl);
+          atlasGrid.appendChild(cell);
+        }
+
+        // Build 6 biome cards
+        const gridEl = document.getElementById('biomeGrid');
+        const stages = BIOME_SPECS.map((spec) => createBiomeStage(spec, [ashkit, saladon, flaskit]));
+        for (const st of stages) {
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.dataset.biome = st.spec.id;
+
+          const head = document.createElement('div');
+          head.className = 'card-head';
+          head.innerHTML = `<span class="card-title">${st.spec.title}</span><span class="card-tag">${st.spec.tag}</span>`;
+
+          const wrap = document.createElement('div');
+          wrap.className = 'canvas-wrap';
+          const canvas = document.createElement('canvas');
+          canvas.width = VIEW_W;
+          canvas.height = VIEW_H;
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = false;
+          wrap.appendChild(canvas);
+
+          canvas.addEventListener('pointermove', (ev) => {
+            const rect = canvas.getBoundingClientRect();
+            const nx = ((ev.clientX - rect.left) / rect.width) * VIEW_W;
+            const ny = ((ev.clientY - rect.top) / rect.height) * VIEW_H;
+            st.pointer.px = st.pointer.active ? st.pointer.x : nx;
+            st.pointer.py = st.pointer.active ? st.pointer.y : ny;
+            st.pointer.x = nx;
+            st.pointer.y = ny;
+            st.pointer.active = true;
+          });
+          canvas.addEventListener('pointerleave', () => {
+            st.pointer.active = false;
+          });
+
+          const foot = document.createElement('div');
+          foot.className = 'card-foot';
+          foot.textContent = 'Rustles: 0 · Ripples: 0';
+
+          card.appendChild(head);
+          card.appendChild(wrap);
+          card.appendChild(foot);
+          gridEl.appendChild(card);
+
+          st.canvas = canvas;
+          st.ctx = ctx;
+          st.footEl = foot;
+          st.cardEl = card;
+        }
+
+        // View tabs & controls
+        let activeView = 'all';
+        let paused = false;
+        const toolbar = document.getElementById('toolbar');
+        toolbar.addEventListener('click', (ev) => {
+          const btn = ev.target.closest('button');
+          if (!btn) return;
+          if (btn.id === 'btnPause') {
+            paused = !paused;
+            btn.textContent = paused ? 'Resume' : 'Pause';
+            btn.classList.toggle('active', paused);
+            return;
+          }
+          if (btn.id === 'btnAtlas') {
+            const panel = document.getElementById('atlasPanel');
+            panel.classList.toggle('open');
+            btn.classList.toggle('active', panel.classList.contains('open'));
+            return;
+          }
+          if (btn.dataset.view) {
+            activeView = btn.dataset.view;
+            for (const b of toolbar.querySelectorAll('button[data-view]')) {
+              b.classList.toggle('active', b === btn);
+            }
+            gridEl.classList.toggle('single', activeView !== 'all');
+            for (const st of stages) {
+              st.cardEl.style.display = activeView === 'all' || activeView === st.spec.id ? '' : 'none';
+            }
+          }
+        });
+
+        let totalRustles = 0;
+        let totalRipples = 0;
+
+        function triggerBurst(st, x, y, kickDir, isSpore) {
+          const count = 2 + (Math.floor(x + y) & 1);
+          for (let i = 0; i < count; i++) {
+            if (st.particles.length >= 64) st.particles.shift();
+            st.particles.push({
+              x: x + (Math.random() - 0.5) * 14,
+              y: y - 10 - Math.random() * 8,
+              vx: kickDir * (20 + Math.random() * 26) + (Math.random() - 0.5) * 14,
+              vy: -38 + Math.random() * 8,
+              ageMs: 0,
+              durMs: 310 + Math.random() * 70,
+              rot: (Math.random() - 0.5) * 40,
+              rotSpd: kickDir * (140 + Math.random() * 140),
+              frame: isSpore ? 'pollen_dot' : PARTICLE_FRAMES[i === count - 1 ? 2 : i & 1],
+            });
+          }
+        }
+
+        function triggerRipple(st, x, y, astral) {
+          if (st.ripples.length >= 24) st.ripples.shift();
+          st.ripples.push({ x, y, ageMs: 0, astral });
+          st.rippleCount++;
+          totalRipples++;
+        }
+
+        function updateStage(st, timeMs, dtSec) {
+          const dtMs = dtSec * 1000;
+          const t = timeMs * 0.001;
+
+          // Move roaming Ashkit, Saladon, Flaskit smoothly along figure-8 / oval paths
+          const movers = [];
+          for (const a of st.actors) {
+            const prevX = a.x;
+            const prevY = a.y;
+            const ang = t * a.speed + a.phase;
+            a.x = a.centerX + Math.cos(ang) * a.rx;
+            a.y = a.centerY + Math.sin(ang * 1.5) * a.ry;
+            a.vx = (a.x - prevX) / Math.max(0.001, dtSec);
+            a.vy = (a.y - prevY) / Math.max(0.001, dtSec);
+            movers.push(a);
+          }
+          if (st.pointer.active) {
+            const pvx = (st.pointer.x - st.pointer.px) / Math.max(0.001, dtSec);
+            const pvy = (st.pointer.y - st.pointer.py) / Math.max(0.001, dtSec);
+            st.pointer.px = st.pointer.x;
+            st.pointer.py = st.pointer.y;
+            movers.push({
+              x: st.pointer.x,
+              y: st.pointer.y,
+              vx: pvx,
+              vy: pvy,
+              rippleNextMs: st.pointer.rippleNextMs,
+              isPointer: true,
+            });
+          }
+
+          // Entity-reactive grass & spores (0 -> 90 -> 220 -> 380ms)
+          for (const tile of st.reactive) {
+            if (tile.cooldownMs > 0) tile.cooldownMs = Math.max(0, tile.cooldownMs - dtMs);
+            if (tile.timerMs > 0) {
+              tile.timerMs += dtMs;
+              if (tile.timerMs >= 380) tile.timerMs = 0;
+            }
+            if (tile.cooldownMs <= 0) {
+              for (const m of movers) {
+                if (m.vx * m.vx + m.vy * m.vy <= 16) continue;
+                const dx = tile.x - m.x;
+                const dy = tile.y - m.y;
+                if (dx * dx + dy * dy <= 26 * 26) {
+                  tile.timerMs = 0.001;
+                  tile.kickDir = m.vx >= 0 ? 1 : -1;
+                  tile.cooldownMs = 190;
+                  st.rustles++;
+                  totalRustles++;
+                  triggerBurst(st, tile.x, tile.y, tile.kickDir, tile.kind === 'spore');
+                  break;
+                }
+              }
+            }
+          }
+
+          // Step-ripples near water banks & Abyssal ink floors
+          for (const m of movers) {
+            if (m.vx * m.vx + m.vy * m.vy <= 16) continue;
+            const nextAt = m.isPointer ? st.pointer.rippleNextMs : m.rippleNextMs;
+            if (timeMs < nextAt) continue;
+            for (const z of st.waterZones) {
+              const nx = (m.x - z.x) / z.rx;
+              const ny = (m.y - z.y) / z.ry;
+              if (nx * nx + ny * ny <= 1.0) {
+                if (m.isPointer) st.pointer.rippleNextMs = timeMs + 260;
+                else m.rippleNextMs = timeMs + 340;
+                triggerRipple(st, m.x, m.y, z.astral);
+                break;
+              }
+            }
+          }
+
+          // Update burst particles (0-90ms burst -> 90-220ms drift -> 220-380ms recycle)
+          for (let i = st.particles.length - 1; i >= 0; i--) {
+            const p = st.particles[i];
+            p.ageMs += dtMs;
+            if (p.ageMs >= p.durMs) {
+              st.particles.splice(i, 1);
+              continue;
+            }
+            if (p.ageMs <= 90) {
+              p.vy += 288 * dtSec;
+            } else {
+              p.vx += 24 * dtSec;
+              p.vy += 120 * dtSec;
+            }
+            p.x += p.vx * dtSec;
+            p.y += p.vy * dtSec;
+            p.rot += p.rotSpd * dtSec;
+          }
+
+          // Update concentric step ripples (12px -> 34px over 450ms)
+          for (let i = st.ripples.length - 1; i >= 0; i--) {
+            const r = st.ripples[i];
+            r.ageMs += dtMs;
+            if (r.ageMs >= 450) st.ripples.splice(i, 1);
+          }
+        }
+
+        function renderStage(st, timeMs) {
+          const ctx = st.ctx;
+          const t = timeMs * 0.001;
+          const waterIdx = Math.floor(timeMs / 166) & 3;
+          const windClock = t * 5.0;
+
+          ctx.fillStyle = st.spec.bg;
+          ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+          // 1. Ground Biome Layer
+          if (st.spec.id === 'HomeRowMeadows') {
+            // Terraced cliff north rim + stairs
+            for (let x = 24; x < VIEW_W; x += TILE) {
+              drawFrame(ctx, x === 120 ? 'cliff_stairs' : 'cliff_ledge_top', x, 24);
+              if (x !== 120) drawFrame(ctx, 'cliff_ledge_face', x, 64);
+            }
+            // Dojo roof eaves accent top-left
+            drawFrame(ctx, 'dojo_roof_tile', 24, 24);
+            drawFrame(ctx, 'dojo_roof_tile', 72, 24);
+
+            // 3x3 CC0 rounded dirt path clearing
+            const px0 = 56, py0 = 104;
+            drawFrame(ctx, 'dirt_corner_nw', px0, py0);
+            drawFrame(ctx, 'dirt_edge_n', px0 + TILE, py0);
+            drawFrame(ctx, 'dirt_edge_n', px0 + TILE * 2, py0);
+            drawFrame(ctx, 'dirt_corner_ne', px0 + TILE * 3, py0);
+            drawFrame(ctx, 'dirt_corner_sw', px0, py0 + TILE);
+            drawFrame(ctx, 'dirt_edge_s', px0 + TILE, py0 + TILE);
+            drawFrame(ctx, 'dirt_edge_s', px0 + TILE * 2, py0 + TILE);
+            drawFrame(ctx, 'dirt_corner_se', px0 + TILE * 3, py0 + TILE);
+
+            // 6 FPS Sparkling Creek + Shore Foam + Wooden Bridge + Bridge-Post Foam
+            for (let y = 24; y < VIEW_H + 24; y += TILE) {
+              drawFrame(ctx, WATER_FRAMES[waterIdx], 266, y);
+              drawFrame(ctx, SHORE_FRAMES[waterIdx], 238, y, { alpha: 0.85 });
+            }
+            drawFrame(ctx, 'bridge_plank', 266, 120);
+            drawFrame(ctx, BRIDGE_FOAM_FRAMES[waterIdx], 266, 94, { alpha: 0.92 });
+            drawFrame(ctx, BRIDGE_FOAM_FRAMES[(waterIdx + 2) & 3], 266, 152, { alpha: 0.92 });
+
+            // Carved Home-Row Keycap Stepping Stones (A S D F) + 2.4s Staggered +300ms Glints
+            const cycle = timeMs % 2400;
+            for (const k of st.keycaps) {
+              drawFrame(ctx, `keycap_${k.key}`, k.x, k.y);
+              const local = cycle - k.stagger;
+              if (local >= 0 && local < 420) {
+                const gf = local < 140 ? 0 : local < 280 ? 1 : 2;
+                drawFrame(ctx, KEYCAP_GLINT[gf], k.x, k.y, { alpha: gf === 1 ? 0.96 : 0.72 });
+              }
+            }
+          } else if (st.spec.id === 'CanopyReach') {
+            // Treetop bridge planks + pond shimmer
+            for (let x = 24; x < VIEW_W; x += TILE) {
+              drawFrame(ctx, 'bridge_plank', x, 118);
+            }
+            for (let gx = 320; gx <= 368; gx += TILE) {
+              for (let gy = 172; gy <= 212; gy += 40) {
+                drawFrame(ctx, WATER_FRAMES[waterIdx], gx, gy);
+              }
+            }
+            drawFrame(ctx, SHORE_FRAMES[waterIdx], 344, 156);
+          } else if (st.spec.id === 'SunkenCaverns') {
+            for (let x = 24; x < VIEW_W; x += TILE) {
+              drawFrame(ctx, x === 168 ? 'cliff_stairs' : 'cliff_ledge_face', x, 36);
+            }
+            // Subterranean river + bridge + magma vents
+            for (let y = 72; y < VIEW_H + 24; y += TILE) {
+              drawFrame(ctx, WATER_FRAMES[waterIdx], 256, y);
+            }
+            drawFrame(ctx, 'bridge_plank', 256, 128);
+            drawFrame(ctx, BRIDGE_FOAM_FRAMES[waterIdx], 256, 158);
+            drawFrame(ctx, MAGMA_FRAMES[waterIdx], 108, 108);
+            drawFrame(ctx, MAGMA_FRAMES[(waterIdx + 2) & 3], 362, 108);
+          } else if (st.spec.id === 'TwinPeakCitadel') {
+            for (let x = 24; x < VIEW_W; x += TILE) {
+              drawFrame(ctx, x === 168 ? 'cliff_stairs' : 'cliff_ledge_face', x, 36);
+            }
+            for (let y = 72; y < VIEW_H + 24; y += TILE) {
+              drawFrame(ctx, WATER_FRAMES[waterIdx], 280, y, { alpha: 0.85 });
+            }
+            drawFrame(ctx, 'bridge_plank', 280, 126);
+            drawFrame(ctx, BRIDGE_FOAM_FRAMES[waterIdx], 280, 156);
+          } else if (st.spec.id === 'ClockworkFoundry') {
+            // Riveted gears embedded in foundry floor
+            drawFrame(ctx, GEAR_FRAMES[waterIdx], 88, 118);
+            drawFrame(ctx, GEAR_FRAMES[(4 - waterIdx) & 3], 136, 118);
+            drawFrame(ctx, GEAR_FRAMES[waterIdx], 256, 134);
+            drawFrame(ctx, GEAR_FRAMES[(4 - waterIdx) & 3], 304, 134);
+            drawFrame(ctx, WATER_FRAMES[waterIdx], 356, 204, { alpha: 0.75 });
+            drawFrame(ctx, SHORE_FRAMES[waterIdx], 356, 190, { alpha: 0.8 });
+          } else if (st.spec.id === 'InkwellAbyss') {
+            // Swirling Ink-Tide astral floor across entire sanctuary
+            for (let y = 24; y < VIEW_H + 24; y += TILE) {
+              for (let x = 24; x < VIEW_W + 24; x += TILE) {
+                const f = (waterIdx + ((x + y) & 1)) & 3;
+                drawFrame(ctx, INK_TIDE_FRAMES[f], x, y, { alpha: 0.86 });
+              }
+            }
+          }
+
+          // 2. Ground Concentric Step-Ripples (12px -> 34px over 450ms)
+          for (const r of st.ripples) {
+            const u = r.ageMs / 450;
+            const rf = u < 0.34 ? 0 : u < 0.67 ? 1 : 2;
+            const scale = (12 + 22 * u) / 48;
+            drawFrame(
+              ctx,
+              r.astral ? RUNE_RIPPLE_FRAMES[rf] : RIPPLE_FRAMES[rf],
+              r.x,
+              r.y,
+              { scale, alpha: (1 - u) * 0.92 }
+            );
+          }
+
+          // 3. Y-Sorted Render List (Grass, Spores, Props, Banners, Roaming Ashkit/Saladon/Flaskit)
+          const drawList = [];
+
+          // Biome Signature Sorted Props
+          if (st.spec.id === 'HomeRowMeadows') {
+            drawList.push({ y: 92, fn: () => drawFrame(ctx, LANTERN_FRAMES[waterIdx & 1], 36, 92, { oy: 0.88 }) });
+            drawList.push({ y: 94, fn: () => drawFrame(ctx, 'signpost_wood', 214, 94, { oy: 0.88 }) });
+            drawList.push({ y: 96, fn: () => drawFrame(ctx, LANTERN_FRAMES[(waterIdx + 1) & 1], 332, 96, { oy: 0.88 }) });
+            for (const [fx, fy] of [[42, 152], [198, 154], [356, 146]]) {
+              const phi = windClock + (Math.floor(fx / TILE) * 0.35 + Math.floor(fy / TILE) * 0.2);
+              drawList.push({ y: fy, fn: () => drawFrame(ctx, FLOWER_FRAMES[Math.floor(phi) & 3], fx, fy, { oy: 0.85 }) });
+            }
+          } else if (st.spec.id === 'CanopyReach') {
+            for (const [cx, cy] of [[68, 66], [194, 58], [326, 66], [392, 98]]) {
+              const phi = windClock + (Math.floor(cx / TILE) * 0.35 + Math.floor(cy / TILE) * 0.2);
+              drawList.push({ y: cy, fn: () => drawFrame(ctx, CANOPY_FRAMES[Math.floor(phi) % 3], cx, cy, { oy: 0.8 }) });
+            }
+            drawList.push({ y: 108, fn: () => drawFrame(ctx, VANE_FRAMES[waterIdx], 132, 108, { oy: 0.88 }) });
+            drawList.push({ y: 108, fn: () => drawFrame(ctx, VANE_FRAMES[(waterIdx + 2) & 3], 282, 108, { oy: 0.88 }) });
+          } else if (st.spec.id === 'SunkenCaverns') {
+            drawList.push({ y: 96, fn: () => drawFrame(ctx, LANTERN_FRAMES[waterIdx & 1], 48, 96, { oy: 0.88 }) });
+            drawList.push({ y: 96, fn: () => drawFrame(ctx, LANTERN_FRAMES[(waterIdx + 1) & 1], 208, 96, { oy: 0.88 }) });
+          } else if (st.spec.id === 'TwinPeakCitadel') {
+            for (const [bx, by] of [[78, 98], [164, 98], [354, 98], [404, 98]]) {
+              const phi = windClock + (Math.floor(bx / TILE) * 0.35 + Math.floor(by / TILE) * 0.2);
+              drawList.push({ y: by, fn: () => drawFrame(ctx, BANNER_FRAMES[Math.floor(phi) & 3], bx, by, { oy: 0.88 }) });
+            }
+            drawList.push({ y: 112, fn: () => drawFrame(ctx, TORCH_FRAMES[waterIdx], 226, 112, { oy: 0.88 }) });
+            drawList.push({ y: 112, fn: () => drawFrame(ctx, TORCH_FRAMES[(waterIdx + 2) & 3], 324, 112, { oy: 0.88 }) });
+          } else if (st.spec.id === 'ClockworkFoundry') {
+            drawList.push({ y: 94, fn: () => drawFrame(ctx, STEAM_FRAMES[waterIdx % 3], 188, 94, { oy: 0.85 }) });
+            drawList.push({ y: 94, fn: () => drawFrame(ctx, STEAM_FRAMES[(waterIdx + 1) % 3], 354, 94, { oy: 0.85 }) });
+            drawList.push({ y: 96, fn: () => drawFrame(ctx, TORCH_FRAMES[waterIdx], 44, 96, { oy: 0.88 }) });
+            drawList.push({ y: 96, fn: () => drawFrame(ctx, TORCH_FRAMES[(waterIdx + 1) & 3], 396, 96, { oy: 0.88 }) });
+          } else if (st.spec.id === 'InkwellAbyss') {
+            for (const [bx, by] of [[84, 88], [348, 88]]) {
+              const phi = windClock + (Math.floor(bx / TILE) * 0.35 + Math.floor(by / TILE) * 0.2);
+              drawList.push({ y: by, fn: () => drawFrame(ctx, BANNER_FRAMES[Math.floor(phi) & 3], bx, by, { oy: 0.88 }) });
+            }
+            drawList.push({ y: 90, fn: () => drawFrame(ctx, LANTERN_FRAMES[waterIdx & 1], 216, 90, { oy: 0.88 }) });
+          }
+
+          // Reactive Grass & Spores (sorted by tileFootY)
+          for (const tile of st.reactive) {
+            drawList.push({
+              y: tile.y,
+              fn: () => {
+                let frameName;
+                let angleDeg = 0;
+                if (tile.timerMs > 0) {
+                  const e = tile.timerMs;
+                  const dir = tile.kickDir;
+                  if (e <= 90) {
+                    angleDeg = dir * 11;
+                    frameName = tile.kind === 'spore' ? 'spore_shroom_puff' : dir > 0 ? 'grass_parted_r' : 'grass_parted_l';
+                  } else if (e <= 220) {
+                    angleDeg = dir * 11 * (1 - (e - 90) / 130);
+                    frameName = tile.kind === 'spore' ? 'spore_shroom_puff' : dir > 0 ? 'grass_parted_r' : 'grass_parted_l';
+                  } else if (e <= 300) {
+                    angleDeg = -dir * 3 * ((e - 220) / 80);
+                    frameName = tile.kind === 'spore' ? SPORE_IDLE[0] : GRASS_IDLE[0];
+                  } else {
+                    angleDeg = -dir * 3 * (1 - (e - 300) / 80);
+                    frameName = tile.kind === 'spore' ? SPORE_IDLE[0] : GRASS_IDLE[0];
+                  }
+                } else {
+                  const phi = windClock + (tile.tileX * 0.35 + tile.tileY * 0.2);
+                  if (tile.kind === 'spore') {
+                    frameName = SPORE_IDLE[Math.floor(phi * 0.6) % 3];
+                  } else {
+                    frameName = GRASS_IDLE[Math.floor(phi) & 3];
+                    angleDeg = Math.sin(phi) * 1.4;
+                  }
+                }
+                drawFrame(ctx, frameName, tile.x, tile.y, { oy: 0.86, angleDeg });
+              },
+            });
+          }
+
+          // Roaming Ashkit, Saladon, Flaskit (with soft ground shadow & crisp pixel hop!)
+          for (const a of st.actors) {
+            drawList.push({
+              y: a.y,
+              fn: () => {
+                const hop = Math.abs(Math.sin(t * 7.5 + a.phase)) * 4;
+                const f = a.monster.frame;
+                const scale = 0.82;
+                const dw = f.w * scale;
+                const dh = f.h * scale;
+                ctx.save();
+                ctx.fillStyle = 'rgba(13, 21, 32, 0.42)';
+                ctx.beginPath();
+                ctx.ellipse(a.x, a.y + 1, 14, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.translate(Math.round(a.x), Math.round(a.y - hop));
+                if (a.vx > 0) ctx.scale(-1, 1); // Monster sprites face left natively
+                ctx.drawImage(a.monster.img, f.x, f.y, f.w, f.h, -dw * 0.5, -dh * 0.90625, dw, dh);
+                ctx.restore();
+              },
+            });
+          }
+
+          drawList.sort((a, b) => a.y - b.y);
+          for (const item of drawList) item.fn();
+
+          // 4. Pooled Burst Particles (Grass Blades & Dandelion Pollen / Spores)
+          for (const p of st.particles) {
+            const alpha = p.ageMs < 90 ? 1.0 : p.ageMs < 160 ? 0.75 : p.ageMs < 230 ? 0.45 : 0.22;
+            drawFrame(ctx, p.frame, p.x, p.y, {
+              scale: p.frame === 'pollen_dot' ? 0.58 : 0.72,
+              angleDeg: p.rot,
+              alpha,
+            });
+          }
+
+          st.footEl.textContent = `Rustles: ${st.rustles} · Ripples: ${st.rippleCount} · Particles: ${st.particles.length}`;
+        }
+
+        // Main 60 FPS Telemetry Loop
+        let lastMs = performance.now();
+        let fpsFrames = 0;
+        let fpsAccum = 0;
+        let simMs = 0;
+        const mFps = document.getElementById('mFps');
+        const mFrameMs = document.getElementById('mFrameMs');
+        const mRustles = document.getElementById('mRustles');
+        const mRipples = document.getElementById('mRipples');
+
+        function tick(nowMs) {
+          const dtMs = Math.min(50, Math.max(0, nowMs - lastMs));
+          lastMs = nowMs;
+
+          const workStart = performance.now();
+          if (!paused) {
+            simMs += dtMs;
+            const dtSec = dtMs * 0.001;
+            for (const st of stages) {
+              if (activeView !== 'all' && activeView !== st.spec.id) continue;
+              updateStage(st, simMs, dtSec);
+              renderStage(st, simMs);
+            }
+          }
+          const workMs = performance.now() - workStart;
+
+          fpsFrames++;
+          fpsAccum += dtMs;
+          if (fpsAccum >= 350) {
+            mFps.textContent = String(Math.round((fpsFrames * 1000) / fpsAccum));
+            mFrameMs.textContent = `${workMs.toFixed(2)} ms`;
+            mRustles.textContent = String(totalRustles);
+            mRipples.textContent = String(totalRipples);
+            fpsFrames = 0;
+            fpsAccum = 0;
+          }
+
+          requestAnimationFrame(tick);
+        }
+
+        requestAnimationFrame(tick);
+      } catch (err) {
+        errorHost.innerHTML = `<div class="err">QA Bench Error: ${err.message}<br/>Serve the repo via <code>pnpm run dev</code> and open <code>/tests/tile-bench.html</code>.</div>`;
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>

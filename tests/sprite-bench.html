@@ -3,32 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23243040'/><text x='16' y='23' font-size='20' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%232ee877'>G</text></svg>" />
-  <title>Glyphkin — Sprite Bench Visual QA</title>
+  <link rel="icon" href="data:," />
+  <title>Glyphkin v2.0 — 360-Monster Sprite Bench QA</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 16px 20px 28px;
-      background: #12171f;
+      padding: 14px 18px 28px;
+      background: #0e1117;
       color: #f5efe0;
       font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
     }
     header {
       display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 16px;
+      background: #1a2330;
+      border: 2px solid #b88a4a;
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+    .header-top {
+      display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 12px 16px;
-      background: #1f2a38;
-      border: 2px solid #b88a4a;
-      border-radius: 8px;
-      margin-bottom: 16px;
+      gap: 10px;
     }
     h1 {
       margin: 0;
-      font-size: 20px;
+      font-size: 19px;
       letter-spacing: 0.04em;
     }
     .subtitle {
@@ -36,64 +41,116 @@
       color: #9eb0c4;
       margin-top: 2px;
     }
-    .controls {
+    .controls-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
     }
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: #3d4f66;
+      margin: 0 4px;
+    }
     button {
-      background: #2b3a4f;
+      background: #253346;
       color: #f5efe0;
-      border: 2px solid #7c623a;
+      border: 2px solid #6b5839;
       border-radius: 6px;
-      padding: 6px 12px;
+      padding: 5px 10px;
       font-weight: 700;
-      font-size: 12px;
+      font-size: 11.5px;
       cursor: pointer;
     }
+    button:hover:not(:disabled) {
+      border-color: #e2b878;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
     button.active {
-      background: #2d8a4e;
+      background: #267844;
       border-color: #7ee39b;
     }
     .swatch-btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
     }
     .swatch-dot {
-      width: 12px;
-      height: 12px;
+      width: 11px;
+      height: 11px;
       border-radius: 3px;
       border: 1px solid #000;
       display: inline-block;
     }
+    .pagination {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+      padding-top: 6px;
+      border-top: 1px solid #304157;
+    }
+    .page-btn {
+      min-width: 30px;
+      padding: 4px 7px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+    }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      gap: 12px;
     }
     .card {
-      background: #1d2734;
-      border: 2px solid #53667d;
+      background: #1b2431;
+      border: 2px solid #4d6078;
       border-radius: 8px;
-      padding: 10px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card.flagged {
+      border-color: #d9534f;
     }
     .card-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
-      font-size: 13px;
+      gap: 6px;
+      font-size: 12.5px;
       font-weight: 700;
     }
     .badge {
       font-family: Consolas, monospace;
-      font-size: 11px;
+      font-size: 10.5px;
       padding: 2px 6px;
       border-radius: 4px;
-      background: #2f4057;
+      background: #2b3b50;
       color: #f7c96e;
+      white-space: nowrap;
+    }
+    .audit-badge {
+      font-family: Consolas, monospace;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    .audit-badge.pass {
+      background: #173d28;
+      border: 1px solid #4ad87d;
+      color: #a9f7c4;
+    }
+    .audit-badge.fail {
+      background: #4a1c1f;
+      border: 1px solid #f06565;
+      color: #ffd0d0;
     }
     .stage-wrap {
       display: grid;
@@ -109,7 +166,7 @@
       align-items: center;
       justify-content: center;
       border-radius: 6px;
-      border: 1px solid rgba(255,255,255,0.16);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       padding: 6px;
       overflow: hidden;
     }
@@ -122,7 +179,7 @@
       font-weight: 700;
       padding: 1px 4px;
       border-radius: 3px;
-      background: rgba(0,0,0,0.45);
+      background: rgba(0, 0, 0, 0.52);
       color: #fff;
     }
     canvas.sprite-canvas {
@@ -131,22 +188,21 @@
       display: block;
     }
     .mini-row {
-      margin-top: 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      font-size: 11px;
+      font-size: 10.5px;
       color: #9eb0c4;
     }
     .mini-icons {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       align-items: center;
     }
     .mini-icons img {
-      width: 32px;
-      height: 32px;
+      width: 30px;
+      height: 30px;
       image-rendering: pixelated;
       border-radius: 4px;
       background: #293648;
@@ -156,112 +212,299 @@
 </head>
 <body>
   <header>
-    <div>
-      <h1>GLYPHKIN — SPRITE BENCH QA HARNESS</h1>
-      <div class="subtitle" id="summary-line">Loading compiled ElevenAI sprites...</div>
+    <div class="header-top">
+      <div>
+        <h1>GLYPHKIN v2.0 — 360-MONSTER SPRITE BENCH QA</h1>
+        <div class="subtitle" id="summary-line">Loading 360-entry Glyphkin manifest &amp; optional audit ledger...</div>
+      </div>
+      <div class="controls-row" id="filter-tabs">
+        <button data-filter="all" class="active">All 360</button>
+        <button data-filter="legacy">Legacy #001-#120</button>
+        <button data-filter="new">New #121-#360</button>
+        <button data-filter="flagged">Flagged (0)</button>
+      </div>
     </div>
-    <div class="controls">
-      <span style="font-size:12px;color:#9eb0c4;">Pose:</span>
+
+    <div class="controls-row">
+      <span style="font-size:11.5px;color:#9eb0c4;">Pose:</span>
       <button data-pose="idle" class="active">Idle</button>
       <button data-pose="attack">Attack</button>
       <button data-pose="hit">Hit</button>
       <button data-pose="happy">Happy</button>
-      <button id="toggle-pristine">Pristine: OFF</button>
-      <button id="toggle-grid" class="active">y=58 Crosshair: ON</button>
+      <span class="divider"></span>
+      <button id="toggle-pristine">Pristine (Live Remap): OFF</button>
+      <button id="toggle-grid" class="active">y=58 Baseline: ON</button>
       <button id="toggle-all-swatches" class="active">4-Theme Matrix: ON</button>
-      <span style="font-size:12px;color:#9eb0c4;">Single Swatch:</span>
+      <span class="divider"></span>
+      <span style="font-size:11.5px;color:#9eb0c4;">Swatch:</span>
       <button class="swatch-btn" data-swatch="#0E1117"><span class="swatch-dot" style="background:#0E1117"></span>Obsidian</button>
       <button class="swatch-btn" data-swatch="#EEF6FF"><span class="swatch-dot" style="background:#EEF6FF"></span>Toybox</button>
       <button class="swatch-btn" data-swatch="#E8E2D5"><span class="swatch-dot" style="background:#E8E2D5"></span>Fieldcraft</button>
-      <button class="swatch-btn" data-swatch="#D8DCE3"><span class="swatch-dot" style="background:#D8DCE3"></span>Maker</button>
+      <button class="swatch-btn" data-swatch="#E4E6EB"><span class="swatch-dot" style="background:#E4E6EB"></span>Maker</button>
     </div>
+
+    <div class="pagination" id="pagination-bar"></div>
   </header>
 
   <main class="grid" id="bench-grid"></main>
 
   <script type="module">
+    const PAGE_SIZE = 24;
     const SWATCHES = [
       { name: 'Obsidian', hex: '#0E1117' },
       { name: 'Toybox', hex: '#EEF6FF' },
       { name: 'Fieldcraft', hex: '#E8E2D5' },
-      { name: 'Maker', hex: '#D8DCE3' },
+      { name: 'Maker', hex: '#E4E6EB' },
     ];
 
-    let state = {
+    // Exact runtime HSV hue-shift degrees matching src/art/pristineRemapper.ts
+    const PRISTINE_HUE_SHIFT_DEG = {
+      Ember: 175,
+      Tide: 115,
+      Volt: 100,
+      Terra: -55,
+      Gloom: 145,
+    };
+
+    const state = {
       pose: 'idle',
       pristine: false,
       showCrosshair: true,
       matrixMode: true,
       singleSwatch: '#0E1117',
+      filter: 'all',
+      page: 1,
     };
 
     const gridEl = document.getElementById('bench-grid');
     const summaryEl = document.getElementById('summary-line');
-    const cache = new Map();
+    const paginationEl = document.getElementById('pagination-bar');
+    const flaggedTabBtn = document.querySelector('button[data-filter="flagged"]');
+
+    const imgCache = new Map();
+    const atlasCache = new Map();
+    const auditMap = new Map();
+    const runtimeMissing = new Set();
+
+    let ASSET_BASE = '/assets';
+    let allMonsters = [];
+    let renderToken = 0;
+
+    function rgbToHsv(r, g, b) {
+      const rn = r / 255;
+      const gn = g / 255;
+      const bn = b / 255;
+      const max = Math.max(rn, gn, bn);
+      const min = Math.min(rn, gn, bn);
+      const d = max - min;
+      let h = 0;
+      if (d !== 0) {
+        if (max === rn) h = ((gn - bn) / d) % 6;
+        else if (max === gn) h = (bn - rn) / d + 2;
+        else h = (rn - gn) / d + 4;
+        h *= 60;
+        if (h < 0) h += 360;
+      }
+      const s = max === 0 ? 0 : d / max;
+      return [h, s, max];
+    }
+
+    function hsvToRgb(h, s, v) {
+      const hn = ((h % 360) + 360) % 360;
+      const c = v * s;
+      const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+      const m = v - c;
+      let r1 = 0, g1 = 0, b1 = 0;
+      if (hn < 60) [r1, g1, b1] = [c, x, 0];
+      else if (hn < 120) [r1, g1, b1] = [x, c, 0];
+      else if (hn < 180) [r1, g1, b1] = [0, c, x];
+      else if (hn < 240) [r1, g1, b1] = [0, x, c];
+      else if (hn < 300) [r1, g1, b1] = [x, 0, c];
+      else [r1, g1, b1] = [c, 0, x];
+      return [
+        Math.round((r1 + m) * 255),
+        Math.round((g1 + m) * 255),
+        Math.round((b1 + m) * 255),
+      ];
+    }
+
+    function applyPristineShiftInPlace(imgData, element) {
+      const shift = PRISTINE_HUE_SHIFT_DEG[element] ?? 135;
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 16) continue;
+        const [h, s, v] = rgbToHsv(d[i], d[i + 1], d[i + 2]);
+        if (v < 0.24 || s < 0.14) continue;
+        const [nr, ng, nb] = hsvToRgb(h + shift, Math.min(1, s * 1.08), Math.min(1, v * 1.04));
+        d[i] = nr;
+        d[i + 1] = ng;
+        d[i + 2] = nb;
+      }
+    }
 
     async function loadImage(url) {
-      if (cache.has(url)) return cache.get(url);
+      if (imgCache.has(url)) return imgCache.get(url);
       return new Promise((resolve, reject) => {
         const img = new Image();
-        img.onload = () => { cache.set(url, img); resolve(img); };
-        img.onerror = reject;
-        img.src = url + '?t=' + Date.now();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          imgCache.set(url, img);
+          resolve(img);
+        };
+        img.onerror = () => reject(new Error(`Failed to load ${url}`));
+        img.src = url;
       });
     }
 
-    let ASSET_BASE = '/assets';
+    async function loadBaseAtlas(id) {
+      if (atlasCache.has(id)) return atlasCache.get(id);
+      const jsonUrl = `${ASSET_BASE}/monsters/${id}.json`;
+      const imgUrl = `${ASSET_BASE}/monsters/${id}.webp`;
+      const [atlas, img] = await Promise.all([
+        fetch(jsonUrl).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        }),
+        loadImage(imgUrl),
+      ]);
+      const bundle = { atlas, img };
+      atlasCache.set(id, bundle);
+      return bundle;
+    }
 
-    async function resolveAssetBase() {
+    function parseDexNumber(entry) {
+      if (typeof entry.dexNumber === 'number') return entry.dexNumber;
+      const m = String(entry.id || '').match(/(\d+)/);
+      return m ? Number(m[1]) : 999;
+    }
+
+    async function loadManifestAndLedger() {
+      // 1. Resolve asset base
+      let compiled = [];
       for (const base of ['/assets', '../public/assets', './assets']) {
         try {
-          const r = await fetch(`${base}/monsters/compiled-manifest.json?t=${Date.now()}`);
+          const r = await fetch(`${base}/monsters/compiled-manifest.json`);
           if (r.ok) {
             ASSET_BASE = base;
-            return await r.json();
+            compiled = await r.json();
+            break;
           }
         } catch {}
       }
-      throw new Error('Could not locate compiled-manifest.json');
+
+      // 2. Load canonical 360-entry monsters.json so all 360 entries (15 pages x 24) are always browsable
+      let canonical = [];
+      for (const p of ['/src/data/monsters.json', '../src/data/monsters.json', './src/data/monsters.json']) {
+        try {
+          const r = await fetch(p);
+          if (r.ok) {
+            canonical = await r.json();
+            break;
+          }
+        } catch {}
+      }
+
+      const byId = new Map();
+      for (const item of Array.isArray(compiled) ? compiled : []) {
+        byId.set(item.id, { ...item, dexNumber: parseDexNumber(item) });
+      }
+      for (const item of Array.isArray(canonical) ? canonical : []) {
+        const prev = byId.get(item.id) || {};
+        byId.set(item.id, { ...prev, ...item, dexNumber: parseDexNumber(item) });
+      }
+
+      allMonsters = Array.from(byId.values()).sort((a, b) => a.dexNumber - b.dexNumber);
+
+      // 3. Optional sprite-audit-ledger.json
+      for (const ledgerUrl of ['../docs/qa/sprite-audit-ledger.json', '/docs/qa/sprite-audit-ledger.json']) {
+        try {
+          const r = await fetch(ledgerUrl);
+          if (!r.ok) continue;
+          const raw = await r.json();
+          const ingest = (id, rec) => {
+            if (!id || !rec || typeof rec !== 'object') return;
+            const passed =
+              rec.pass === true ||
+              rec.passed === true ||
+              String(rec.status || '').toUpperCase() === 'PASS';
+            const reason =
+              rec.reason ||
+              (Array.isArray(rec.defects) && rec.defects.length ? rec.defects.join('; ') : '') ||
+              (Array.isArray(rec.issues) && rec.issues.length ? rec.issues.join('; ') : '') ||
+              (passed ? 'PASS' : String(rec.status || 'FLAGGED'));
+            auditMap.set(id, { passed, reason });
+          };
+
+          if (Array.isArray(raw)) {
+            for (const row of raw) ingest(row.id || row.monsterId, row);
+          } else if (raw && typeof raw === 'object') {
+            if (Array.isArray(raw.entries)) {
+              for (const row of raw.entries) ingest(row.id || row.monsterId, row);
+            } else if (raw.monsters && typeof raw.monsters === 'object') {
+              for (const [k, v] of Object.entries(raw.monsters)) ingest(k, v);
+            } else {
+              for (const [k, v] of Object.entries(raw)) {
+                if (/^gk_\d+$/.test(k)) ingest(k, v);
+              }
+            }
+          }
+          break;
+        } catch {}
+      }
     }
 
-    async function loadAtlas(id, pristine) {
-      const suffix = pristine ? '_pristine' : '';
-      const jsonUrl = `${ASSET_BASE}/monsters/${id}${suffix}.json`;
-      const imgUrl = `${ASSET_BASE}/monsters/${id}${suffix}.webp`;
-      const [atlas, img] = await Promise.all([
-        fetch(jsonUrl).then((r) => r.json()),
-        loadImage(imgUrl),
-      ]);
-      return { atlas, img };
+    function isFlagged(m) {
+      if (runtimeMissing.has(m.id)) return true;
+      const rec = auditMap.get(m.id);
+      return Boolean(rec && !rec.passed);
     }
 
-    function drawFrame(canvas, img, frameRect, scale, showCrosshair) {
-      canvas.width = 64 * scale;
-      canvas.height = 64 * scale;
+    function getFilteredList() {
+      if (state.filter === 'legacy') return allMonsters.filter((m) => m.dexNumber <= 120);
+      if (state.filter === 'new') return allMonsters.filter((m) => m.dexNumber >= 121);
+      if (state.filter === 'flagged') return allMonsters.filter((m) => isFlagged(m));
+      return allMonsters;
+    }
+
+    function updateFilterLabels() {
+      const flaggedCount = allMonsters.filter((m) => isFlagged(m)).length;
+      if (flaggedTabBtn) flaggedTabBtn.textContent = `Flagged (${flaggedCount})`;
+    }
+
+    function drawFrame(canvas, img, frameRect, scale, element, pristine, showCrosshair) {
+      const w = 64;
+      const h = 64;
+      const tmp = document.createElement('canvas');
+      tmp.width = w;
+      tmp.height = h;
+      const tctx = tmp.getContext('2d', { willReadFrequently: true });
+      tctx.imageSmoothingEnabled = false;
+      tctx.clearRect(0, 0, w, h);
+      tctx.drawImage(img, frameRect.x, frameRect.y, frameRect.w, frameRect.h, 0, 0, w, h);
+
+      if (pristine) {
+        const imgData = tctx.getImageData(0, 0, w, h);
+        applyPristineShiftInPlace(imgData, element);
+        tctx.putImageData(imgData, 0, 0);
+      }
+
+      canvas.width = w * scale;
+      canvas.height = h * scale;
       const ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(
-        img,
-        frameRect.x,
-        frameRect.y,
-        frameRect.w,
-        frameRect.h,
-        0,
-        0,
-        64 * scale,
-        64 * scale
-      );
+      ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
+
       if (showCrosshair) {
         const y58 = (58 + 0.5) * scale;
-        ctx.strokeStyle = 'rgba(255, 48, 48, 0.9)';
+        ctx.strokeStyle = 'rgba(255, 48, 48, 0.92)';
         ctx.lineWidth = Math.max(1, scale === 2 ? 1 : 2);
         ctx.beginPath();
         ctx.moveTo(0, y58);
         ctx.lineTo(canvas.width, y58);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(255, 48, 48, 0.35)';
+        ctx.strokeStyle = 'rgba(255, 48, 48, 0.32)';
         ctx.beginPath();
         ctx.moveTo(32 * scale, 0);
         ctx.lineTo(32 * scale, canvas.height);
@@ -269,114 +512,193 @@
       }
     }
 
-    let manifest = [];
+    function renderPagination(totalItems) {
+      const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
 
-    async function renderAll() {
+      const parts = [];
+      parts.push(`<button id="btn-prev" ${state.page <= 1 ? 'disabled' : ''}>◀ Prev</button>`);
+      for (let p = 1; p <= totalPages; p++) {
+        parts.push(
+          `<button class="page-btn ${p === state.page ? 'active' : ''}" data-page="${p}">${p}</button>`
+        );
+      }
+      parts.push(`<button id="btn-next" ${state.page >= totalPages ? 'disabled' : ''}>Next ▶</button>`);
+      parts.push(
+        `<span style="margin-left:auto;font-family:Consolas,monospace;font-size:11px;color:#9eb0c4;">Page ${state.page}/${totalPages} · ${totalItems} sprites (${PAGE_SIZE}/page)</span>`
+      );
+      paginationEl.innerHTML = parts.join('');
+
+      paginationEl.querySelector('#btn-prev')?.addEventListener('click', () => {
+        if (state.page > 1) {
+          state.page -= 1;
+          void renderPage();
+        }
+      });
+      paginationEl.querySelector('#btn-next')?.addEventListener('click', () => {
+        if (state.page < totalPages) {
+          state.page += 1;
+          void renderPage();
+        }
+      });
+      paginationEl.querySelectorAll('button[data-page]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.page = Number(btn.dataset.page);
+          void renderPage();
+        });
+      });
+    }
+
+    async function renderPage() {
+      const token = ++renderToken;
+      const filtered = getFilteredList();
+      renderPagination(filtered.length);
+      updateFilterLabels();
+
+      const startIdx = (state.page - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
       gridEl.innerHTML = '';
-      for (const m of manifest) {
+
+      if (pageItems.length === 0) {
+        gridEl.innerHTML = '<div style="color:#9eb0c4;padding:24px;">No sprites match this filter.</div>';
+        summaryEl.textContent = `0 matching sprites · Filter=${state.filter}`;
+        return;
+      }
+
+      const cards = pageItems.map((m) => {
+        const audit = auditMap.get(m.id);
+        const flagged = isFlagged(m);
+        const auditBadgeHtml = audit
+          ? audit.passed
+            ? '<span class="audit-badge pass">PASS</span>'
+            : `<span class="audit-badge fail" title="${audit.reason}">${audit.reason}</span>`
+          : '';
         const card = document.createElement('div');
-        card.className = 'card';
+        card.className = `card ${flagged ? 'flagged' : ''}`;
+        card.dataset.monsterId = m.id;
         card.innerHTML = `
           <div class="card-header">
-            <span>${m.id.toUpperCase()} · ${m.name}</span>
+            <span>#${String(m.dexNumber).padStart(3, '0')} · ${m.name}</span>
             <span class="badge">${m.element} · [${m.glyph}]</span>
           </div>
           <div class="stage-wrap ${state.matrixMode ? '' : 'single'}"></div>
           <div class="mini-row">
-            <span>Pose: <b>${state.pose}</b> · y=58</span>
+            <span>${m.id}${m.subRoute ? ' · ' + m.subRoute : ''} ${auditBadgeHtml}</span>
             <div class="mini-icons">
-              <img src="${ASSET_BASE}/icons/${m.id}.webp" title="48x48 Lexidex Icon" />
-              <img src="${ASSET_BASE}/icons/${m.id}_sil.webp" title="48x48 Silhouette" />
+              <img src="${ASSET_BASE}/icons/${m.id}.webp" title="48x48 Lexidex Icon" onerror="this.style.opacity='0.25';" />
+              <img src="${ASSET_BASE}/icons/${m.id}_sil.webp" title="48x48 Silhouette" onerror="this.style.opacity='0.25';" />
             </div>
           </div>
         `;
-        const wrap = card.querySelector('.stage-wrap');
-        try {
-          const { atlas, img } = await loadAtlas(m.id, state.pristine);
-          const fr = atlas.frames[state.pose]?.frame ?? atlas.frames.idle.frame;
-          const swatchesToShow = state.matrixMode
-            ? SWATCHES
-            : [{ name: state.singleSwatch, hex: state.singleSwatch }];
-          const scale = state.matrixMode ? 1.5 : 3;
-
-          for (const sw of swatchesToShow) {
-            const stage = document.createElement('div');
-            stage.className = 'stage';
-            stage.style.background = sw.hex;
-            const label = document.createElement('span');
-            label.className = 'stage-label';
-            label.textContent = sw.name;
-            const canvas = document.createElement('canvas');
-            canvas.className = 'sprite-canvas';
-            const intScale = state.matrixMode ? 2 : 3;
-            drawFrame(canvas, img, fr, intScale, state.showCrosshair);
-            if (state.matrixMode) {
-              canvas.style.width = '92px';
-              canvas.style.height = '92px';
-            } else {
-              canvas.style.width = '192px';
-              canvas.style.height = '192px';
-            }
-            stage.appendChild(label);
-            stage.appendChild(canvas);
-            wrap.appendChild(stage);
-          }
-        } catch (err) {
-          wrap.innerHTML = `<div style="color:#ff6b6b;font-size:12px;">Missing atlas: ${err.message}</div>`;
-        }
         gridEl.appendChild(card);
-      }
-      summaryEl.textContent = `Showing ${manifest.length} compiled ElevenAI sprites · Pose=${state.pose} · Pristine=${state.pristine ? 'ON' : 'OFF'} · Baseline y=58`;
+        return { m, card };
+      });
+
+      await Promise.all(
+        cards.map(async ({ m, card }) => {
+          const wrap = card.querySelector('.stage-wrap');
+          try {
+            const { atlas, img } = await loadBaseAtlas(m.id);
+            if (token !== renderToken) return;
+            const fr = atlas.frames[state.pose]?.frame ?? atlas.frames.idle.frame;
+            const swatchesToShow = state.matrixMode
+              ? SWATCHES
+              : [{ name: SWATCHES.find((s) => s.hex === state.singleSwatch)?.name || state.singleSwatch, hex: state.singleSwatch }];
+            const intScale = state.matrixMode ? 2 : 3;
+
+            for (const sw of swatchesToShow) {
+              const stage = document.createElement('div');
+              stage.className = 'stage';
+              stage.style.background = sw.hex;
+              const label = document.createElement('span');
+              label.className = 'stage-label';
+              label.textContent = sw.name;
+              const canvas = document.createElement('canvas');
+              canvas.className = 'sprite-canvas';
+              drawFrame(canvas, img, fr, intScale, m.element, state.pristine, state.showCrosshair);
+              canvas.style.width = state.matrixMode ? '92px' : '192px';
+              canvas.style.height = state.matrixMode ? '92px' : '192px';
+              stage.appendChild(label);
+              stage.appendChild(canvas);
+              wrap.appendChild(stage);
+            }
+          } catch (err) {
+            if (token !== renderToken) return;
+            runtimeMissing.add(m.id);
+            card.classList.add('flagged');
+            wrap.innerHTML = `<div style="color:#ff6b6b;font-size:11.5px;padding:6px;">Missing atlas: ${err.message}</div>`;
+          }
+        })
+      );
+
+      if (token !== renderToken) return;
+      updateFilterLabels();
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      summaryEl.textContent = `Catalog: ${allMonsters.length} sprites · Page ${state.page}/${totalPages} (${pageItems.length} shown) · Pose=${state.pose} · Pristine=${state.pristine ? 'ON (Live Canvas HSV)' : 'OFF'} · Baseline y=58 · Ledger=${auditMap.size ? auditMap.size + ' entries' : 'optional (not found)'}`;
     }
+
+    document.querySelectorAll('button[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('button[data-filter]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.filter = btn.dataset.filter;
+        state.page = 1;
+        void renderPage();
+      });
+    });
 
     document.querySelectorAll('button[data-pose]').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('button[data-pose]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         state.pose = btn.dataset.pose;
-        renderAll();
+        void renderPage();
       });
     });
 
     document.getElementById('toggle-pristine').addEventListener('click', (e) => {
       state.pristine = !state.pristine;
-      e.target.textContent = `Pristine: ${state.pristine ? 'ON' : 'OFF'}`;
-      e.target.classList.toggle('active', state.pristine);
-      renderAll();
+      e.currentTarget.textContent = `Pristine (Live Remap): ${state.pristine ? 'ON' : 'OFF'}`;
+      e.currentTarget.classList.toggle('active', state.pristine);
+      void renderPage();
     });
 
     document.getElementById('toggle-grid').addEventListener('click', (e) => {
       state.showCrosshair = !state.showCrosshair;
-      e.target.textContent = `y=58 Crosshair: ${state.showCrosshair ? 'ON' : 'OFF'}`;
-      e.target.classList.toggle('active', state.showCrosshair);
-      renderAll();
+      e.currentTarget.textContent = `y=58 Baseline: ${state.showCrosshair ? 'ON' : 'OFF'}`;
+      e.currentTarget.classList.toggle('active', state.showCrosshair);
+      void renderPage();
     });
 
     document.getElementById('toggle-all-swatches').addEventListener('click', (e) => {
       state.matrixMode = !state.matrixMode;
-      e.target.textContent = `4-Theme Matrix: ${state.matrixMode ? 'ON' : 'OFF'}`;
-      e.target.classList.toggle('active', state.matrixMode);
-      renderAll();
+      e.currentTarget.textContent = `4-Theme Matrix: ${state.matrixMode ? 'ON' : 'OFF'}`;
+      e.currentTarget.classList.toggle('active', state.matrixMode);
+      void renderPage();
     });
 
     document.querySelectorAll('button[data-swatch]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.matrixMode = false;
         state.singleSwatch = btn.dataset.swatch;
-        document.getElementById('toggle-all-swatches').classList.remove('active');
-        document.getElementById('toggle-all-swatches').textContent = '4-Theme Matrix: OFF';
-        renderAll();
+        const mBtn = document.getElementById('toggle-all-swatches');
+        mBtn.classList.remove('active');
+        mBtn.textContent = '4-Theme Matrix: OFF';
+        void renderPage();
       });
     });
 
-    async function init() {
-      manifest = await resolveAssetBase();
-      await renderAll();
-    }
+    window.__spriteBench = {
+      getState: () => ({ ...state, totalMonsters: allMonsters.length, totalPages: Math.ceil(getFilteredList().length / PAGE_SIZE) }),
+      setPage: (p) => { state.page = p; return renderPage(); },
+    };
 
-    init().catch((err) => {
-      summaryEl.textContent = `Error loading compiled-manifest.json: ${err.message}`;
-    });
+    loadManifestAndLedger()
+      .then(() => renderPage())
+      .catch((err) => {
+        summaryEl.textContent = `Error loading sprite bench catalog: ${err.message}`;
+      });
   </script>
 </body>
 </html>

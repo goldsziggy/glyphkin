@@ -62,10 +62,15 @@ export function computeMonsterStats(
   return { maxHp, atk, def, spd };
 }
 
-export function computeSpeedMultiplier(wordWpm: number, playerAvgWpm: number): number {
+export function computeSpeedMultiplier(
+  wordWpm: number,
+  playerAvgWpm: number,
+  minMult = 0.85,
+  maxMult = 1.25
+): number {
   const avg = Math.max(MIN_ROLLING_WPM, playerAvgWpm);
   const ratio = Math.max(0, wordWpm) / avg;
-  return clamp(0.85 + 0.3 * ratio, 0.85, 1.25);
+  return clamp(minMult + 0.3 * ratio, minMult, maxMult);
 }
 
 export function computeCleanMultiplier(typos: number): number {
@@ -75,10 +80,19 @@ export function computeCleanMultiplier(typos: number): number {
 }
 
 export function computeWordWpm(charCount: number, elapsedMs: number): number {
-  const safeChars = Math.max(1, charCount);
-  const safeMs = Math.max(250, elapsedMs);
-  const rawWpm = (safeChars / 5) / (safeMs / 60000);
-  return clamp(Number(rawWpm.toFixed(1)), MIN_ROLLING_WPM, 150);
+  // Clamp short 2-3 letter words & micro-burst timings so 3-letter Quick Jabs never spike past realistic WPM
+  const effectiveChars = Math.max(4, charCount);
+  const minDurationMs = Math.max(600, elapsedMs);
+  const rawWpm = (effectiveChars / 5) / (minDurationMs / 60000);
+  // Short words (<= 4 chars) cap at 95 WPM; longer words cap at 120 WPM
+  const maxWpm = charCount <= 4 ? 95 : 120;
+  return clamp(Number(rawWpm.toFixed(1)), MIN_ROLLING_WPM, maxWpm);
+}
+
+export function smoothWordWpm(prevWpm: number, wordWpm: number, alpha = 0.35): number {
+  if (!Number.isFinite(prevWpm) || prevWpm <= 0) return clamp(Number(wordWpm.toFixed(1)), MIN_ROLLING_WPM, 120);
+  const blended = prevWpm * (1 - alpha) + wordWpm * alpha;
+  return clamp(Number(blended.toFixed(1)), MIN_ROLLING_WPM, 120);
 }
 
 export interface TypingDamageInput {
@@ -101,6 +115,8 @@ export interface TypingDamageInput {
   lexidexRatio?: number;
   forceMaxSpeedMult?: boolean;
   critBonus?: boolean;
+  speedMultMin?: number;
+  speedMultMax?: number;
 }
 
 export interface TypingDamageResult {
@@ -166,9 +182,11 @@ export function calculateTypingDamage(input: TypingDamageInput): TypingDamageRes
     (((2 * input.level) / 5 + 2) * input.move.power * (Math.max(1, input.atk) / effectiveDef)) / 12;
 
   const stab = input.move.element === input.attackerElement ? 1.25 : 1.0;
+  const speedMin = input.speedMultMin ?? 0.85;
+  const speedMax = input.speedMultMax ?? 1.25;
   const speedMult = input.forceMaxSpeedMult
-    ? 1.25
-    : computeSpeedMultiplier(input.wordWpm, input.playerAvgWpm);
+    ? speedMax
+    : computeSpeedMultiplier(input.wordWpm, input.playerAvgWpm, speedMin, speedMax);
   const cleanMult = computeCleanMultiplier(input.typos);
   const flowCrit = input.flowFull ? 1.5 : 1.0;
 
@@ -288,9 +306,13 @@ export function computeParryWindowSec(
   return clamp(baseWindow / safeTempo, 2.2, 7.0);
 }
 
+/**
+ * Classic Pokémon-paced leveling curve so progression naturally spans all 6 Towns,
+ * 6 Wilderness Routes, 6 Gyms, Rival duels, and Team Redact encounters (Lv. 5 -> Lv. 30).
+ */
 export function xpForNextLevel(level: number): number {
   const lv = clamp(Math.floor(level), 1, MAX_LEVEL);
-  return Math.floor(40 + lv * lv * 5);
+  return Math.floor(65 + lv * lv * 10);
 }
 
 export function computeBattleXpReward(
@@ -298,9 +320,9 @@ export function computeBattleXpReward(
   isBoss: boolean,
   caught = false
 ): number {
-  const base = 36 + Math.max(1, enemyLevel) * 14;
-  const bossMult = isBoss ? 2.25 : 1.0;
-  const catchMult = caught ? 1.2 : 1.0;
+  const base = 24 + Math.max(1, enemyLevel) * 10;
+  const bossMult = isBoss ? 1.85 : 1.0;
+  const catchMult = caught ? 1.15 : 1.0;
   return Math.round(base * bossMult * catchMult);
 }
 
@@ -390,4 +412,102 @@ export function awardBattleXp(
     evolvedFrom,
     evolvedTo,
   };
+}
+
+export interface CaptureChanceInput {
+  catchMode: 'chance' | 'relaxed' | 'hard';
+  enemyHpRatio: number; // 0..1
+  enemyStaggered: boolean;
+  wordsCompleted: number; // 0..3
+  perfectWordsCompleted: number; // 0..wordsCompleted
+  totalTypos: number;
+  activeWordProgress?: number; // 0..1 partial chars typed on current word
+  timedOut?: boolean;
+}
+
+/**
+ * Computes live & final Soul-Binding capture probability (0..100 integer %).
+ * - 'relaxed' (No Timer): 100% upon finishing all 3 words.
+ * - 'hard' (Timed + Perfect): 100% ONLY if 0 typos and all 3 words finished in time; 0% on any typo or timeout.
+ * - 'chance' (Default): Base chance from low HP + Stagger, boosted strongly by completed words & perfects!
+ *   0-typo finish in time = 100%; typos or timer expiry still keep a real % catch roll.
+ */
+export function computeCaptureChancePct(input: CaptureChanceInput): number {
+  const hpRatio = clamp(input.enemyHpRatio, 0, 1);
+  const completed = clamp(Math.floor(input.wordsCompleted), 0, 3);
+  const perfects = clamp(Math.floor(input.perfectWordsCompleted), 0, completed);
+  const imperfectCompleted = Math.max(0, completed - perfects);
+  const typos = Math.max(0, Math.floor(input.totalTypos));
+  const partial = clamp(input.activeWordProgress ?? 0, 0, 1);
+
+  if (input.catchMode === 'relaxed') {
+    return completed >= 3 ? 100 : Math.min(99, 25 + completed * 25 + Math.round(partial * 10));
+  }
+
+  if (input.catchMode === 'hard') {
+    if (typos > 0 || input.timedOut) return 0;
+    return completed >= 3 ? 100 : 100;
+  }
+
+  // Default 'chance' mode:
+  // Perfect 0-typo 3/3 finish before timer expires is guaranteed 100%!
+  if (completed >= 3 && typos === 0 && !input.timedOut) {
+    return 100;
+  }
+
+  // Lower HP yields higher base chance (22% at 30% HP -> 36% at 1% HP), +12% if Staggered
+  const lowHpBonus = Math.round((1 - hpRatio) * 20); // ~14 at 30% HP, ~20 at 1% HP
+  const baseChance = 10 + lowHpBonus + (input.enemyStaggered ? 12 : 0);
+
+  // Perfect words (+22% each) vs non-perfect completed words (+12% each) + partial word progress (+8% max)
+  const wordBonus = perfects * 22 + imperfectCompleted * 12 + Math.round(partial * 8);
+
+  // Gentle typo penalty (-3% per typo, capped at -18%) so mistakes reduce odds without auto-failing
+  const typoPenalty = Math.min(18, typos * 3);
+
+  // Timer expiry penalty (-8%) if player ran out of time before finishing all 3 words
+  const timeoutPenalty = input.timedOut && completed < 3 ? 8 : 0;
+
+  const raw = baseChance + wordBonus - typoPenalty - timeoutPenalty;
+  // Cap non-perfect finished attempts at 94% so Perfect 0-typo still uniquely reaches 100%!
+  const maxCap = completed >= 3 ? 94 : 88;
+  return Math.round(clamp(raw, 15, maxCap));
+}
+
+export interface BattleGradeInput {
+  outcome: 'won' | 'caught' | 'lost' | 'fled';
+  accuracyPct: number;
+  avgWpm: number;
+  baselineWpm: number;
+  parriesLanded: number;
+  staggersTriggered: number;
+  synergiesCast: number;
+  pristineBond?: boolean;
+  totalTypos: number;
+}
+
+/**
+ * Computes an RPG battle grade ('S+' | 'S' | 'A' | 'B' | 'C') for the animated post-battle breakdown.
+ */
+export function computeBattleGrade(input: BattleGradeInput): 'S+' | 'S' | 'A' | 'B' | 'C' {
+  if (input.outcome === 'lost' || input.outcome === 'fled') return 'C';
+
+  let score = 0;
+  // Accuracy weight (up to 55 pts)
+  score += clamp(input.accuracyPct, 0, 100) * 0.55;
+  // Speed relative to personal rolling WPM (up to 25 pts)
+  const wpmRatio = input.avgWpm / Math.max(12, input.baselineWpm || 20);
+  score += clamp(wpmRatio, 0.5, 1.35) * 18.5;
+  // Combat mastery bonuses
+  score += Math.min(10, input.parriesLanded * 4);
+  score += Math.min(8, input.staggersTriggered * 4);
+  score += Math.min(6, input.synergiesCast * 3);
+  if (input.pristineBond) score += 10;
+  if (input.totalTypos === 0) score += 6;
+
+  if (score >= 92 && input.accuracyPct >= 97) return 'S+';
+  if (score >= 78 && input.accuracyPct >= 90) return 'S';
+  if (score >= 66) return 'A';
+  if (score >= 52) return 'B';
+  return 'C';
 }

@@ -1,58 +1,69 @@
 {
   "title": "Glyphkin Field Manual",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "theme": "daylight-ivory",
   "pages": [
     {
       "id": "p1_story",
-      "title": "The Story of the Scribe's Meadow",
-      "subtitle": "Where Living Language Takes Form",
+      "title": "The Living Regions of the Lexicon",
+      "subtitle": "Where 360 Glyphkin Roam Across 18 Sub-Routes",
       "voClip": "manual_p1",
-      "body": "Welcome to Home-Row Meadows, a sunlit valley where wild creatures called Glyphkin are sculpted from living language and ancient keyboard runes. Partner with your starter Glyphkin—Ashkit, Flaskit, or Pebblin—explore the meadows, befriend wild creatures, and prove your typing rhythm to earn the Home-Row Seal from Scribe Master Typorex.",
+      "body": "Welcome to Glyphkin v2.0! Across six sunlit and starlit regions—Home-Row Meadows, Canopy Reach, Sunken Caverns, Twin-Peak Citadel, Clockwork Foundry, and The Inkwell Abyss—360 wild Glyphkin roam living grass, rippling creeks, and glowing spore caverns. Partner with one of five Home-Row starters (Ashkit [A], Flaskit [S], Pebblin [D], Fusekit [F], or Jinxling [J]) and challenge the six Human Scribe Masters and their Signature Aces!",
       "tips": [
-        "Wild Glyphkin roam visibly across the West Clearing and East Trail—there are zero invisible random encounters.",
-        "Every Glyphkin carries an element (Ember, Tide, Volt, Terra, or Gloom) and a signature letter rune.",
-        "Earn the Home-Row Seal by defeating Scribe Master Typorex at the northern Boss Gate."
+        "Choose your animated Boy or Girl Explorer Trainer and swap outfits anytime at the Scribe Dojo's Traveler's Mirror.",
+        "Wild Glyphkin visibly part tall grass and kick up ripples along creeks across 18 pedagogical sub-routes (1A through 6C).",
+        "Defeat all six Human Scribe Masters—Warden Clavis, Cantor Zephra, Delver Balthazar, Dame Aurelia, Foreman Cogsworth, and Archivist Nyx—to earn their embossed Gym Seals!"
       ]
     },
     {
       "id": "p2_controls",
-      "title": "Controls & Movement",
-      "subtitle": "Pure Keyboard Exploration & Combat",
+      "title": "Controls & Living Exploration",
+      "subtitle": "Keyboard + Click-to-Walk Exploration & Pure Keyboard Combat",
       "voClip": "manual_p2",
-      "body": "Glyphkin is played completely on your keyboard with ZERO mouse clicking required in battle. Roam freely with WASD or the Arrow Keys, press SPACE at the Scribe Dojo to heal your party or challenge the Boss Gate, press TAB to swap teammates mid-battle, and press ESC anytime to open the Lexidex, settings, and Cozy Mode.",
+      "body": "Explore the terraced 48x48 overworld using WASD, Arrow Keys (hold Shift to sprint), or Click-to-Walk A* pathfinding. Press SPACE at the Scribe Dojo, Traveler's Mirror, NPCs, or Gym Doors, press M for the World Map, and press ESC anytime for the Virtualized 360-Slot Lexidex, Catch Modes, and Cozy Mode. In battle, every action is pure keyboard typing!",
       "tips": [
-        "WASD or Arrow Keys: Walk through Home-Row Meadows and choose which wild Glyphkin to approach.",
-        "SPACE: Interact with the Scribe Dojo healer, signposts, and the Scribe Master Boss Gate.",
-        "A-Z & Symbols: Type displayed move words, red PARRY prompts, and Capture Chants directly in battle.",
-        "TAB swaps your active party Glyphkin in combat; ESC opens the Lexidex and friendly pacing modes."
+        "WASD / Arrows + Shift: Walk or sprint smoothly around terraced cliffs, bridges, and glinting A-S-D-F keycap stepping stones.",
+        "Click-to-Walk A*: Click any walkable clearing or bridge bank to route automatically; any movement key resumes instant manual control.",
+        "TAB cycles your active lead in 3v3 squad battles; BACKSPACE at index 1 or ESC unlocks a started move card."
       ]
     },
     {
       "id": "p3_battle",
-      "title": "Typing Battle & Soul-Binding Tips",
-      "subtitle": "Rhythm, Parries & Pristine Bonds",
+      "title": "Aether, Poise Shields, Parries & Soul-Binding",
+      "subtitle": "Rhythmic Typing Mastery & Pristine Bonds",
       "voClip": "manual_p3",
-      "body": "Rest your index fingers gently on the F and J bumps so every home-row key stays right beneath your fingertips. Completing any move with zero typos awards a +15% Clean Bonus and charges your amber Flow Meter—at 100% Flow, your next move unleashes a guaranteed Critical Hit! When a red PARRY alert flashes, type the parry word quickly to deflect the enemy strike. Once a wild Glyphkin drops to 30% HP or lower, type CATCH and finish the 3-word Chant cleanly inside the shrinking Binding Ring.",
+      "body": "Rest your index fingers gently on F and J. Cleanly typing moves generates Elemental Aether pips to unleash Dual-Monster Synergy Combos, while elemental weaknesses and 0-typo Heavy Strikes crack enemy Poise Shields to trigger a 4.5-second STAGGER Break (1.5x damage!). Type red center-stage PARRY prompts to deflect enemy attacks and cleanse Ink Blot. When a wild Glyphkin drops to 30% HP (or 40% while Staggered), type CATCH to start the 3-word Soul-Binding Chant!",
       "tips": [
-        "Anchor your index fingers on F and J and keep your eyes on the move words rather than the keyboard.",
-        "Zero typos on a word grants a +15% Clean Bonus and fuels the amber Flow Meter toward a 100% Crit.",
-        "Watch for the red PARRY telegraph—completing it deflects incoming damage and stuns your foe.",
-        "Type CATCH at <=30% HP and finish all 3 Chant words with 0 typos to earn a shimmering Pristine Bond (+5% speed)!"
+        "Three Catch Modes: Chance (Default—perfects boost up to 100%, misses still roll %), Relaxed (No Timer), and Hard (Timed + Perfect).",
+        "Finish a Soul-Binding Chant with 0 typos to awaken a shimmering Pristine Bond (+5% Speed & live remapped palette)!",
+        "WPM is smoothly stabilized on short Quick Jab words so your accuracy and cadence always shine fairly."
       ]
     },
     {
       "id": "p4_lexidex",
-      "title": "Lexidex Goals & Friendly Modes",
-      "subtitle": "Collect, Grow & Learn at Your Own Pace",
+      "title": "The 360-Entry Lexidex & Dual Modes",
+      "subtitle": "Campaign Adventure & Separate 6-Act Roguelite Spire",
       "voClip": "manual_p4",
-      "body": "Home-Row Meadows features 16 playable MVP Glyphkin inside the grand 120-entry Lexidex compendium. Catch 3 wild Glyphkin or win 5 battles to unlock the Boss Gate and challenge Scribe Master Typorex. Every learner grows at their own rhythm, so Glyphkin includes Cozy Mode for calm, untimed turn-based practice and Adaptive Tempo, which automatically adjusts enemy pacing to match your personal typing speed.",
+      "body": "Track all 360 Glyphkin—21 Starters (including Split Stage-3 Evolutions), 288 Sub-Route Wilds, 24 Bosses & Alpha Wardens, and 27 Lexicon Mythicals culminating in #360 Omniscript—inside the instant-open Virtualized Lexidex. Play the full Pokémon-scale 24-map Story Campaign or enter the separate 6-Act Roguelite Expedition Spire with Trait Drafting, Keycap Relics, and Worthiness Ranks!",
       "tips": [
-        "Fill your 120-entry Lexidex starting with all 16 Home-Row Meadows Glyphkin and their Pristine variants.",
-        "Catch 3 wild Glyphkin or win 5 battles to unlock the Boss Gate duel against Scribe Master Typorex.",
-        "Cozy Mode pauses enemy attack timers completely for relaxed, zero-pressure touch-typing practice.",
-        "Adaptive Tempo scales battle speed automatically to your rolling WPM—and Veteran Mode unlocks advanced words anytime."
+        "Filter the 360-Slot Lexidex by Starters, Region, Sub-Route (1A-6C), Wardens & Bosses, Mythicals, Caught, or Pristine.",
+        "Play any species cry or toggle live runtime Pristine palette remapping directly inside the Lexidex.",
+        "Cozy Mode pauses enemy attack timers completely for calm, frustration-free touch-typing practice."
       ]
     }
-  ]
+  ],
+  "scribeMasters": [
+    { "biome": "HomeRowMeadows", "master": "Warden Clavis", "aceId": "gk_106", "aceName": "Typorex", "seal": "Home-Row Brass Seal" },
+    { "biome": "CanopyReach", "master": "Cantor Zephra", "aceId": "gk_107", "aceName": "Vanegriff", "seal": "Canopy Feather Seal" },
+    { "biome": "SunkenCaverns", "master": "Delver Balthazar", "aceId": "gk_108", "aceName": "Jackwyrm", "seal": "Cavern Geode Seal" },
+    { "biome": "TwinPeakCitadel", "master": "Dame Aurelia", "aceId": "gk_109", "aceName": "Sceptrion", "seal": "Citadel Crown-Shift Seal" },
+    { "biome": "ClockworkFoundry", "master": "Foreman Cogsworth", "aceId": "gk_110", "aceName": "Clocktitan", "seal": "Foundry Gear Seal" },
+    { "biome": "InkwellAbyss", "master": "Archivist Nyx", "aceId": "gk_111", "aceName": "Inkraken", "seal": "Abyssal Quill Seal" }
+  ],
+  "characterSpriteAttribution": {
+    "standard": "Universal LPC Revised (CC0 & OGA-BY 3.0) + Puny World (CC0) + Ninja Adventure (CC0)",
+    "creditsFile": "./CREDITS.md",
+    "layerCount": 32,
+    "characterCount": 28
+  }
 }

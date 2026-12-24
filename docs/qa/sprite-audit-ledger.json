@@ -1,0 +1,9736 @@
+{
+  "auditedAt": "2026-12-23T22:39:55.840Z",
+  "range": {
+    "minDex": 1,
+    "maxDex": 360
+  },
+  "totalAudited": 360,
+  "passedCount": 360,
+  "failedCount": 0,
+  "stalePristineFilesCount": 0,
+  "reasonCounts": {},
+  "flaggedIds": [],
+  "flaggedDetails": [],
+  "entries": [
+    {
+      "id": "gk_001",
+      "dexNumber": 1,
+      "name": "Ashkit",
+      "element": "Ember",
+      "glyph": "A",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.7,
+        26.7,
+        27.3,
+        24.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.9,
+      "minThemeContrast": 3.7,
+      "poseSimilarityMax": 15.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_002",
+      "dexNumber": 2,
+      "name": "Candling",
+      "element": "Ember",
+      "glyph": "A",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19,
+        24,
+        23.9,
+        24.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.3,
+      "minThemeContrast": 4.44,
+      "poseSimilarityMax": 5.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_003",
+      "dexNumber": 3,
+      "name": "Lanternox",
+      "element": "Ember",
+      "glyph": "A",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.3,
+        28.5,
+        29.1,
+        27.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94,
+      "minThemeContrast": 2.79,
+      "poseSimilarityMax": 6.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_004",
+      "dexNumber": 4,
+      "name": "Flaskit",
+      "element": "Tide",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.7,
+        29.9,
+        27.6,
+        30.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 52.7,
+      "minThemeContrast": 7.64,
+      "poseSimilarityMax": 9.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_005",
+      "dexNumber": 5,
+      "name": "Kettling",
+      "element": "Tide",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.9,
+        22.3,
+        29.2,
+        27.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82,
+      "minThemeContrast": 5.6,
+      "poseSimilarityMax": 8.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_006",
+      "dexNumber": 6,
+      "name": "Fountadon",
+      "element": "Tide",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.4,
+        30.8,
+        28.8,
+        30.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 52.6,
+      "minThemeContrast": 7.32,
+      "poseSimilarityMax": 6.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_007",
+      "dexNumber": 7,
+      "name": "Pebblin",
+      "element": "Terra",
+      "glyph": "D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.7,
+        40.8,
+        38.7,
+        40.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.2,
+      "minThemeContrast": 4.53,
+      "poseSimilarityMax": 20.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_008",
+      "dexNumber": 8,
+      "name": "Bouldor",
+      "element": "Terra",
+      "glyph": "D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        36.7,
+        33.6,
+        31.9,
+        34.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99,
+      "minThemeContrast": 2.25,
+      "poseSimilarityMax": 15.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_009",
+      "dexNumber": 9,
+      "name": "Castledon",
+      "element": "Terra",
+      "glyph": "D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        45.8,
+        41.7,
+        48.3,
+        49.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93.3,
+      "minThemeContrast": 3.02,
+      "poseSimilarityMax": 16.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_010",
+      "dexNumber": 10,
+      "name": "Saladon",
+      "element": "Terra",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.9,
+        32.4,
+        29.1,
+        30.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.2,
+      "minThemeContrast": 3.25,
+      "poseSimilarityMax": 14.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_011",
+      "dexNumber": 11,
+      "name": "Salsaur",
+      "element": "Terra",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.9,
+        25.7,
+        23.8,
+        23.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.9,
+      "minThemeContrast": 2.82,
+      "poseSimilarityMax": 6.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_012",
+      "dexNumber": 12,
+      "name": "Glassimp",
+      "element": "Tide",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.9,
+        24,
+        23.4,
+        24.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 56.5,
+      "minThemeContrast": 8.42,
+      "poseSimilarityMax": 6.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_013",
+      "dexNumber": 13,
+      "name": "Juggadon",
+      "element": "Tide",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.9,
+        27.7,
+        26.7,
+        30.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.9,
+      "minThemeContrast": 3.43,
+      "poseSimilarityMax": 5.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_014",
+      "dexNumber": 14,
+      "name": "Flaglet",
+      "element": "Volt",
+      "glyph": "F",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        18.1,
+        19.8,
+        17.3,
+        20.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 50,
+      "minThemeContrast": 6.14,
+      "poseSimilarityMax": 12.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_015",
+      "dexNumber": 15,
+      "name": "Bannerix",
+      "element": "Volt",
+      "glyph": "F",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.4,
+        26.5,
+        20,
+        25
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 80.8,
+      "minThemeContrast": 3,
+      "poseSimilarityMax": 8.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_016",
+      "dexNumber": 16,
+      "name": "Lamplin",
+      "element": "Ember",
+      "glyph": "L",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        14.9,
+        26.8,
+        15.6,
+        16.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 71.6,
+      "minThemeContrast": 6.07,
+      "poseSimilarityMax": 10.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_017",
+      "dexNumber": 17,
+      "name": "Torchon",
+      "element": "Ember",
+      "glyph": "L",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.9,
+        27.5,
+        22.6,
+        22.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89,
+      "minThemeContrast": 2.72,
+      "poseSimilarityMax": 50.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_018",
+      "dexNumber": 18,
+      "name": "Deskup",
+      "element": "Terra",
+      "glyph": "D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.5,
+        40.3,
+        34.6,
+        33.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.1,
+      "minThemeContrast": 3.61,
+      "poseSimilarityMax": 11.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_019",
+      "dexNumber": 19,
+      "name": "Shelfang",
+      "element": "Terra",
+      "glyph": "D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.6,
+        36,
+        38.7,
+        36.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.9,
+      "minThemeContrast": 1.9,
+      "poseSimilarityMax": 20.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_020",
+      "dexNumber": 20,
+      "name": "Sashling",
+      "element": "Gloom",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.1,
+        36.7,
+        27.6,
+        24
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.8,
+      "minThemeContrast": 2.62,
+      "poseSimilarityMax": 15.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_021",
+      "dexNumber": 21,
+      "name": "Cloakowl",
+      "element": "Gloom",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.6,
+        34,
+        33.4,
+        37.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 79.9,
+      "minThemeContrast": 2.51,
+      "poseSimilarityMax": 8.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_022",
+      "dexNumber": 22,
+      "name": "Dashkit",
+      "element": "Volt",
+      "glyph": "D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.3,
+        30.4,
+        31.2,
+        31
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 2.72,
+      "poseSimilarityMax": 8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_023",
+      "dexNumber": 23,
+      "name": "Jarfly",
+      "element": "Tide",
+      "glyph": "J",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.7,
+        31.7,
+        32.1,
+        30.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82.9,
+      "minThemeContrast": 6.77,
+      "poseSimilarityMax": 27.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_024",
+      "dexNumber": 24,
+      "name": "Keyimp",
+      "element": "Volt",
+      "glyph": "K",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.6,
+        35.6,
+        25.9,
+        27.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 71.2,
+      "minThemeContrast": 4.69,
+      "poseSimilarityMax": 5.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_025",
+      "dexNumber": 25,
+      "name": "Halfwisp",
+      "element": "Gloom",
+      "glyph": ";",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        17.4,
+        37,
+        17.6,
+        23.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 54.1,
+      "minThemeContrast": 5.69,
+      "poseSimilarityMax": 8.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_026",
+      "dexNumber": 26,
+      "name": "Quillip",
+      "element": "Volt",
+      "glyph": "Q",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.1,
+        29.5,
+        22.8,
+        27.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.5,
+      "minThemeContrast": 5.9,
+      "poseSimilarityMax": 2.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_027",
+      "dexNumber": 27,
+      "name": "Quiverex",
+      "element": "Volt",
+      "glyph": "Q",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.1,
+        30.4,
+        30.4,
+        35.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.9,
+      "minThemeContrast": 6.29,
+      "poseSimilarityMax": 13,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_028",
+      "dexNumber": 28,
+      "name": "Whistling",
+      "element": "Volt",
+      "glyph": "W",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.6,
+        25.1,
+        20.8,
+        25
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.3,
+      "minThemeContrast": 6.49,
+      "poseSimilarityMax": 7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_029",
+      "dexNumber": 29,
+      "name": "Windmillon",
+      "element": "Volt",
+      "glyph": "W",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.2,
+        36.1,
+        32.4,
+        36.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 72.9,
+      "minThemeContrast": 4.83,
+      "poseSimilarityMax": 47.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_030",
+      "dexNumber": 30,
+      "name": "Enveling",
+      "element": "Tide",
+      "glyph": "E",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.3,
+        38.9,
+        29.2,
+        36.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.3,
+      "minThemeContrast": 4.56,
+      "poseSimilarityMax": 11,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_031",
+      "dexNumber": 31,
+      "name": "Postawing",
+      "element": "Tide",
+      "glyph": "E",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.3,
+        33.2,
+        33.3,
+        32
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.9,
+      "minThemeContrast": 4.96,
+      "poseSimilarityMax": 12.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_032",
+      "dexNumber": 32,
+      "name": "Ropeling",
+      "element": "Terra",
+      "glyph": "R",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.7,
+        26.1,
+        24.7,
+        26.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 86.9,
+      "minThemeContrast": 4.33,
+      "poseSimilarityMax": 6.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_033",
+      "dexNumber": 33,
+      "name": "Laddrax",
+      "element": "Terra",
+      "glyph": "R",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.9,
+        30.5,
+        29.6,
+        27.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.5,
+      "minThemeContrast": 3.61,
+      "poseSimilarityMax": 3.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_034",
+      "dexNumber": 34,
+      "name": "Towerowl",
+      "element": "Terra",
+      "glyph": "T",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.5,
+        34,
+        29.3,
+        34.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.2,
+      "minThemeContrast": 3.7,
+      "poseSimilarityMax": 23,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_035",
+      "dexNumber": 35,
+      "name": "Treehusk",
+      "element": "Terra",
+      "glyph": "T",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.3,
+        40.6,
+        40.1,
+        39.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.8,
+      "minThemeContrast": 4.4,
+      "poseSimilarityMax": 23.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_036",
+      "dexNumber": 36,
+      "name": "Pillowisp",
+      "element": "Tide",
+      "glyph": "P",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.3,
+        27.6,
+        28.6,
+        31.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.5,
+      "minThemeContrast": 6.35,
+      "poseSimilarityMax": 27.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_037",
+      "dexNumber": 37,
+      "name": "Parajelly",
+      "element": "Tide",
+      "glyph": "P",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.8,
+        24.7,
+        23.3,
+        24.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 77.2,
+      "minThemeContrast": 5.51,
+      "poseSimilarityMax": 8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_038",
+      "dexNumber": 38,
+      "name": "Yoyozap",
+      "element": "Volt",
+      "glyph": "Y",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.3,
+        26.9,
+        27.9,
+        25.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 83.2,
+      "minThemeContrast": 5.32,
+      "poseSimilarityMax": 6.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_039",
+      "dexNumber": 39,
+      "name": "Umbrelling",
+      "element": "Tide",
+      "glyph": "U",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        18.9,
+        31.7,
+        32,
+        32.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.4,
+      "minThemeContrast": 5.69,
+      "poseSimilarityMax": 8.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_040",
+      "dexNumber": 40,
+      "name": "Iciclix",
+      "element": "Tide",
+      "glyph": "I",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.1,
+        24.9,
+        22,
+        27.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.6,
+      "minThemeContrast": 5.48,
+      "poseSimilarityMax": 14.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_041",
+      "dexNumber": 41,
+      "name": "Opalorb",
+      "element": "Ember",
+      "glyph": "O",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        40,
+        40.6,
+        37.9,
+        40.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 3.93,
+      "poseSimilarityMax": 58.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_042",
+      "dexNumber": 42,
+      "name": "Zippling",
+      "element": "Volt",
+      "glyph": "Z",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.9,
+        31,
+        28.7,
+        29.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.6,
+      "minThemeContrast": 4.14,
+      "poseSimilarityMax": 3.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_043",
+      "dexNumber": 43,
+      "name": "Zigzagon",
+      "element": "Volt",
+      "glyph": "Z",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.3,
+        26.3,
+        28.9,
+        28.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 46.7,
+      "minThemeContrast": 8.34,
+      "poseSimilarityMax": 2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_044",
+      "dexNumber": 44,
+      "name": "Zeppelix",
+      "element": "Volt",
+      "glyph": "Z",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26,
+        29.4,
+        26.8,
+        27.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 67.5,
+      "minThemeContrast": 6.27,
+      "poseSimilarityMax": 3.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_045",
+      "dexNumber": 45,
+      "name": "Boxcrab",
+      "element": "Terra",
+      "glyph": "X",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.5,
+        28.3,
+        30.1,
+        32
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.5,
+      "minThemeContrast": 3.26,
+      "poseSimilarityMax": 9.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_046",
+      "dexNumber": 46,
+      "name": "Toolboxer",
+      "element": "Terra",
+      "glyph": "X",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.5,
+        38.3,
+        34.3,
+        37.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.8,
+      "minThemeContrast": 3.04,
+      "poseSimilarityMax": 7.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_047",
+      "dexNumber": 47,
+      "name": "Coinbug",
+      "element": "Ember",
+      "glyph": "C",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.5,
+        33.4,
+        34,
+        35.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.9,
+      "minThemeContrast": 3.48,
+      "poseSimilarityMax": 20.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_048",
+      "dexNumber": 48,
+      "name": "Crowndrake",
+      "element": "Ember",
+      "glyph": "C",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        44.8,
+        43.3,
+        44.9,
+        40.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 63.8,
+      "minThemeContrast": 3.92,
+      "poseSimilarityMax": 25.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_049",
+      "dexNumber": 49,
+      "name": "Vaseling",
+      "element": "Terra",
+      "glyph": "V",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.4,
+        32.8,
+        33.6,
+        33.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.2,
+      "minThemeContrast": 3.99,
+      "poseSimilarityMax": 9.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_050",
+      "dexNumber": 50,
+      "name": "Vaultodon",
+      "element": "Terra",
+      "glyph": "V",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.9,
+        42.3,
+        38.3,
+        38.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 78.6,
+      "minThemeContrast": 4.93,
+      "poseSimilarityMax": 15.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_051",
+      "dexNumber": 51,
+      "name": "Bellimp",
+      "element": "Volt",
+      "glyph": "B",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        36.6,
+        35.7,
+        39,
+        40.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.9,
+      "minThemeContrast": 5.41,
+      "poseSimilarityMax": 11.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_052",
+      "dexNumber": 52,
+      "name": "Bongolem",
+      "element": "Volt",
+      "glyph": "B",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        49.3,
+        40.2,
+        49,
+        38.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 74.2,
+      "minThemeContrast": 5.39,
+      "poseSimilarityMax": 15.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_053",
+      "dexNumber": 53,
+      "name": "Nestling",
+      "element": "Gloom",
+      "glyph": "N",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.9,
+        30,
+        27.9,
+        28.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.3,
+      "minThemeContrast": 2.9,
+      "poseSimilarityMax": 29.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_054",
+      "dexNumber": 54,
+      "name": "Nightlume",
+      "element": "Gloom",
+      "glyph": "N",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.7,
+        35.7,
+        27.5,
+        35.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.9,
+      "minThemeContrast": 2.56,
+      "poseSimilarityMax": 19.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_055",
+      "dexNumber": 55,
+      "name": "Matchimp",
+      "element": "Ember",
+      "glyph": "M",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.6,
+        28.7,
+        28.1,
+        27.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.6,
+      "minThemeContrast": 3.54,
+      "poseSimilarityMax": 16.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_056",
+      "dexNumber": 56,
+      "name": "Magmaram",
+      "element": "Ember",
+      "glyph": "M",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.8,
+        36,
+        35.2,
+        34.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.3,
+      "minThemeContrast": 3.38,
+      "poseSimilarityMax": 23.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_057",
+      "dexNumber": 57,
+      "name": "Meteorox",
+      "element": "Ember",
+      "glyph": "M",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35,
+        32.2,
+        35.7,
+        35.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.9,
+      "minThemeContrast": 2.9,
+      "poseSimilarityMax": 23.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_058",
+      "dexNumber": 58,
+      "name": "Squiret",
+      "element": "Terra",
+      "glyph": "S (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.8,
+        31.7,
+        27.9,
+        28.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.3,
+      "minThemeContrast": 4.18,
+      "poseSimilarityMax": 10.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_059",
+      "dexNumber": 59,
+      "name": "Knighton",
+      "element": "Terra",
+      "glyph": "K (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.3,
+        27.7,
+        28.1,
+        27.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 84.8,
+      "minThemeContrast": 3.81,
+      "poseSimilarityMax": 5.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_060",
+      "dexNumber": 60,
+      "name": "Princeling",
+      "element": "Ember",
+      "glyph": "P (Crown)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.7,
+        20.8,
+        21.5,
+        22.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.9,
+      "minThemeContrast": 2.69,
+      "poseSimilarityMax": 4.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_061",
+      "dexNumber": 61,
+      "name": "Monarchon",
+      "element": "Ember",
+      "glyph": "M (Crown)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26,
+        28.1,
+        25.4,
+        24.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 84,
+      "minThemeContrast": 4.46,
+      "poseSimilarityMax": 13.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_062",
+      "dexNumber": 62,
+      "name": "Riverot",
+      "element": "Tide",
+      "glyph": "R (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30,
+        31.6,
+        28.7,
+        31.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 79.6,
+      "minThemeContrast": 5.75,
+      "poseSimilarityMax": 16.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_063",
+      "dexNumber": 63,
+      "name": "Oceanodon",
+      "element": "Tide",
+      "glyph": "O (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.2,
+        29.5,
+        27.8,
+        30
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.2,
+      "minThemeContrast": 6.07,
+      "poseSimilarityMax": 18.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_064",
+      "dexNumber": 64,
+      "name": "Bridgling",
+      "element": "Terra",
+      "glyph": "B (Pillar)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        43.3,
+        40.3,
+        45.1,
+        41.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82.3,
+      "minThemeContrast": 4.4,
+      "poseSimilarityMax": 24.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_065",
+      "dexNumber": 65,
+      "name": "Fortrex",
+      "element": "Terra",
+      "glyph": "F (Pillar)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.3,
+        33.2,
+        30,
+        28.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.1,
+      "minThemeContrast": 3.89,
+      "poseSimilarityMax": 19.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_066",
+      "dexNumber": 66,
+      "name": "Sparkhawk",
+      "element": "Volt",
+      "glyph": "V (Chevron)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.1,
+        40.5,
+        28.5,
+        33
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 54.4,
+      "minThemeContrast": 6.57,
+      "poseSimilarityMax": 4.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_067",
+      "dexNumber": 67,
+      "name": "Thundor",
+      "element": "Volt",
+      "glyph": "T (Chevron)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.9,
+        34.1,
+        31.4,
+        31.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 56.7,
+      "minThemeContrast": 7.78,
+      "poseSimilarityMax": 15.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_068",
+      "dexNumber": 68,
+      "name": "Glacikub",
+      "element": "Tide",
+      "glyph": "G (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.3,
+        30.9,
+        28.8,
+        32.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 74.1,
+      "minThemeContrast": 6.49,
+      "poseSimilarityMax": 20.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_069",
+      "dexNumber": 69,
+      "name": "Everestix",
+      "element": "Tide",
+      "glyph": "E (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.3,
+        29.5,
+        33.3,
+        33.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 69.1,
+      "minThemeContrast": 7.42,
+      "poseSimilarityMax": 4.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_070",
+      "dexNumber": 70,
+      "name": "Shiftwing",
+      "element": "Volt",
+      "glyph": "Shift Arrow",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.7,
+        35.1,
+        33,
+        33.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 77.1,
+      "minThemeContrast": 7.41,
+      "poseSimilarityMax": 15.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_071",
+      "dexNumber": 71,
+      "name": "Atlasaur",
+      "element": "Terra",
+      "glyph": "A (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        44,
+        37.2,
+        37.7,
+        39.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 83.6,
+      "minThemeContrast": 4.6,
+      "poseSimilarityMax": 14.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_072",
+      "dexNumber": 72,
+      "name": "Polarisk",
+      "element": "Volt",
+      "glyph": "P (Star)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.3,
+        29.3,
+        29.5,
+        30
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.8,
+      "minThemeContrast": 6.51,
+      "poseSimilarityMax": 13.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_073",
+      "dexNumber": 73,
+      "name": "Captorix",
+      "element": "Gloom",
+      "glyph": "C (Serif)",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.8,
+        25.6,
+        23,
+        22.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89,
+      "minThemeContrast": 2.97,
+      "poseSimilarityMax": 5.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_074",
+      "dexNumber": 74,
+      "name": "Zerowisp",
+      "element": "Gloom",
+      "glyph": "0",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        36.2,
+        37.7,
+        40,
+        40
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 3.09,
+      "poseSimilarityMax": 28,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_075",
+      "dexNumber": 75,
+      "name": "Onebot",
+      "element": "Volt",
+      "glyph": "1",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.5,
+        21.6,
+        19.4,
+        19.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.2,
+      "minThemeContrast": 3.42,
+      "poseSimilarityMax": 4.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_076",
+      "dexNumber": 76,
+      "name": "Twoswan",
+      "element": "Tide",
+      "glyph": "2",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.5,
+        29.3,
+        22.3,
+        23.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 81.5,
+      "minThemeContrast": 5.23,
+      "poseSimilarityMax": 9.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_077",
+      "dexNumber": 77,
+      "name": "Threedrake",
+      "element": "Ember",
+      "glyph": "3",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22,
+        24,
+        20.2,
+        18.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93.8,
+      "minThemeContrast": 2.92,
+      "poseSimilarityMax": 8.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_078",
+      "dexNumber": 78,
+      "name": "Fourclaw",
+      "element": "Terra",
+      "glyph": "4",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29,
+        27.8,
+        30.5,
+        34
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.2,
+      "minThemeContrast": 3.88,
+      "poseSimilarityMax": 14.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_079",
+      "dexNumber": 79,
+      "name": "Fivesting",
+      "element": "Ember",
+      "glyph": "5",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.6,
+        30.2,
+        32.6,
+        28.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.8,
+      "minThemeContrast": 2.46,
+      "poseSimilarityMax": 10.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_080",
+      "dexNumber": 80,
+      "name": "Sixnail",
+      "element": "Tide",
+      "glyph": "6",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.4,
+        37.9,
+        30.7,
+        37
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 70.2,
+      "minThemeContrast": 5.83,
+      "poseSimilarityMax": 26.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_081",
+      "dexNumber": 81,
+      "name": "Sevencrane",
+      "element": "Volt",
+      "glyph": "7",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.9,
+        24.8,
+        23,
+        21.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 72.2,
+      "minThemeContrast": 4.62,
+      "poseSimilarityMax": 6.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_082",
+      "dexNumber": 82,
+      "name": "Eightgear",
+      "element": "Terra",
+      "glyph": "8",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.7,
+        28.1,
+        27.1,
+        25.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 86.4,
+      "minThemeContrast": 3.47,
+      "poseSimilarityMax": 14.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_083",
+      "dexNumber": 83,
+      "name": "Ninetail",
+      "element": "Gloom",
+      "glyph": "9",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        45.8,
+        44.3,
+        44.2,
+        44
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.4,
+      "minThemeContrast": 2.56,
+      "poseSimilarityMax": 67.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_084",
+      "dexNumber": 84,
+      "name": "Bangbell",
+      "element": "Ember",
+      "glyph": "!",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26,
+        27.6,
+        29.2,
+        34.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 86.2,
+      "minThemeContrast": 3.37,
+      "poseSimilarityMax": 12.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_085",
+      "dexNumber": 85,
+      "name": "Riddling",
+      "element": "Gloom",
+      "glyph": "?",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.8,
+        25.7,
+        24.4,
+        28.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.9,
+      "minThemeContrast": 2.63,
+      "poseSimilarityMax": 6.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_086",
+      "dexNumber": 86,
+      "name": "Minusmole",
+      "element": "Terra",
+      "glyph": "-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.7,
+        30.2,
+        28.5,
+        34
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.1,
+      "minThemeContrast": 4.24,
+      "poseSimilarityMax": 15.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_087",
+      "dexNumber": 87,
+      "name": "Waffloid",
+      "element": "Terra",
+      "glyph": "#",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.5,
+        32.3,
+        37.8,
+        37.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.1,
+      "minThemeContrast": 4.22,
+      "poseSimilarityMax": 30.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_088",
+      "dexNumber": 88,
+      "name": "Pretzelot",
+      "element": "Tide",
+      "glyph": "&",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.7,
+        37.3,
+        36.6,
+        37.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.4,
+      "minThemeContrast": 5.7,
+      "poseSimilarityMax": 32.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_089",
+      "dexNumber": 89,
+      "name": "Snailmat",
+      "element": "Volt",
+      "glyph": "@",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.2,
+        28,
+        27.1,
+        24.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 69.9,
+      "minThemeContrast": 5.31,
+      "poseSimilarityMax": 19.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_090",
+      "dexNumber": 90,
+      "name": "Bubblix",
+      "element": "Tide",
+      "glyph": "B",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.2,
+        27.2,
+        23.2,
+        25.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 67.1,
+      "minThemeContrast": 7.25,
+      "poseSimilarityMax": 6.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_091",
+      "dexNumber": 91,
+      "name": "Whirlwyrm",
+      "element": "Tide",
+      "glyph": "W",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.1,
+        30.4,
+        29.9,
+        23.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 67,
+      "minThemeContrast": 6.63,
+      "poseSimilarityMax": 8.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_092",
+      "dexNumber": 92,
+      "name": "Trophimp",
+      "element": "Volt",
+      "glyph": "T",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.2,
+        39,
+        39.2,
+        40.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.3,
+      "minThemeContrast": 6.04,
+      "poseSimilarityMax": 22.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_093",
+      "dexNumber": 93,
+      "name": "Phoenox",
+      "element": "Volt",
+      "glyph": "P / X",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.3,
+        30,
+        31.3,
+        31.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.7,
+      "minThemeContrast": 5.68,
+      "poseSimilarityMax": 23.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_094",
+      "dexNumber": 94,
+      "name": "Shadeling",
+      "element": "Gloom",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.6,
+        26.8,
+        20.1,
+        20.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.1,
+      "minThemeContrast": 2.26,
+      "poseSimilarityMax": 16.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_095",
+      "dexNumber": 95,
+      "name": "Phantomor",
+      "element": "Gloom",
+      "glyph": "P",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.4,
+        22.1,
+        18.5,
+        22.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85,
+      "minThemeContrast": 3.07,
+      "poseSimilarityMax": 10,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_096",
+      "dexNumber": 96,
+      "name": "Compashell",
+      "element": "Tide",
+      "glyph": "C",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.3,
+        29.3,
+        32.1,
+        35.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.7,
+      "minThemeContrast": 5.59,
+      "poseSimilarityMax": 6.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_097",
+      "dexNumber": 97,
+      "name": "Telescor",
+      "element": "Tide",
+      "glyph": "T",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        17.9,
+        24.5,
+        21.4,
+        26.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.8,
+      "minThemeContrast": 4.58,
+      "poseSimilarityMax": 8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_098",
+      "dexNumber": 98,
+      "name": "Puzzling",
+      "element": "Volt",
+      "glyph": "Z",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.5,
+        28.4,
+        27.3,
+        23.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 69,
+      "minThemeContrast": 5.91,
+      "poseSimilarityMax": 3.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_099",
+      "dexNumber": 99,
+      "name": "Labyrox",
+      "element": "Volt",
+      "glyph": "L",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        49.9,
+        46,
+        49.7,
+        41.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.3,
+      "minThemeContrast": 5.53,
+      "poseSimilarityMax": 9.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_100",
+      "dexNumber": 100,
+      "name": "Crayimp",
+      "element": "Ember",
+      "glyph": "C",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.7,
+        32.1,
+        29.3,
+        30.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.4,
+      "minThemeContrast": 3.42,
+      "poseSimilarityMax": 19.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_101",
+      "dexNumber": 101,
+      "name": "Brushfox",
+      "element": "Ember",
+      "glyph": "P",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.6,
+        32.3,
+        24.5,
+        23.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.8,
+      "minThemeContrast": 3.24,
+      "poseSimilarityMax": 4.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_102",
+      "dexNumber": 102,
+      "name": "Xylophin",
+      "element": "Volt",
+      "glyph": "X",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.4,
+        27.7,
+        26.1,
+        27.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 65.4,
+      "minThemeContrast": 5.71,
+      "poseSimilarityMax": 9.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_103",
+      "dexNumber": 103,
+      "name": "Anchorab",
+      "element": "Terra",
+      "glyph": "A",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.2,
+        37.8,
+        33.1,
+        33.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.1,
+      "minThemeContrast": 2.9,
+      "poseSimilarityMax": 27.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_104",
+      "dexNumber": 104,
+      "name": "Hourwisp",
+      "element": "Gloom",
+      "glyph": "8 / Infinity",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        17.8,
+        28.6,
+        19.3,
+        19.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 49.1,
+      "minThemeContrast": 4.89,
+      "poseSimilarityMax": 19.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_105",
+      "dexNumber": 105,
+      "name": "Volcanix",
+      "element": "Ember",
+      "glyph": "V",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.6,
+        31.6,
+        32.1,
+        34.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.2,
+      "minThemeContrast": 3.16,
+      "poseSimilarityMax": 27.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_106",
+      "dexNumber": 106,
+      "name": "Typorex",
+      "element": "Terra",
+      "glyph": "F-J",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.3,
+        28.3,
+        29.3,
+        30.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.5,
+      "minThemeContrast": 2.66,
+      "poseSimilarityMax": 14,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_107",
+      "dexNumber": 107,
+      "name": "Vanegriff",
+      "element": "Volt",
+      "glyph": "Q-P Arc",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.1,
+        37.4,
+        35.3,
+        28.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 66.9,
+      "minThemeContrast": 5.93,
+      "poseSimilarityMax": 5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_108",
+      "dexNumber": 108,
+      "name": "Jackwyrm",
+      "element": "Ember",
+      "glyph": "Z-M Ridge",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.6,
+        28.4,
+        30,
+        27.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.5,
+      "minThemeContrast": 3.23,
+      "poseSimilarityMax": 5.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_109",
+      "dexNumber": 109,
+      "name": "Sceptrion",
+      "element": "Volt",
+      "glyph": "Shift + Crown",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.8,
+        24.2,
+        26.4,
+        23
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82.6,
+      "minThemeContrast": 5.78,
+      "poseSimilarityMax": 2.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_110",
+      "dexNumber": 110,
+      "name": "Clocktitan",
+      "element": "Terra",
+      "glyph": "0-9 Dial",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        41.8,
+        36.6,
+        40.8,
+        39.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 63.2,
+      "minThemeContrast": 4.26,
+      "poseSimilarityMax": 12.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_111",
+      "dexNumber": 111,
+      "name": "Inkraken",
+      "element": "Gloom",
+      "glyph": "Quill & Nib",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.5,
+        21.6,
+        22.2,
+        23
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 81.2,
+      "minThemeContrast": 2.28,
+      "poseSimilarityMax": 20.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_112",
+      "dexNumber": 112,
+      "name": "Alphadrake",
+      "element": "Ember",
+      "glyph": "A-Z",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.4,
+        29,
+        23,
+        25.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.4,
+      "minThemeContrast": 3.14,
+      "poseSimilarityMax": 5.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_113",
+      "dexNumber": 113,
+      "name": "Vowelfox",
+      "element": "Tide",
+      "glyph": "A E I O U",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38,
+        35.8,
+        37.2,
+        36.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.9,
+      "minThemeContrast": 5.52,
+      "poseSimilarityMax": 20.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_114",
+      "dexNumber": 114,
+      "name": "Keygolem",
+      "element": "Terra",
+      "glyph": "Full Deck",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.3,
+        35.9,
+        40.8,
+        37.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 83.5,
+      "minThemeContrast": 4.13,
+      "poseSimilarityMax": 12.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_115",
+      "dexNumber": 115,
+      "name": "Spacewhale",
+      "element": "Gloom",
+      "glyph": "[ Space ]",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.4,
+        21.7,
+        22.7,
+        22.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.8,
+      "minThemeContrast": 3.3,
+      "poseSimilarityMax": 40.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_116",
+      "dexNumber": 116,
+      "name": "Backowl",
+      "element": "Volt",
+      "glyph": "Backspace",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.4,
+        33.4,
+        24.7,
+        26.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 49.9,
+      "minThemeContrast": 8.05,
+      "poseSimilarityMax": 16.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_117",
+      "dexNumber": 117,
+      "name": "Returnhawk",
+      "element": "Ember",
+      "glyph": "Return",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.4,
+        32.1,
+        30.2,
+        32.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.4,
+      "minThemeContrast": 3.13,
+      "poseSimilarityMax": 5.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_118",
+      "dexNumber": 118,
+      "name": "Storygriff",
+      "element": "Terra",
+      "glyph": "Bound Tome",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.9,
+        33.4,
+        35.5,
+        33
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.6,
+      "minThemeContrast": 4.66,
+      "poseSimilarityMax": 21.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_119",
+      "dexNumber": 119,
+      "name": "Dictiosaur",
+      "element": "Tide",
+      "glyph": "Living Words",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.5,
+        26,
+        22.4,
+        25.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 61.9,
+      "minThemeContrast": 4.86,
+      "poseSimilarityMax": 6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_120",
+      "dexNumber": 120,
+      "name": "Librarion",
+      "element": "Gloom",
+      "glyph": "A-Z Ring",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.5,
+        29.9,
+        30.9,
+        29.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 61.5,
+      "minThemeContrast": 2.88,
+      "poseSimilarityMax": 16.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_121",
+      "dexNumber": 121,
+      "name": "Fusekit",
+      "element": "Volt",
+      "glyph": "F",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.1,
+        27.1,
+        26,
+        29
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 78.5,
+      "minThemeContrast": 7.07,
+      "poseSimilarityMax": 12,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_122",
+      "dexNumber": 122,
+      "name": "Filamimp",
+      "element": "Volt",
+      "glyph": "F",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24,
+        21.4,
+        23.7,
+        22.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 59.8,
+      "minThemeContrast": 7.54,
+      "poseSimilarityMax": 8.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_123",
+      "dexNumber": 123,
+      "name": "Faradon",
+      "element": "Volt",
+      "glyph": "F",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        17.8,
+        18.2,
+        19,
+        19
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 49.1,
+      "minThemeContrast": 6.31,
+      "poseSimilarityMax": 8.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_124",
+      "dexNumber": 124,
+      "name": "Jinxling",
+      "element": "Gloom",
+      "glyph": "J",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.9,
+        25.1,
+        27.3,
+        28.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.6,
+      "minThemeContrast": 4.73,
+      "poseSimilarityMax": 12.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_125",
+      "dexNumber": 125,
+      "name": "Jackalamp",
+      "element": "Gloom",
+      "glyph": "J",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25,
+        24.9,
+        24.8,
+        25.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.1,
+      "minThemeContrast": 3.5,
+      "poseSimilarityMax": 4.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_126",
+      "dexNumber": 126,
+      "name": "Judgowl",
+      "element": "Gloom",
+      "glyph": "J",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.9,
+        26.5,
+        26.5,
+        40
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.5,
+      "minThemeContrast": 1.93,
+      "poseSimilarityMax": 22.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_127",
+      "dexNumber": 127,
+      "name": "Hearthox",
+      "element": "Ember",
+      "glyph": "A",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26,
+        24.9,
+        25.1,
+        27.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.2,
+      "minThemeContrast": 2.96,
+      "poseSimilarityMax": 22.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_128",
+      "dexNumber": 128,
+      "name": "Geyseron",
+      "element": "Tide",
+      "glyph": "S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.4,
+        30.9,
+        35.8,
+        37.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93.5,
+      "minThemeContrast": 3.87,
+      "poseSimilarityMax": 36,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_129",
+      "dexNumber": 129,
+      "name": "Canyodon",
+      "element": "Terra",
+      "glyph": "D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.6,
+        33.8,
+        34.1,
+        35.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.5,
+      "minThemeContrast": 3.29,
+      "poseSimilarityMax": 9.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_130",
+      "dexNumber": 130,
+      "name": "Fluxgolem",
+      "element": "Volt",
+      "glyph": "F",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.5,
+        30,
+        28.4,
+        30.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 66.9,
+      "minThemeContrast": 4.34,
+      "poseSimilarityMax": 9.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_131",
+      "dexNumber": 131,
+      "name": "Jestrix",
+      "element": "Gloom",
+      "glyph": "J",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.8,
+        22.1,
+        24.3,
+        24.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.7,
+      "minThemeContrast": 2.07,
+      "poseSimilarityMax": 25.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_132",
+      "dexNumber": 132,
+      "name": "Keycub",
+      "element": "Volt",
+      "glyph": "K",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        41.3,
+        43.8,
+        39.6,
+        46
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.4,
+      "minThemeContrast": 5.6,
+      "poseSimilarityMax": 11.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_133",
+      "dexNumber": 133,
+      "name": "Gingermite",
+      "element": "Ember",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.2,
+        27.8,
+        31.4,
+        31.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.6,
+      "minThemeContrast": 3.18,
+      "poseSimilarityMax": 23.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_134",
+      "dexNumber": 134,
+      "name": "Gingersnap",
+      "element": "Ember",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.2,
+        30.6,
+        31.5,
+        32.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.2,
+      "minThemeContrast": 3.39,
+      "poseSimilarityMax": 18.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_135",
+      "dexNumber": 135,
+      "name": "Gushlet",
+      "element": "Tide",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.5,
+        24.4,
+        25.9,
+        24.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.4,
+      "minThemeContrast": 5.54,
+      "poseSimilarityMax": 18.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_136",
+      "dexNumber": 136,
+      "name": "Gushotter",
+      "element": "Tide",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.1,
+        23.3,
+        23.6,
+        23.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 78.6,
+      "minThemeContrast": 5.96,
+      "poseSimilarityMax": 12.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_137",
+      "dexNumber": 137,
+      "name": "Grovekit",
+      "element": "Terra",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.7,
+        25.5,
+        26.8,
+        27.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98,
+      "minThemeContrast": 3.59,
+      "poseSimilarityMax": 35.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_138",
+      "dexNumber": 138,
+      "name": "Grovestag",
+      "element": "Terra",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.8,
+        20,
+        21.4,
+        21.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.5,
+      "minThemeContrast": 2.39,
+      "poseSimilarityMax": 26.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_139",
+      "dexNumber": 139,
+      "name": "Hummlet",
+      "element": "Volt",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.6,
+        37.5,
+        39.1,
+        38
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.7,
+      "minThemeContrast": 7.96,
+      "poseSimilarityMax": 33.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_140",
+      "dexNumber": 140,
+      "name": "Hummbird",
+      "element": "Volt",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        18.1,
+        24.6,
+        25.4,
+        23.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.4,
+      "minThemeContrast": 7.22,
+      "poseSimilarityMax": 12.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_141",
+      "dexNumber": 141,
+      "name": "Hushmoth",
+      "element": "Gloom",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.3,
+        29.6,
+        26.6,
+        32.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 2.33,
+      "poseSimilarityMax": 17.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_142",
+      "dexNumber": 142,
+      "name": "Hollowowl",
+      "element": "Gloom",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.9,
+        38.1,
+        36.5,
+        45.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.7,
+      "minThemeContrast": 5.65,
+      "poseSimilarityMax": 19.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_143",
+      "dexNumber": 143,
+      "name": "Hearthpup",
+      "element": "Ember",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.3,
+        30.2,
+        29.9,
+        30.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.4,
+      "minThemeContrast": 3.06,
+      "poseSimilarityMax": 35.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_144",
+      "dexNumber": 144,
+      "name": "Hearthound",
+      "element": "Ember",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.7,
+        27.5,
+        29.2,
+        28.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.3,
+      "minThemeContrast": 2.95,
+      "poseSimilarityMax": 28.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_145",
+      "dexNumber": 145,
+      "name": "Honeycub",
+      "element": "Terra",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        40,
+        36.3,
+        35.3,
+        36.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 4.06,
+      "poseSimilarityMax": 26,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_146",
+      "dexNumber": 146,
+      "name": "Gillnewt",
+      "element": "Tide",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.7,
+        26.6,
+        28.8,
+        33.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.8,
+      "minThemeContrast": 6.1,
+      "poseSimilarityMax": 7.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_147",
+      "dexNumber": 147,
+      "name": "Glintbug",
+      "element": "Volt",
+      "glyph": "G",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.3,
+        32.2,
+        27,
+        26
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 63.3,
+      "minThemeContrast": 6.36,
+      "poseSimilarityMax": 5.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_148",
+      "dexNumber": 148,
+      "name": "Hazefern",
+      "element": "Gloom",
+      "glyph": "H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.7,
+        31.1,
+        29.2,
+        35.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.4,
+      "minThemeContrast": 4.05,
+      "poseSimilarityMax": 16.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_149",
+      "dexNumber": 149,
+      "name": "Hillpup",
+      "element": "Terra",
+      "glyph": "LL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.4,
+        25.1,
+        26.7,
+        28.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.8,
+      "minThemeContrast": 3.86,
+      "poseSimilarityMax": 16.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_150",
+      "dexNumber": 150,
+      "name": "Hillram",
+      "element": "Terra",
+      "glyph": "LL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.1,
+        34.2,
+        34.2,
+        35.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.8,
+      "minThemeContrast": 3.12,
+      "poseSimilarityMax": 39.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_151",
+      "dexNumber": 151,
+      "name": "Rillfrog",
+      "element": "Tide",
+      "glyph": "LL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.8,
+        24,
+        22.5,
+        26.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85,
+      "minThemeContrast": 5.67,
+      "poseSimilarityMax": 9.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_152",
+      "dexNumber": 152,
+      "name": "Swelltoad",
+      "element": "Tide",
+      "glyph": "LL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.1,
+        33.2,
+        35.9,
+        37.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 69.6,
+      "minThemeContrast": 3.84,
+      "poseSimilarityMax": 34,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_153",
+      "dexNumber": 153,
+      "name": "Mossling",
+      "element": "Gloom",
+      "glyph": "SS",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.5,
+        30.1,
+        28.3,
+        29.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.9,
+      "minThemeContrast": 4.18,
+      "poseSimilarityMax": 16.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_154",
+      "dexNumber": 154,
+      "name": "Mossloth",
+      "element": "Gloom",
+      "glyph": "SS",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.1,
+        36.3,
+        35.7,
+        42.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.6,
+      "minThemeContrast": 2.36,
+      "poseSimilarityMax": 8.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_155",
+      "dexNumber": 155,
+      "name": "Puffkin",
+      "element": "Ember",
+      "glyph": "FF",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.3,
+        30,
+        31.1,
+        33.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 3.48,
+      "poseSimilarityMax": 34.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_156",
+      "dexNumber": 156,
+      "name": "Puffdrake",
+      "element": "Ember",
+      "glyph": "FF",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.6,
+        36.3,
+        36,
+        37.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.9,
+      "minThemeContrast": 4.04,
+      "poseSimilarityMax": 25.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_157",
+      "dexNumber": 157,
+      "name": "Buzzlet",
+      "element": "Volt",
+      "glyph": "ZZ",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.3,
+        34.3,
+        34.1,
+        39.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.9,
+      "minThemeContrast": 6.29,
+      "poseSimilarityMax": 34.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_158",
+      "dexNumber": 158,
+      "name": "Fizzwasp",
+      "element": "Volt",
+      "glyph": "ZZ",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.7,
+        23.4,
+        21.7,
+        31.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.8,
+      "minThemeContrast": 4.1,
+      "poseSimilarityMax": 7.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_159",
+      "dexNumber": 159,
+      "name": "Shellpip",
+      "element": "Tide",
+      "glyph": "LL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.4,
+        30.9,
+        35.7,
+        35.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.2,
+      "minThemeContrast": 7.07,
+      "poseSimilarityMax": 37,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_160",
+      "dexNumber": 160,
+      "name": "Shellcrest",
+      "element": "Tide",
+      "glyph": "LL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.8,
+        19.9,
+        28.1,
+        33.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.2,
+      "minThemeContrast": 5.87,
+      "poseSimilarityMax": 7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_161",
+      "dexNumber": 161,
+      "name": "Fluffox",
+      "element": "Ember",
+      "glyph": "FF",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.6,
+        31.5,
+        38.6,
+        39.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.6,
+      "minThemeContrast": 4.34,
+      "poseSimilarityMax": 42.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_162",
+      "dexNumber": 162,
+      "name": "Cliffgoat",
+      "element": "Terra",
+      "glyph": "FF",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.2,
+        25.8,
+        27.3,
+        28.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.7,
+      "minThemeContrast": 2.57,
+      "poseSimilarityMax": 40.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_163",
+      "dexNumber": 163,
+      "name": "Glasswing",
+      "element": "Volt",
+      "glyph": "SS",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.6,
+        19.9,
+        19.1,
+        19.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 74.2,
+      "minThemeContrast": 5.08,
+      "poseSimilarityMax": 2.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_164",
+      "dexNumber": 164,
+      "name": "Tasselcat",
+      "element": "Gloom",
+      "glyph": "SS",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.8,
+        30.4,
+        32.5,
+        34.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.2,
+      "minThemeContrast": 5.26,
+      "poseSimilarityMax": 7.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_165",
+      "dexNumber": 165,
+      "name": "Leafkit",
+      "element": "Terra",
+      "glyph": "EA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.3,
+        36.7,
+        32,
+        32.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.7,
+      "minThemeContrast": 4.27,
+      "poseSimilarityMax": 22.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_166",
+      "dexNumber": 166,
+      "name": "Leaflynx",
+      "element": "Terra",
+      "glyph": "EA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.7,
+        25.3,
+        26.2,
+        22.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94,
+      "minThemeContrast": 3.75,
+      "poseSimilarityMax": 12.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_167",
+      "dexNumber": 167,
+      "name": "Beaklet",
+      "element": "Volt",
+      "glyph": "EA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.4,
+        27.7,
+        21.6,
+        30.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 72.5,
+      "minThemeContrast": 7.41,
+      "poseSimilarityMax": 25.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_168",
+      "dexNumber": 168,
+      "name": "Beamhawk",
+      "element": "Volt",
+      "glyph": "EA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.8,
+        25.8,
+        28.7,
+        36.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 54.6,
+      "minThemeContrast": 6.73,
+      "poseSimilarityMax": 6.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_169",
+      "dexNumber": 169,
+      "name": "Breezlet",
+      "element": "Ember",
+      "glyph": "EE",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.8,
+        33.1,
+        27.8,
+        36.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94,
+      "minThemeContrast": 5.05,
+      "poseSimilarityMax": 35.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_170",
+      "dexNumber": 170,
+      "name": "Gleamjay",
+      "element": "Ember",
+      "glyph": "EE",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.5,
+        30,
+        20.3,
+        32.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.4,
+      "minThemeContrast": 4.41,
+      "poseSimilarityMax": 8.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_171",
+      "dexNumber": 171,
+      "name": "Floatfin",
+      "element": "Tide",
+      "glyph": "OA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.3,
+        30.5,
+        29.1,
+        31.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 58.2,
+      "minThemeContrast": 8.63,
+      "poseSimilarityMax": 18.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_172",
+      "dexNumber": 172,
+      "name": "Soarkoi",
+      "element": "Tide",
+      "glyph": "OA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.2,
+        23.9,
+        27,
+        28.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 62.6,
+      "minThemeContrast": 7.87,
+      "poseSimilarityMax": 8.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_173",
+      "dexNumber": 173,
+      "name": "Oakling",
+      "element": "Terra",
+      "glyph": "OA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.4,
+        27,
+        25.3,
+        26.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.8,
+      "minThemeContrast": 2.47,
+      "poseSimilarityMax": 15.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_174",
+      "dexNumber": 174,
+      "name": "Oakstag",
+      "element": "Terra",
+      "glyph": "OA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.6,
+        21.2,
+        22.7,
+        23
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.2,
+      "minThemeContrast": 2.17,
+      "poseSimilarityMax": 18.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_175",
+      "dexNumber": 175,
+      "name": "Cloudpip",
+      "element": "Gloom",
+      "glyph": "OU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.9,
+        26.2,
+        25,
+        30.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.6,
+      "minThemeContrast": 5.95,
+      "poseSimilarityMax": 15.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_176",
+      "dexNumber": 176,
+      "name": "Boughowl",
+      "element": "Gloom",
+      "glyph": "OU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.6,
+        28.4,
+        32.8,
+        39.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76,
+      "minThemeContrast": 3.43,
+      "poseSimilarityMax": 16.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_177",
+      "dexNumber": 177,
+      "name": "Peachfox",
+      "element": "Ember",
+      "glyph": "EA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.9,
+        30.2,
+        33,
+        33.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.4,
+      "minThemeContrast": 4.86,
+      "poseSimilarityMax": 18.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_178",
+      "dexNumber": 178,
+      "name": "Reedheron",
+      "element": "Tide",
+      "glyph": "EE",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.8,
+        21.8,
+        24,
+        24.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.8,
+      "minThemeContrast": 3.55,
+      "poseSimilarityMax": 24.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_179",
+      "dexNumber": 179,
+      "name": "Scoutwren",
+      "element": "Volt",
+      "glyph": "OU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27,
+        32.1,
+        31.3,
+        33
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.9,
+      "minThemeContrast": 5.57,
+      "poseSimilarityMax": 22.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_180",
+      "dexNumber": 180,
+      "name": "Coatimist",
+      "element": "Gloom",
+      "glyph": "OA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.4,
+        27.2,
+        28.2,
+        27.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 4.16,
+      "poseSimilarityMax": 9.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_181",
+      "dexNumber": 181,
+      "name": "Twiglet",
+      "element": "Terra",
+      "glyph": "TW",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.7,
+        20,
+        20.6,
+        21.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.6,
+      "minThemeContrast": 2.97,
+      "poseSimilarityMax": 9.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_182",
+      "dexNumber": 182,
+      "name": "Twinehart",
+      "element": "Terra",
+      "glyph": "TW",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.1,
+        22.4,
+        22.3,
+        22.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.2,
+      "minThemeContrast": 2.96,
+      "poseSimilarityMax": 9.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_183",
+      "dexNumber": 183,
+      "name": "Trailkit",
+      "element": "Volt",
+      "glyph": "TR",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.2,
+        34.1,
+        22.5,
+        29.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 64.3,
+      "minThemeContrast": 6.35,
+      "poseSimilarityMax": 4.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_184",
+      "dexNumber": 184,
+      "name": "Treetalon",
+      "element": "Volt",
+      "glyph": "TR",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22,
+        28.1,
+        25.9,
+        26.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 77.6,
+      "minThemeContrast": 4.88,
+      "poseSimilarityMax": 11.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_185",
+      "dexNumber": 185,
+      "name": "Prismoth",
+      "element": "Ember",
+      "glyph": "PR",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.4,
+        28.3,
+        22.5,
+        35.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.7,
+      "minThemeContrast": 4.85,
+      "poseSimilarityMax": 17.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_186",
+      "dexNumber": 186,
+      "name": "Prancefox",
+      "element": "Ember",
+      "glyph": "PR",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.3,
+        33.2,
+        36.7,
+        37.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.1,
+      "minThemeContrast": 3.57,
+      "poseSimilarityMax": 14.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_187",
+      "dexNumber": 187,
+      "name": "Plumepip",
+      "element": "Tide",
+      "glyph": "PL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.5,
+        25.7,
+        25.9,
+        30.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.5,
+      "minThemeContrast": 6.4,
+      "poseSimilarityMax": 26.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_188",
+      "dexNumber": 188,
+      "name": "Plumehawk",
+      "element": "Tide",
+      "glyph": "PL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.3,
+        31.9,
+        29.4,
+        29.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 86.7,
+      "minThemeContrast": 4.28,
+      "poseSimilarityMax": 28.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_189",
+      "dexNumber": 189,
+      "name": "Quailimp",
+      "element": "Gloom",
+      "glyph": "QU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.9,
+        29.7,
+        26,
+        23.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.3,
+      "minThemeContrast": 1.83,
+      "poseSimilarityMax": 24.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_190",
+      "dexNumber": 190,
+      "name": "Quietowl",
+      "element": "Gloom",
+      "glyph": "QU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.2,
+        33.3,
+        29.6,
+        40.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.2,
+      "minThemeContrast": 4.94,
+      "poseSimilarityMax": 13.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_191",
+      "dexNumber": 191,
+      "name": "Twirlbug",
+      "element": "Volt",
+      "glyph": "TW",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        18,
+        25.3,
+        22.1,
+        26.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 46.5,
+      "minThemeContrast": 7.09,
+      "poseSimilarityMax": 4.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_192",
+      "dexNumber": 192,
+      "name": "Quilldrake",
+      "element": "Volt",
+      "glyph": "QU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.4,
+        29.2,
+        25.1,
+        31.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 61.9,
+      "minThemeContrast": 4.61,
+      "poseSimilarityMax": 3.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_193",
+      "dexNumber": 193,
+      "name": "Plumsloth",
+      "element": "Terra",
+      "glyph": "PL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.8,
+        21.2,
+        23.2,
+        30.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.4,
+      "minThemeContrast": 3.02,
+      "poseSimilarityMax": 11.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_194",
+      "dexNumber": 194,
+      "name": "Trotfawn",
+      "element": "Ember",
+      "glyph": "TR",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.6,
+        19.5,
+        21.6,
+        21.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 86.3,
+      "minThemeContrast": 4.08,
+      "poseSimilarityMax": 20.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_195",
+      "dexNumber": 195,
+      "name": "Prowlseal",
+      "element": "Tide",
+      "glyph": "PR",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.8,
+        33,
+        35.2,
+        36.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.3,
+      "minThemeContrast": 7.59,
+      "poseSimilarityMax": 28.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_196",
+      "dexNumber": 196,
+      "name": "Quirkbat",
+      "element": "Gloom",
+      "glyph": "QU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.9,
+        29.9,
+        28.1,
+        32.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 2.09,
+      "poseSimilarityMax": 16.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_197",
+      "dexNumber": 197,
+      "name": "Charkit",
+      "element": "Ember",
+      "glyph": "CH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.7,
+        29.6,
+        31,
+        33
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.1,
+      "minThemeContrast": 5.28,
+      "poseSimilarityMax": 13.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_198",
+      "dexNumber": 198,
+      "name": "Chimneyox",
+      "element": "Ember",
+      "glyph": "CH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.6,
+        35.2,
+        38.6,
+        38.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.5,
+      "minThemeContrast": 2.01,
+      "poseSimilarityMax": 29.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_199",
+      "dexNumber": 199,
+      "name": "Shalecub",
+      "element": "Terra",
+      "glyph": "SH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.7,
+        34.5,
+        34.7,
+        41
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.4,
+      "minThemeContrast": 2.06,
+      "poseSimilarityMax": 22,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_200",
+      "dexNumber": 200,
+      "name": "Shieldram",
+      "element": "Terra",
+      "glyph": "SH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38,
+        37.1,
+        38.5,
+        39.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.7,
+      "minThemeContrast": 2.42,
+      "poseSimilarityMax": 24.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_201",
+      "dexNumber": 201,
+      "name": "Thumpbug",
+      "element": "Volt",
+      "glyph": "TH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.3,
+        32.3,
+        34.1,
+        35
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 81.6,
+      "minThemeContrast": 3.73,
+      "poseSimilarityMax": 8.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_202",
+      "dexNumber": 202,
+      "name": "Thorndrake",
+      "element": "Volt",
+      "glyph": "TH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.7,
+        27.3,
+        28.5,
+        30
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 65.5,
+      "minThemeContrast": 8.21,
+      "poseSimilarityMax": 11.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_203",
+      "dexNumber": 203,
+      "name": "Whirlpip",
+      "element": "Tide",
+      "glyph": "WH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.3,
+        22.6,
+        21.8,
+        22.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 68.3,
+      "minThemeContrast": 4.47,
+      "poseSimilarityMax": 6.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_204",
+      "dexNumber": 204,
+      "name": "Wharfcrab",
+      "element": "Tide",
+      "glyph": "WH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.3,
+        24.4,
+        25.6,
+        33.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 80.4,
+      "minThemeContrast": 4.72,
+      "poseSimilarityMax": 8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_205",
+      "dexNumber": 205,
+      "name": "Brickpup",
+      "element": "Terra",
+      "glyph": "CK",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.2,
+        36.9,
+        42.5,
+        42.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.8,
+      "minThemeContrast": 2.34,
+      "poseSimilarityMax": 37.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_206",
+      "dexNumber": 206,
+      "name": "Rockgolem",
+      "element": "Terra",
+      "glyph": "CK",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        42.1,
+        38.4,
+        45.6,
+        45.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.1,
+      "minThemeContrast": 2.02,
+      "poseSimilarityMax": 67,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_207",
+      "dexNumber": 207,
+      "name": "Shadowrat",
+      "element": "Gloom",
+      "glyph": "SH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.6,
+        29.7,
+        30.8,
+        34.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.5,
+      "minThemeContrast": 4.22,
+      "poseSimilarityMax": 9.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_208",
+      "dexNumber": 208,
+      "name": "Chasmowl",
+      "element": "Gloom",
+      "glyph": "CH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.8,
+        30.1,
+        28.3,
+        33.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82.4,
+      "minThemeContrast": 5.35,
+      "poseSimilarityMax": 16.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_209",
+      "dexNumber": 209,
+      "name": "Wicknewt",
+      "element": "Ember",
+      "glyph": "CK",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.5,
+        26.3,
+        27.8,
+        30.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.9,
+      "minThemeContrast": 2.71,
+      "poseSimilarityMax": 14.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_210",
+      "dexNumber": 210,
+      "name": "Shimmerslug",
+      "element": "Tide",
+      "glyph": "SH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        43.8,
+        38.5,
+        39.2,
+        45
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 65,
+      "minThemeContrast": 8.55,
+      "poseSimilarityMax": 40.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_211",
+      "dexNumber": 211,
+      "name": "Whiskspark",
+      "element": "Volt",
+      "glyph": "WH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.8,
+        23.7,
+        27.4,
+        25
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.4,
+      "minThemeContrast": 7.09,
+      "poseSimilarityMax": 20.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_212",
+      "dexNumber": 212,
+      "name": "Thicketbat",
+      "element": "Gloom",
+      "glyph": "TH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        17.7,
+        20.1,
+        19.2,
+        26.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91,
+      "minThemeContrast": 1.98,
+      "poseSimilarityMax": 13.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_213",
+      "dexNumber": 213,
+      "name": "Knobbite",
+      "element": "Terra",
+      "glyph": "KN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.9,
+        35.7,
+        37.4,
+        36.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 84.3,
+      "minThemeContrast": 3.59,
+      "poseSimilarityMax": 5.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_214",
+      "dexNumber": 214,
+      "name": "Knuckleram",
+      "element": "Terra",
+      "glyph": "KN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.7,
+        27.4,
+        29.4,
+        32.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.9,
+      "minThemeContrast": 2.66,
+      "poseSimilarityMax": 16.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_215",
+      "dexNumber": 215,
+      "name": "Gnomelet",
+      "element": "Gloom",
+      "glyph": "GN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.2,
+        33.3,
+        34.6,
+        35.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.5,
+      "minThemeContrast": 2.14,
+      "poseSimilarityMax": 34.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_216",
+      "dexNumber": 216,
+      "name": "Gnarlowl",
+      "element": "Gloom",
+      "glyph": "GN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.3,
+        40,
+        33.8,
+        45.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.7,
+      "minThemeContrast": 3.94,
+      "poseSimilarityMax": 10.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_217",
+      "dexNumber": 217,
+      "name": "Crumbimp",
+      "element": "Ember",
+      "glyph": "MB",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.4,
+        36.5,
+        35.1,
+        40.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93.1,
+      "minThemeContrast": 3.47,
+      "poseSimilarityMax": 10.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_218",
+      "dexNumber": 218,
+      "name": "Amberlynx",
+      "element": "Ember",
+      "glyph": "MB",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.2,
+        22.8,
+        26.3,
+        25.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76,
+      "minThemeContrast": 6,
+      "poseSimilarityMax": 10.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_219",
+      "dexNumber": 219,
+      "name": "Ringbat",
+      "element": "Volt",
+      "glyph": "NG",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.8,
+        25,
+        25.5,
+        27.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 65,
+      "minThemeContrast": 6.32,
+      "poseSimilarityMax": 8.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_220",
+      "dexNumber": 220,
+      "name": "Clangdrake",
+      "element": "Volt",
+      "glyph": "NG",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.3,
+        29.8,
+        31,
+        35.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 70.6,
+      "minThemeContrast": 5.69,
+      "poseSimilarityMax": 4.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_221",
+      "dexNumber": 221,
+      "name": "Springnewt",
+      "element": "Tide",
+      "glyph": "NG",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.5,
+        23,
+        30,
+        32.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 54.1,
+      "minThemeContrast": 7,
+      "poseSimilarityMax": 9.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_222",
+      "dexNumber": 222,
+      "name": "Plumbwhale",
+      "element": "Tide",
+      "glyph": "MB",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.5,
+        21.4,
+        22.3,
+        21.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 81.4,
+      "minThemeContrast": 6.82,
+      "poseSimilarityMax": 18.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_223",
+      "dexNumber": 223,
+      "name": "Knotmole",
+      "element": "Terra",
+      "glyph": "KN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.3,
+        33.6,
+        33.9,
+        37.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96,
+      "minThemeContrast": 3.56,
+      "poseSimilarityMax": 25,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_224",
+      "dexNumber": 224,
+      "name": "Climbear",
+      "element": "Terra",
+      "glyph": "MB",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.7,
+        28.3,
+        29.4,
+        33.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.6,
+      "minThemeContrast": 2.48,
+      "poseSimilarityMax": 11,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_225",
+      "dexNumber": 225,
+      "name": "Knitfox",
+      "element": "Ember",
+      "glyph": "KN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.8,
+        27.9,
+        27.6,
+        31.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.1,
+      "minThemeContrast": 2.55,
+      "poseSimilarityMax": 11.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_226",
+      "dexNumber": 226,
+      "name": "Gnatfish",
+      "element": "Tide",
+      "glyph": "GN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.8,
+        30.7,
+        30.9,
+        29.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.1,
+      "minThemeContrast": 4.36,
+      "poseSimilarityMax": 27.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_227",
+      "dexNumber": 227,
+      "name": "Songmoth",
+      "element": "Volt",
+      "glyph": "NG",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.7,
+        23.1,
+        18.7,
+        31.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.9,
+      "minThemeContrast": 4.04,
+      "poseSimilarityMax": 7.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_228",
+      "dexNumber": 228,
+      "name": "Signwisp",
+      "element": "Gloom",
+      "glyph": "GN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.5,
+        19.7,
+        19.6,
+        23.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.1,
+      "minThemeContrast": 3.38,
+      "poseSimilarityMax": 14.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_229",
+      "dexNumber": 229,
+      "name": "Orionet",
+      "element": "Volt",
+      "glyph": "Or",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24,
+        30.7,
+        33.1,
+        36.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.4,
+      "minThemeContrast": 5.99,
+      "poseSimilarityMax": 14.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_230",
+      "dexNumber": 230,
+      "name": "Orionox",
+      "element": "Volt",
+      "glyph": "Or",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.3,
+        21.6,
+        23.2,
+        22.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.9,
+      "minThemeContrast": 2.6,
+      "poseSimilarityMax": 7.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_231",
+      "dexNumber": 231,
+      "name": "Wintercub",
+      "element": "Tide",
+      "glyph": "Wi",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.1,
+        34.8,
+        36.8,
+        36.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.8,
+      "minThemeContrast": 7.8,
+      "poseSimilarityMax": 31.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_232",
+      "dexNumber": 232,
+      "name": "Winterstag",
+      "element": "Tide",
+      "glyph": "Wi",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.3,
+        22.2,
+        21.7,
+        22.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 54.6,
+      "minThemeContrast": 6.42,
+      "poseSimilarityMax": 15.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_233",
+      "dexNumber": 233,
+      "name": "Summerpup",
+      "element": "Ember",
+      "glyph": "Su",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.4,
+        34.9,
+        36.2,
+        36.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93,
+      "minThemeContrast": 5.61,
+      "poseSimilarityMax": 8.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_234",
+      "dexNumber": 234,
+      "name": "Solstix",
+      "element": "Ember",
+      "glyph": "So",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.2,
+        28.4,
+        31.1,
+        30.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 70.9,
+      "minThemeContrast": 5.41,
+      "poseSimilarityMax": 11.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_235",
+      "dexNumber": 235,
+      "name": "Autumkit",
+      "element": "Terra",
+      "glyph": "Au",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25,
+        25.8,
+        30.9,
+        33.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.9,
+      "minThemeContrast": 3.26,
+      "poseSimilarityMax": 6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_236",
+      "dexNumber": 236,
+      "name": "Harveston",
+      "element": "Terra",
+      "glyph": "Ha",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.7,
+        25.6,
+        29.2,
+        26.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.7,
+      "minThemeContrast": 2.82,
+      "poseSimilarityMax": 15.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_237",
+      "dexNumber": 237,
+      "name": "Lyrabit",
+      "element": "Gloom",
+      "glyph": "Ly",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        19.3,
+        18.5,
+        19.8,
+        18.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.4,
+      "minThemeContrast": 1.87,
+      "poseSimilarityMax": 8.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_238",
+      "dexNumber": 238,
+      "name": "Draconis",
+      "element": "Gloom",
+      "glyph": "Dr",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.1,
+        21.6,
+        29,
+        43.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.1,
+      "minThemeContrast": 2.03,
+      "poseSimilarityMax": 8.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_239",
+      "dexNumber": 239,
+      "name": "Springlet",
+      "element": "Tide",
+      "glyph": "Sp",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.5,
+        30.4,
+        30.2,
+        33.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82,
+      "minThemeContrast": 6.56,
+      "poseSimilarityMax": 20,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_240",
+      "dexNumber": 240,
+      "name": "Equinoxen",
+      "element": "Tide",
+      "glyph": "Eq",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.2,
+        26.2,
+        25.4,
+        25.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87,
+      "minThemeContrast": 4.71,
+      "poseSimilarityMax": 21.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_241",
+      "dexNumber": 241,
+      "name": "Cygnusky",
+      "element": "Volt",
+      "glyph": "Cy",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.1,
+        23.8,
+        22.1,
+        29.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 62.7,
+      "minThemeContrast": 5.39,
+      "poseSimilarityMax": 8.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_242",
+      "dexNumber": 242,
+      "name": "Cometfox",
+      "element": "Ember",
+      "glyph": "Co",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.9,
+        27.8,
+        32,
+        29.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.5,
+      "minThemeContrast": 3.59,
+      "poseSimilarityMax": 11.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_243",
+      "dexNumber": 243,
+      "name": "Ursacrag",
+      "element": "Terra",
+      "glyph": "Ur",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.3,
+        30.8,
+        30.8,
+        31.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.1,
+      "minThemeContrast": 3.27,
+      "poseSimilarityMax": 24.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_244",
+      "dexNumber": 244,
+      "name": "Nebulynx",
+      "element": "Gloom",
+      "glyph": "Ne",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.4,
+        27.5,
+        31.9,
+        35.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.4,
+      "minThemeContrast": 2.13,
+      "poseSimilarityMax": 27,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_245",
+      "dexNumber": 245,
+      "name": "Sun-Pup",
+      "element": "Ember",
+      "glyph": "s-p",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.4,
+        33.9,
+        36.8,
+        33
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.2,
+      "minThemeContrast": 4.69,
+      "poseSimilarityMax": 17,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_246",
+      "dexNumber": 246,
+      "name": "Fire-Crest",
+      "element": "Ember",
+      "glyph": "f-c",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32,
+        32,
+        34.1,
+        34.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 1.9,
+      "poseSimilarityMax": 22.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_247",
+      "dexNumber": 247,
+      "name": "Ice-Fin",
+      "element": "Tide",
+      "glyph": "i-f",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.6,
+        35.3,
+        34.1,
+        34.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.6,
+      "minThemeContrast": 5.57,
+      "poseSimilarityMax": 7.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_248",
+      "dexNumber": 248,
+      "name": "Snow-Drake",
+      "element": "Tide",
+      "glyph": "s-d",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.4,
+        28.9,
+        27.1,
+        34.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 66.8,
+      "minThemeContrast": 6.25,
+      "poseSimilarityMax": 5.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_249",
+      "dexNumber": 249,
+      "name": "Sky-Hop",
+      "element": "Volt",
+      "glyph": "s-h",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.5,
+        20.2,
+        19.1,
+        19.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 64,
+      "minThemeContrast": 6.6,
+      "poseSimilarityMax": 10.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_250",
+      "dexNumber": 250,
+      "name": "Wind-Spire",
+      "element": "Volt",
+      "glyph": "w-s",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21,
+        22.5,
+        22.8,
+        32.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 60.6,
+      "minThemeContrast": 4.76,
+      "poseSimilarityMax": 5.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_251",
+      "dexNumber": 251,
+      "name": "Rock-Ram",
+      "element": "Terra",
+      "glyph": "r-r",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.7,
+        39.6,
+        42.3,
+        43.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99,
+      "minThemeContrast": 3.04,
+      "poseSimilarityMax": 24,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_252",
+      "dexNumber": 252,
+      "name": "Peak-Guard",
+      "element": "Terra",
+      "glyph": "p-g",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        41.2,
+        33.1,
+        38.2,
+        41.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.6,
+      "minThemeContrast": 3.52,
+      "poseSimilarityMax": 11.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_253",
+      "dexNumber": 253,
+      "name": "Moon-Moth",
+      "element": "Gloom",
+      "glyph": "m-m",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.8,
+        25.4,
+        24.5,
+        36.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.1,
+      "minThemeContrast": 2.84,
+      "poseSimilarityMax": 20.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_254",
+      "dexNumber": 254,
+      "name": "Dusk-Hawk",
+      "element": "Gloom",
+      "glyph": "d-h",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.8,
+        29.6,
+        31.3,
+        33
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.5,
+      "minThemeContrast": 3.53,
+      "poseSimilarityMax": 3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_255",
+      "dexNumber": 255,
+      "name": "Star-Bell",
+      "element": "Volt",
+      "glyph": "s-b",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.7,
+        29.2,
+        23.8,
+        26.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.1,
+      "minThemeContrast": 6.75,
+      "poseSimilarityMax": 11,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_256",
+      "dexNumber": 256,
+      "name": "Bell-Tower",
+      "element": "Volt",
+      "glyph": "b-t",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.5,
+        32.5,
+        34.6,
+        30.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87,
+      "minThemeContrast": 3.5,
+      "poseSimilarityMax": 31.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_257",
+      "dexNumber": 257,
+      "name": "Red-Robin",
+      "element": "Ember",
+      "glyph": "r-r",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.8,
+        27.7,
+        25.7,
+        35.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90,
+      "minThemeContrast": 3.09,
+      "poseSimilarityMax": 19.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_258",
+      "dexNumber": 258,
+      "name": "Dew-Drop",
+      "element": "Tide",
+      "glyph": "d-d",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.9,
+        42.2,
+        41.1,
+        42.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.6,
+      "minThemeContrast": 6.71,
+      "poseSimilarityMax": 17.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_259",
+      "dexNumber": 259,
+      "name": "Pine-Cone",
+      "element": "Terra",
+      "glyph": "p-c",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        40.5,
+        41.7,
+        40.4,
+        42.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.8,
+      "minThemeContrast": 2.07,
+      "poseSimilarityMax": 34,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_260",
+      "dexNumber": 260,
+      "name": "Owl-Watch",
+      "element": "Gloom",
+      "glyph": "o-w",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.3,
+        33.2,
+        25,
+        38.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.6,
+      "minThemeContrast": 3.79,
+      "poseSimilarityMax": 9.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_261",
+      "dexNumber": 261,
+      "name": "Pluspip",
+      "element": "Ember",
+      "glyph": "+",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.7,
+        29.4,
+        30.1,
+        32.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.3,
+      "minThemeContrast": 2.88,
+      "poseSimilarityMax": 14.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_262",
+      "dexNumber": 262,
+      "name": "Sumdrake",
+      "element": "Ember",
+      "glyph": "+=",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.6,
+        19.3,
+        21.6,
+        19.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.6,
+      "minThemeContrast": 2.66,
+      "poseSimilarityMax": 2.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_263",
+      "dexNumber": 263,
+      "name": "Equalot",
+      "element": "Tide",
+      "glyph": "=",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.4,
+        28.1,
+        28.2,
+        30.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.2,
+      "minThemeContrast": 4.08,
+      "poseSimilarityMax": 8.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_264",
+      "dexNumber": 264,
+      "name": "Balancor",
+      "element": "Tide",
+      "glyph": "=",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        46.2,
+        42.7,
+        47,
+        45.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.9,
+      "minThemeContrast": 3.63,
+      "poseSimilarityMax": 38.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_265",
+      "dexNumber": 265,
+      "name": "Starisk",
+      "element": "Volt",
+      "glyph": "*",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.1,
+        36.3,
+        37.1,
+        34.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82.3,
+      "minThemeContrast": 5.47,
+      "poseSimilarityMax": 11.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_266",
+      "dexNumber": 266,
+      "name": "Multibolt",
+      "element": "Volt",
+      "glyph": "*",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.7,
+        29.7,
+        29.8,
+        30.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 69.3,
+      "minThemeContrast": 4.42,
+      "poseSimilarityMax": 7.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_267",
+      "dexNumber": 267,
+      "name": "Slashcrab",
+      "element": "Terra",
+      "glyph": "/",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32,
+        28.1,
+        33.3,
+        35.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.9,
+      "minThemeContrast": 3.06,
+      "poseSimilarityMax": 10.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_268",
+      "dexNumber": 268,
+      "name": "Ratiox",
+      "element": "Terra",
+      "glyph": "/",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.5,
+        27,
+        28.4,
+        29.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93.1,
+      "minThemeContrast": 2.39,
+      "poseSimilarityMax": 16.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_269",
+      "dexNumber": 269,
+      "name": "Percentix",
+      "element": "Gloom",
+      "glyph": "%",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.7,
+        24.8,
+        26.6,
+        26.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91,
+      "minThemeContrast": 2.66,
+      "poseSimilarityMax": 15.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_270",
+      "dexNumber": 270,
+      "name": "Modulusowl",
+      "element": "Gloom",
+      "glyph": "%",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        23.3,
+        30.4,
+        22.9,
+        38.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.7,
+      "minThemeContrast": 2.16,
+      "poseSimilarityMax": 18.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_271",
+      "dexNumber": 271,
+      "name": "Coinmint",
+      "element": "Ember",
+      "glyph": "$",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.8,
+        30.6,
+        33.7,
+        33.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93.6,
+      "minThemeContrast": 3.6,
+      "poseSimilarityMax": 27,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_272",
+      "dexNumber": 272,
+      "name": "Vaultbull",
+      "element": "Ember",
+      "glyph": "$",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.2,
+        31.4,
+        30.4,
+        31.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82.7,
+      "minThemeContrast": 3.41,
+      "poseSimilarityMax": 5.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_273",
+      "dexNumber": 273,
+      "name": "Dotfrog",
+      "element": "Tide",
+      "glyph": ".",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.2,
+        24.9,
+        25.4,
+        28.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.2,
+      "minThemeContrast": 4.26,
+      "poseSimilarityMax": 5.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_274",
+      "dexNumber": 274,
+      "name": "Colonbee",
+      "element": "Volt",
+      "glyph": ":",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.7,
+        30.2,
+        33.2,
+        38.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 78,
+      "minThemeContrast": 3.72,
+      "poseSimilarityMax": 4.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_275",
+      "dexNumber": 275,
+      "name": "Abacub",
+      "element": "Terra",
+      "glyph": "+=",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.6,
+        32.1,
+        32.4,
+        36.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.5,
+      "minThemeContrast": 3.54,
+      "poseSimilarityMax": 26.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_276",
+      "dexNumber": 276,
+      "name": "Logixfox",
+      "element": "Gloom",
+      "glyph": ":=",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32,
+        27.8,
+        31.3,
+        31.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 79.7,
+      "minThemeContrast": 5.4,
+      "poseSimilarityMax": 6.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_277",
+      "dexNumber": 277,
+      "name": "Parenpup",
+      "element": "Tide",
+      "glyph": "()",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.6,
+        31,
+        24.8,
+        32.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 84.1,
+      "minThemeContrast": 6.73,
+      "poseSimilarityMax": 13.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_278",
+      "dexNumber": 278,
+      "name": "Arcwhale",
+      "element": "Tide",
+      "glyph": "()",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.9,
+        22.9,
+        24.9,
+        25.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.7,
+      "minThemeContrast": 4.32,
+      "poseSimilarityMax": 23.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_279",
+      "dexNumber": 279,
+      "name": "Boxling",
+      "element": "Terra",
+      "glyph": "[]",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        44.5,
+        38.6,
+        42.9,
+        43.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.8,
+      "minThemeContrast": 3.03,
+      "poseSimilarityMax": 15.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_280",
+      "dexNumber": 280,
+      "name": "Arrayram",
+      "element": "Terra",
+      "glyph": "[]",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.8,
+        26.5,
+        29.9,
+        29.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.1,
+      "minThemeContrast": 2.16,
+      "poseSimilarityMax": 8.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_281",
+      "dexNumber": 281,
+      "name": "Curlyimp",
+      "element": "Ember",
+      "glyph": "{}",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.8,
+        26.1,
+        26,
+        26.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.9,
+      "minThemeContrast": 2.17,
+      "poseSimilarityMax": 19,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_282",
+      "dexNumber": 282,
+      "name": "Bracewyrm",
+      "element": "Ember",
+      "glyph": "{}",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.2,
+        29,
+        30.8,
+        34.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.2,
+      "minThemeContrast": 2.26,
+      "poseSimilarityMax": 5.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_283",
+      "dexNumber": 283,
+      "name": "Anglebird",
+      "element": "Volt",
+      "glyph": "<>",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.9,
+        24.7,
+        20.3,
+        31
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.4,
+      "minThemeContrast": 4.46,
+      "poseSimilarityMax": 3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_284",
+      "dexNumber": 284,
+      "name": "Taghawk",
+      "element": "Volt",
+      "glyph": "<>",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.8,
+        27.8,
+        24.5,
+        26.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.6,
+      "minThemeContrast": 4.25,
+      "poseSimilarityMax": 2.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_285",
+      "dexNumber": 285,
+      "name": "Undernewt",
+      "element": "Gloom",
+      "glyph": "_",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        16.7,
+        17.2,
+        18.1,
+        17.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.4,
+      "minThemeContrast": 2.47,
+      "poseSimilarityMax": 5.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_286",
+      "dexNumber": 286,
+      "name": "Snakebot",
+      "element": "Gloom",
+      "glyph": "_",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        36.9,
+        30.4,
+        35.1,
+        36
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.9,
+      "minThemeContrast": 4.33,
+      "poseSimilarityMax": 6.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_287",
+      "dexNumber": 287,
+      "name": "Tildebug",
+      "element": "Volt",
+      "glyph": "~",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        26.1,
+        29,
+        25.1,
+        28.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 66.7,
+      "minThemeContrast": 4.77,
+      "poseSimilarityMax": 11.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_288",
+      "dexNumber": 288,
+      "name": "Wavecoil",
+      "element": "Volt",
+      "glyph": "~",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.4,
+        24.2,
+        31,
+        31.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.6,
+      "minThemeContrast": 5.35,
+      "poseSimilarityMax": 29,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_289",
+      "dexNumber": 289,
+      "name": "Turbimp",
+      "element": "Ember",
+      "glyph": "[]",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.9,
+        33.2,
+        34.6,
+        34.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.1,
+      "minThemeContrast": 2.83,
+      "poseSimilarityMax": 24.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_290",
+      "dexNumber": 290,
+      "name": "Scopejelly",
+      "element": "Tide",
+      "glyph": "{}",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.1,
+        27.1,
+        26.5,
+        28.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.9,
+      "minThemeContrast": 5.02,
+      "poseSimilarityMax": 12.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_291",
+      "dexNumber": 291,
+      "name": "Nodebeetle",
+      "element": "Terra",
+      "glyph": "<>",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.8,
+        26.5,
+        30.6,
+        31.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.5,
+      "minThemeContrast": 2.3,
+      "poseSimilarityMax": 14.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_292",
+      "dexNumber": 292,
+      "name": "Nestowl",
+      "element": "Gloom",
+      "glyph": "()",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.8,
+        32.6,
+        35.2,
+        39.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.4,
+      "minThemeContrast": 2.51,
+      "poseSimilarityMax": 38.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_293",
+      "dexNumber": 293,
+      "name": "Kayakub",
+      "element": "Tide",
+      "glyph": "K↔K",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.9,
+        35.9,
+        39.5,
+        39.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 94.1,
+      "minThemeContrast": 5.58,
+      "poseSimilarityMax": 31.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_294",
+      "dexNumber": 294,
+      "name": "Kayakoi",
+      "element": "Tide",
+      "glyph": "K↔K",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.4,
+        30.2,
+        30.2,
+        31.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88,
+      "minThemeContrast": 4.95,
+      "poseSimilarityMax": 11.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_295",
+      "dexNumber": 295,
+      "name": "Radarpup",
+      "element": "Volt",
+      "glyph": "R↔R",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.5,
+        32.7,
+        32.8,
+        32.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.8,
+      "minThemeContrast": 6.61,
+      "poseSimilarityMax": 13.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_296",
+      "dexNumber": 296,
+      "name": "Rotorwing",
+      "element": "Volt",
+      "glyph": "R↔R",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.7,
+        22.5,
+        24.4,
+        27.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 59.2,
+      "minThemeContrast": 6.28,
+      "poseSimilarityMax": 6.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_297",
+      "dexNumber": 297,
+      "name": "Levelite",
+      "element": "Terra",
+      "glyph": "L↔L",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.7,
+        36.5,
+        39.8,
+        40.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.4,
+      "minThemeContrast": 3.63,
+      "poseSimilarityMax": 45.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_298",
+      "dexNumber": 298,
+      "name": "Civicrox",
+      "element": "Terra",
+      "glyph": "C↔C",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        44.5,
+        37.9,
+        42.4,
+        42.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.1,
+      "minThemeContrast": 5.52,
+      "poseSimilarityMax": 17,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_299",
+      "dexNumber": 299,
+      "name": "Noonkit",
+      "element": "Ember",
+      "glyph": "N↔N",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30,
+        30.1,
+        30.7,
+        34.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.2,
+      "minThemeContrast": 5.12,
+      "poseSimilarityMax": 14.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_300",
+      "dexNumber": 300,
+      "name": "Solosfox",
+      "element": "Ember",
+      "glyph": "S↔S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.6,
+        32.2,
+        33.4,
+        34.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.2,
+      "minThemeContrast": 2.78,
+      "poseSimilarityMax": 11.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_301",
+      "dexNumber": 301,
+      "name": "Tenetimp",
+      "element": "Gloom",
+      "glyph": "T↔T",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.2,
+        32.6,
+        31.5,
+        33.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.5,
+      "minThemeContrast": 3.8,
+      "poseSimilarityMax": 5.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_302",
+      "dexNumber": 302,
+      "name": "Mirrormoth",
+      "element": "Gloom",
+      "glyph": "M↔M",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        41.2,
+        38.8,
+        34.9,
+        37.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 99.8,
+      "minThemeContrast": 4.14,
+      "poseSimilarityMax": 13.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_303",
+      "dexNumber": 303,
+      "name": "Referay",
+      "element": "Tide",
+      "glyph": "R↔R",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        21.2,
+        22.1,
+        21.6,
+        27.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.7,
+      "minThemeContrast": 5.75,
+      "poseSimilarityMax": 23.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_304",
+      "dexNumber": 304,
+      "name": "Palindrake",
+      "element": "Tide",
+      "glyph": "P↔P",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34.8,
+        32.8,
+        30.1,
+        37.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 87.4,
+      "minThemeContrast": 3.26,
+      "poseSimilarityMax": 17.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_305",
+      "dexNumber": 305,
+      "name": "Reddercat",
+      "element": "Ember",
+      "glyph": "R↔R",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.2,
+        36.5,
+        36.3,
+        35.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98.1,
+      "minThemeContrast": 3.19,
+      "poseSimilarityMax": 17.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_306",
+      "dexNumber": 306,
+      "name": "Statsbee",
+      "element": "Volt",
+      "glyph": "S↔S",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.6,
+        26.3,
+        27.3,
+        28.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 58.3,
+      "minThemeContrast": 8.13,
+      "poseSimilarityMax": 9.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_307",
+      "dexNumber": 307,
+      "name": "Deedcrab",
+      "element": "Terra",
+      "glyph": "D↔D",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.4,
+        23.3,
+        27.1,
+        33
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97,
+      "minThemeContrast": 2.41,
+      "poseSimilarityMax": 21.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_308",
+      "dexNumber": 308,
+      "name": "Peepowl",
+      "element": "Gloom",
+      "glyph": "P↔P",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.6,
+        32.9,
+        34.1,
+        36.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.7,
+      "minThemeContrast": 3.63,
+      "poseSimilarityMax": 22.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_309",
+      "dexNumber": 309,
+      "name": "Prefox",
+      "element": "Ember",
+      "glyph": "pre-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.4,
+        28.3,
+        28.3,
+        28.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.5,
+      "minThemeContrast": 3.24,
+      "poseSimilarityMax": 21.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_310",
+      "dexNumber": 310,
+      "name": "Reblaze",
+      "element": "Ember",
+      "glyph": "re-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.1,
+        28,
+        27.3,
+        31.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 83.1,
+      "minThemeContrast": 3.96,
+      "poseSimilarityMax": 10.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_311",
+      "dexNumber": 311,
+      "name": "Unfoldfin",
+      "element": "Tide",
+      "glyph": "un-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.3,
+        31,
+        23,
+        34.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 71.4,
+      "minThemeContrast": 6.36,
+      "poseSimilarityMax": 4.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_312",
+      "dexNumber": 312,
+      "name": "Submaray",
+      "element": "Tide",
+      "glyph": "sub-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30,
+        30.3,
+        32,
+        33.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.7,
+      "minThemeContrast": 3.66,
+      "poseSimilarityMax": 21.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_313",
+      "dexNumber": 313,
+      "name": "Hyperbee",
+      "element": "Volt",
+      "glyph": "hyper-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.6,
+        34.2,
+        37.2,
+        36.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.9,
+      "minThemeContrast": 4.41,
+      "poseSimilarityMax": 59.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_314",
+      "dexNumber": 314,
+      "name": "Superjay",
+      "element": "Volt",
+      "glyph": "super-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.6,
+        31.3,
+        34.5,
+        35.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.9,
+      "minThemeContrast": 3.45,
+      "poseSimilarityMax": 27.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_315",
+      "dexNumber": 315,
+      "name": "Rootling",
+      "element": "Terra",
+      "glyph": "-ing",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.2,
+        35.8,
+        35.3,
+        36.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.9,
+      "minThemeContrast": 3.44,
+      "poseSimilarityMax": 18.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_316",
+      "dexNumber": 316,
+      "name": "Stoneful",
+      "element": "Terra",
+      "glyph": "-ful",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.8,
+        30.8,
+        31.9,
+        36.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.6,
+      "minThemeContrast": 2.48,
+      "poseSimilarityMax": 12.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_317",
+      "dexNumber": 317,
+      "name": "Mistless",
+      "element": "Gloom",
+      "glyph": "-less",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        16.4,
+        19.6,
+        20.9,
+        21.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 76.6,
+      "minThemeContrast": 3.98,
+      "poseSimilarityMax": 11.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_318",
+      "dexNumber": 318,
+      "name": "Kindnessowl",
+      "element": "Gloom",
+      "glyph": "-ness",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.1,
+        33,
+        25.1,
+        37.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75,
+      "minThemeContrast": 6.84,
+      "poseSimilarityMax": 5.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_319",
+      "dexNumber": 319,
+      "name": "Joylet",
+      "element": "Tide",
+      "glyph": "-ly",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.2,
+        24.5,
+        20.9,
+        29.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90.3,
+      "minThemeContrast": 4.41,
+      "poseSimilarityMax": 6.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_320",
+      "dexNumber": 320,
+      "name": "Brightment",
+      "element": "Tide",
+      "glyph": "-ment",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.5,
+        28.8,
+        28.3,
+        31.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 78.5,
+      "minThemeContrast": 6.34,
+      "poseSimilarityMax": 12.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_321",
+      "dexNumber": 321,
+      "name": "Overglow",
+      "element": "Ember",
+      "glyph": "over-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        20.9,
+        21.4,
+        20,
+        21.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 62.5,
+      "minThemeContrast": 5.49,
+      "poseSimilarityMax": 5.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_322",
+      "dexNumber": 322,
+      "name": "Telewisp",
+      "element": "Volt",
+      "glyph": "tele-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.1,
+        25.3,
+        28.8,
+        31
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 53.9,
+      "minThemeContrast": 6.82,
+      "poseSimilarityMax": 19.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_323",
+      "dexNumber": 323,
+      "name": "Craftable",
+      "element": "Terra",
+      "glyph": "-able",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.1,
+        29.8,
+        31.5,
+        35.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 93.6,
+      "minThemeContrast": 2.85,
+      "poseSimilarityMax": 8.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_324",
+      "dexNumber": 324,
+      "name": "Misprint",
+      "element": "Gloom",
+      "glyph": "mis-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.6,
+        25.6,
+        26.8,
+        30.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 100,
+      "minThemeContrast": 3.38,
+      "poseSimilarityMax": 4.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_325",
+      "dexNumber": 325,
+      "name": "Orchardox",
+      "element": "Terra",
+      "glyph": "G-H",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.8,
+        31.9,
+        31.9,
+        34.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.8,
+      "minThemeContrast": 1.95,
+      "poseSimilarityMax": 21.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_326",
+      "dexNumber": 326,
+      "name": "Doublodon",
+      "element": "Ember",
+      "glyph": "LL",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.3,
+        29.2,
+        32.1,
+        33.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 97.5,
+      "minThemeContrast": 2.71,
+      "poseSimilarityMax": 22.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_327",
+      "dexNumber": 327,
+      "name": "Vowelgriff",
+      "element": "Tide",
+      "glyph": "EA",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.5,
+        35.5,
+        38.6,
+        39.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90,
+      "minThemeContrast": 4.86,
+      "poseSimilarityMax": 48.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_328",
+      "dexNumber": 328,
+      "name": "Blendwyrm",
+      "element": "Volt",
+      "glyph": "QU",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        36.4,
+        32.4,
+        34.3,
+        34.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 63.2,
+      "minThemeContrast": 6.12,
+      "poseSimilarityMax": 8.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_329",
+      "dexNumber": 329,
+      "name": "Digraphon",
+      "element": "Ember",
+      "glyph": "SH",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29,
+        28.2,
+        23.3,
+        29.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 92.3,
+      "minThemeContrast": 3.13,
+      "poseSimilarityMax": 3.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_330",
+      "dexNumber": 330,
+      "name": "Silentusk",
+      "element": "Gloom",
+      "glyph": "KN",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.8,
+        25.6,
+        27,
+        28.4
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 86.7,
+      "minThemeContrast": 2.21,
+      "poseSimilarityMax": 41.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_331",
+      "dexNumber": 331,
+      "name": "Starcrestor",
+      "element": "Volt",
+      "glyph": "★",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.5,
+        34.6,
+        37.2,
+        38
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 67.4,
+      "minThemeContrast": 6.78,
+      "poseSimilarityMax": 9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_332",
+      "dexNumber": 332,
+      "name": "Hyphenox",
+      "element": "Terra",
+      "glyph": "A-B",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        44.7,
+        35.4,
+        40.1,
+        39.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 90,
+      "minThemeContrast": 2.59,
+      "poseSimilarityMax": 12.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_333",
+      "dexNumber": 333,
+      "name": "Logititan",
+      "element": "Volt",
+      "glyph": "+=",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        43.3,
+        33.3,
+        43.4,
+        42.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.1,
+      "minThemeContrast": 3.23,
+      "poseSimilarityMax": 7.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_334",
+      "dexNumber": 334,
+      "name": "Bracketron",
+      "element": "Tide",
+      "glyph": "{}",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        40.8,
+        36.4,
+        42,
+        40.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 82,
+      "minThemeContrast": 2.97,
+      "poseSimilarityMax": 3.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_335",
+      "dexNumber": 335,
+      "name": "Palindromaw",
+      "element": "Gloom",
+      "glyph": "↔",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        37.3,
+        26.4,
+        37.4,
+        29.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 85.2,
+      "minThemeContrast": 3.19,
+      "poseSimilarityMax": 33.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_336",
+      "dexNumber": 336,
+      "name": "Affixarch",
+      "element": "Ember",
+      "glyph": "pre-",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        17.6,
+        26.4,
+        22.9,
+        30.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 67.2,
+      "minThemeContrast": 3.27,
+      "poseSimilarityMax": 5.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_337",
+      "dexNumber": 337,
+      "name": "Keymasterox",
+      "element": "Terra",
+      "glyph": "ASDF",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.8,
+        30.2,
+        31.3,
+        32.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 67.9,
+      "minThemeContrast": 3.9,
+      "poseSimilarityMax": 18.7,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_338",
+      "dexNumber": 338,
+      "name": "Zephyrarch",
+      "element": "Volt",
+      "glyph": "QWER",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.1,
+        27.6,
+        28.3,
+        30.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 57.6,
+      "minThemeContrast": 6.35,
+      "poseSimilarityMax": 6.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_339",
+      "dexNumber": 339,
+      "name": "Geodrake",
+      "element": "Ember",
+      "glyph": "ZXCV",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29,
+        31.3,
+        32.7,
+        32.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.4,
+      "minThemeContrast": 1.93,
+      "poseSimilarityMax": 15.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_340",
+      "dexNumber": 340,
+      "name": "Sovereignix",
+      "element": "Tide",
+      "glyph": "SHIFT",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        32.3,
+        32,
+        30.6,
+        36.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 63.4,
+      "minThemeContrast": 5.84,
+      "poseSimilarityMax": 12.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_341",
+      "dexNumber": 341,
+      "name": "Chronogear",
+      "element": "Volt",
+      "glyph": "0-9",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        36.7,
+        31.6,
+        31.9,
+        38.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 78.3,
+      "minThemeContrast": 2.92,
+      "poseSimilarityMax": 7.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_342",
+      "dexNumber": 342,
+      "name": "Abyssalord",
+      "element": "Gloom",
+      "glyph": "INK",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        42.8,
+        43.2,
+        42.3,
+        35.6
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 98,
+      "minThemeContrast": 2.92,
+      "poseSimilarityMax": 6.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_343",
+      "dexNumber": 343,
+      "name": "Shiftseraph",
+      "element": "Volt",
+      "glyph": "⇧",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        38.5,
+        27.9,
+        29.2,
+        35.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 91.7,
+      "minThemeContrast": 4.53,
+      "poseSimilarityMax": 8.8,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_344",
+      "dexNumber": 344,
+      "name": "Ctrlhydra",
+      "element": "Gloom",
+      "glyph": "⌃",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        27.8,
+        23.8,
+        26.8,
+        31.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.9,
+      "minThemeContrast": 1.91,
+      "poseSimilarityMax": 17.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_345",
+      "dexNumber": 345,
+      "name": "Altchimera",
+      "element": "Tide",
+      "glyph": "⌥",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        25.9,
+        27.1,
+        26.3,
+        28.8
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 60.6,
+      "minThemeContrast": 5.08,
+      "poseSimilarityMax": 5.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_346",
+      "dexNumber": 346,
+      "name": "Tabstrider",
+      "element": "Volt",
+      "glyph": "⇥",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.1,
+        29.5,
+        28.8,
+        29
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 83.8,
+      "minThemeContrast": 5.47,
+      "poseSimilarityMax": 14.3,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_347",
+      "dexNumber": 347,
+      "name": "Enterwyrm",
+      "element": "Ember",
+      "glyph": "↵",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29,
+        26.9,
+        25.6,
+        29.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 95.4,
+      "minThemeContrast": 2.4,
+      "poseSimilarityMax": 3.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_348",
+      "dexNumber": 348,
+      "name": "Spaceleviathan",
+      "element": "Tide",
+      "glyph": "␣",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        34,
+        38.5,
+        32.9,
+        37.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 96.7,
+      "minThemeContrast": 5.27,
+      "poseSimilarityMax": 45,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_349",
+      "dexNumber": 349,
+      "name": "Escapheon",
+      "element": "Gloom",
+      "glyph": "⎋",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        29.9,
+        29,
+        29.3,
+        33.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 89.2,
+      "minThemeContrast": 2.14,
+      "poseSimilarityMax": 27.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_350",
+      "dexNumber": 350,
+      "name": "Capstitan",
+      "element": "Terra",
+      "glyph": "⇪",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        39.9,
+        33.1,
+        39.3,
+        40.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 72.3,
+      "minThemeContrast": 5.58,
+      "poseSimilarityMax": 10.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_351",
+      "dexNumber": 351,
+      "name": "Anagriffin",
+      "element": "Volt",
+      "glyph": "⇄",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.5,
+        30.7,
+        31.5,
+        35.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 67.9,
+      "minThemeContrast": 5.26,
+      "poseSimilarityMax": 7.1,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_352",
+      "dexNumber": 352,
+      "name": "Acrostag",
+      "element": "Terra",
+      "glyph": "A↓",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        17.7,
+        18.7,
+        18.4,
+        17.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 75.9,
+      "minThemeContrast": 3.95,
+      "poseSimilarityMax": 14.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_353",
+      "dexNumber": 353,
+      "name": "Oxymoroth",
+      "element": "Ember",
+      "glyph": "±",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        36.9,
+        39.2,
+        34.1,
+        44.5
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 71.1,
+      "minThemeContrast": 3.39,
+      "poseSimilarityMax": 9.2,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_354",
+      "dexNumber": 354,
+      "name": "Sonnetrix",
+      "element": "Tide",
+      "glyph": "14",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        24.2,
+        28.8,
+        24.4,
+        34.2
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 88.4,
+      "minThemeContrast": 3.08,
+      "poseSimilarityMax": 8.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_355",
+      "dexNumber": 355,
+      "name": "Haikitsune",
+      "element": "Ember",
+      "glyph": "5-7-5",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        30.8,
+        29.1,
+        28.6,
+        25.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 78.2,
+      "minThemeContrast": 3.29,
+      "poseSimilarityMax": 9.5,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_356",
+      "dexNumber": 356,
+      "name": "Foliowyrm",
+      "element": "Terra",
+      "glyph": "§",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        31.3,
+        29.7,
+        28.1,
+        34.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 84.5,
+      "minThemeContrast": 3.75,
+      "poseSimilarityMax": 6.4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_357",
+      "dexNumber": 357,
+      "name": "Vellumoth",
+      "element": "Gloom",
+      "glyph": "¶",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        28.7,
+        30.6,
+        18.8,
+        36.3
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 80,
+      "minThemeContrast": 3.73,
+      "poseSimilarityMax": 5.9,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_358",
+      "dexNumber": 358,
+      "name": "Lexemage",
+      "element": "Tide",
+      "glyph": "λ",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        22.1,
+        29.4,
+        27.1,
+        31.9
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 60.5,
+      "minThemeContrast": 4.79,
+      "poseSimilarityMax": 5.6,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_359",
+      "dexNumber": 359,
+      "name": "Syntaxion",
+      "element": "Gloom",
+      "glyph": ";:",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        33.4,
+        32,
+        30,
+        32.1
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 58.2,
+      "minThemeContrast": 5.03,
+      "poseSimilarityMax": 4,
+      "passed": true,
+      "defects": []
+    },
+    {
+      "id": "gk_360",
+      "dexNumber": 360,
+      "name": "Omniscript",
+      "element": "Volt",
+      "glyph": "Ω",
+      "exists": true,
+      "magentaPixels": 0,
+      "footRows": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "occupancies": [
+        35.9,
+        28.2,
+        33.3,
+        35.7
+      ],
+      "borderClipFrames": [],
+      "darkOutlineRatio": 48.7,
+      "minThemeContrast": 8.65,
+      "poseSimilarityMax": 22,
+      "passed": true,
+      "defects": []
+    }
+  ]
+}

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Glyphkin 2x2 Sprite Sheet Compiler
  * Reads assets-raw/monsters/<id>.png (2x2 grid on #FF00FF magenta) and compiles:
@@ -90,20 +89,20 @@ function isMagentaBg(r, g, b, bgR, bgG, bgB, strict = false) {
   const dg = g - bgG;
   const db = b - bgB;
   const dist = Math.sqrt(dr * dr + dg * dg + db * db);
-  if (dist < (strict ? 52 : 95)) return true;
-
   const [h, s, v] = rgbToHsv(r, g, b);
-  // Magenta hue band around 300 deg
-  const inMagentaHue = h >= 278 && h <= 332;
   if (strict) {
-    return inMagentaHue && s >= 0.55 && v >= 0.50 && g < Math.min(r, b) - 65;
+    // Only strip true pure-magenta enclosed holes (e.g. inside letters/handles), never lavender/orchid fur
+    return (dist < 38 && g <= 45) || (h >= 295 && h <= 308 && s >= 0.85 && v >= 0.85 && g <= 38 && r >= 215 && b >= 215);
   }
-  return inMagentaHue && s >= 0.38 && v >= 0.35 && g < Math.min(r, b) - 32;
+  if (dist < 72 && g <= 85) return true;
+  // Perimeter flood-fill magenta band around 300 deg (excludes lavender/orchid fur)
+  const inMagentaHue = h >= 290 && h <= 318;
+  return inMagentaHue && s >= 0.66 && v >= 0.60 && g <= 90 && g < Math.min(r, b) - 72;
 }
 
 function isMagentaFringe(r, g, b) {
   const [h, s, v] = rgbToHsv(r, g, b);
-  return h >= 272 && h <= 338 && s >= 0.24 && v >= 0.20 && g < Math.min(r, b) - 16;
+  return h >= 286 && h <= 324 && s >= 0.46 && v >= 0.25 && g < Math.min(r, b) - 42;
 }
 
 /**
@@ -316,7 +315,7 @@ function findLowestOpaqueRow(rgba, width, height) {
 }
 
 function applyCrispPixelCleanup(rgba, width, height) {
-  // Snap alpha to crisp 0 or 255 and purge any lingering magenta tint on edge pixels
+  // Pass 1: Snap alpha to crisp 0 or 255
   for (let p = 0; p < width * height; p++) {
     const i = p * 4;
     if (rgba[i + 3] < 120) {
@@ -326,11 +325,30 @@ function applyCrispPixelCleanup(rgba, width, height) {
       rgba[i + 3] = 0;
     } else {
       rgba[i + 3] = 255;
-      if (isMagentaFringe(rgba[i], rgba[i + 1], rgba[i + 2])) {
-        const minCh = Math.min(rgba[i], rgba[i + 1], rgba[i + 2]);
-        rgba[i] = Math.min(rgba[i], Math.max(24, minCh + 10));
-        rgba[i + 1] = Math.min(rgba[i + 1], Math.max(22, minCh + 8));
-        rgba[i + 2] = Math.min(rgba[i + 2], Math.max(28, minCh + 14));
+    }
+  }
+  // Pass 2: Purge any neon #FF00FF bleed anywhere (Gate 1) and hot-magenta fringe ONLY on silhouette edges
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (rgba[i + 3] === 0) continue;
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      const distFF00FF = Math.sqrt((r - 255) ** 2 + g ** 2 + (b - 255) ** 2);
+      let touchesTransparent = false;
+      for (let dy = -1; dy <= 1 && !touchesTransparent; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height || rgba[(ny * width + nx) * 4 + 3] === 0) {
+            touchesTransparent = true;
+            break;
+          }
+        }
+      }
+      if (distFF00FF < 48 || (touchesTransparent && isMagentaFringe(r, g, b))) {
+        const minCh = Math.min(r, g, b);
+        rgba[i] = Math.min(r, Math.max(24, minCh + 10));
+        rgba[i + 1] = Math.min(g, Math.max(22, minCh + 8));
+        rgba[i + 2] = Math.min(b, Math.max(28, minCh + 14));
       }
     }
   }
@@ -484,18 +502,17 @@ export async function compileMonsterSprite(inputPngPath, monsterId, element = 'E
     }
   }
 
-  const pristineAtlasBuf = createPristineBuffer(atlasBuf, atlasSize, atlasSize, element);
-
   const webpPath = path.join(OUT_MONSTERS, `${monsterId}.webp`);
-  const pristineWebpPath = path.join(OUT_MONSTERS, `${monsterId}_pristine.webp`);
 
   await sharp(atlasBuf, { raw: { width: atlasSize, height: atlasSize, channels: 4 } })
     .webp({ lossless: true, effort: 6 })
     .toFile(webpPath);
 
-  await sharp(pristineAtlasBuf, { raw: { width: atlasSize, height: atlasSize, channels: 4 } })
-    .webp({ lossless: true, effort: 6 })
-    .toFile(pristineWebpPath);
+  // Clean up any legacy on-disk _pristine duplicates (v2.0 uses runtime canvas Pristine remapping!)
+  for (const stale of [`${monsterId}_pristine.webp`, `${monsterId}_pristine.json`]) {
+    const p = path.join(OUT_MONSTERS, stale);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  }
 
   // Phaser 3 JSON Hash Atlas
   const buildAtlasJson = (imageFile) => {
@@ -515,7 +532,7 @@ export async function compileMonsterSprite(inputPngPath, monsterId, element = 'E
       frames,
       meta: {
         app: 'glyphkin-build-sprites',
-        version: '1.0',
+        version: '2.0',
         image: imageFile,
         format: 'RGBA8888',
         size: { w: atlasSize, h: atlasSize },
@@ -528,10 +545,6 @@ export async function compileMonsterSprite(inputPngPath, monsterId, element = 'E
   fs.writeFileSync(
     path.join(OUT_MONSTERS, `${monsterId}.json`),
     JSON.stringify(buildAtlasJson(`${monsterId}.webp`), null, 2) + '\n'
-  );
-  fs.writeFileSync(
-    path.join(OUT_MONSTERS, `${monsterId}_pristine.json`),
-    JSON.stringify(buildAtlasJson(`${monsterId}_pristine.webp`), null, 2) + '\n'
   );
 
   // Step 5: 48x48 Lexidex icon & solid dark silhouette (from idle frame)
@@ -580,7 +593,16 @@ export async function compileMonsterSprite(inputPngPath, monsterId, element = 'E
 
 async function main() {
   const args = process.argv.slice(2);
-  const onlyIds = new Set(args.filter((a) => !a.startsWith('-')));
+  const onlyIds = new Set();
+  for (const a of args) {
+    if (a.startsWith('--ids=')) {
+      for (const id of a.slice(6).split(',')) {
+        if (id.trim()) onlyIds.add(id.trim());
+      }
+    } else if (!a.startsWith('-')) {
+      onlyIds.add(a.trim());
+    }
+  }
 
   if (!fs.existsSync(RAW_DIR)) {
     console.log(`No raw directory yet at ${RAW_DIR}`);

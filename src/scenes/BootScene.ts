@@ -1,8 +1,17 @@
 import Phaser from 'phaser';
 import { contentRegistry } from '../data/registry';
 import { soundManager } from '../audio/soundManager';
+import { gameRuntime } from '../gameState';
+import {
+  CORE_STARTER_IDS,
+  assetStreamer,
+  type BiomeAssetStreamer,
+} from '../art/assetStreamer';
+import { queueLivingWorldAtlas } from '../art/livingWorldPlugin';
 
 export class BootScene extends Phaser.Scene {
+  private preloadedMonsterIds: string[] = [];
+
   constructor() {
     super('BootScene');
   }
@@ -28,33 +37,57 @@ export class BootScene extends Phaser.Scene {
       barFill.width = Math.max(4, Math.floor(372 * val));
     });
 
+    // Silently tolerate optional assets (e.g. aether_poise_fx before Phase 3 art pack)
+    this.load.on('loaderror', () => {
+      // Handled gracefully by fallbackGuard / optional VFX checks
+    });
+
     this.load.on('complete', () => {
       barBg.destroy();
       barFill.destroy();
       label.destroy();
     });
 
-    // Shared world art & battle backdrop
+    // 1. Ultra-lean cold-boot art: Title panorama, Region 1 illustrated map, battle backdrop & core VFX (< 3.0 MB)
+    //    Walkable Gym/Dojo interiors, World Region Map, and Regions 2–6 stream seamlessly on demand via assetStreamer.
+    this.load.image('bg_title_panorama', './assets/backgrounds/title_panorama.webp');
+    this.load.image('ow_map_HomeRowMeadows', './assets/world/map_home_row_meadows.webp');
     this.load.image('bg_home_row_battle', './assets/backgrounds/home_row_meadows_battle.webp');
-    this.load.image('home_row_tiles', './assets/world/home_row_tiles.webp');
-    this.load.image('scribe_dojo', './assets/world/scribe_dojo.webp');
     this.load.image('elemental_fx', './assets/vfx/elemental_fx.webp');
+    this.load.image('aether_poise_fx', './assets/vfx/aether_poise_fx.webp');
+    queueLivingWorldAtlas(this);
 
-    // All 16 real ElevenAI compiled MVP monster atlases + Pristine Bond shiny atlases
-    const mvpMonsters = contentRegistry.listMvpMonsters();
-    for (const m of mvpMonsters) {
-      if (!m.spriteUrl) {
-        this.load.atlas(m.id, `./assets/monsters/${m.id}.webp`, `./assets/monsters/${m.id}.json`);
-        this.load.atlas(
-          `${m.id}_pristine`,
-          `./assets/monsters/${m.id}_pristine.webp`,
-          `./assets/monsters/${m.id}_pristine.json`
-        );
+    // 2. Cold-boot monster set: 3 base starters + saved active squad ONLY
+    //    (Act 1 wilds & Regions 2-6 stream seamlessly on demand via assetStreamer.ensureBiomeLoaded!)
+    const bootIds = new Set<string>([...CORE_STARTER_IDS]);
+    const save = gameRuntime.save;
+    if (save) {
+      for (const member of save.party) {
+        if (member.monsterId) bootIds.add(member.monsterId);
       }
+      if (save.activeRunSnapshot) {
+        for (const member of save.activeRunSnapshot.squad) {
+          if (member.monsterId) bootIds.add(member.monsterId);
+        }
+      }
+    }
+
+    this.preloadedMonsterIds = [];
+    for (const id of bootIds) {
+      const def = contentRegistry.getMonster(id);
+      if (def?.spriteUrl) continue;
+      this.preloadedMonsterIds.push(id);
+      this.load.atlas(id, `./assets/monsters/${id}.webp`, `./assets/monsters/${id}.json`);
     }
   }
 
   create(): void {
+    assetStreamer.registerPreloaded(this, this.preloadedMonsterIds);
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __glyphkinAssetStreamer?: BiomeAssetStreamer }).__glyphkinAssetStreamer =
+        assetStreamer;
+    }
+
     // Non-blocking warm preload of core typing SFX
     void soundManager.preloadCoreSfx();
     this.scene.start('TitleScene');

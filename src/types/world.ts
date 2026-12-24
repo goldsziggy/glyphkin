@@ -1,5 +1,14 @@
 import type { BiomeId, MonsterDefinition, PartyMonster } from './monster';
 import type { WordPack } from './move';
+import type {
+  RunSnapshot,
+  SanctuaryUpgradeState,
+  WorthinessProgress,
+} from './roguelike';
+import type { KeycapRelicDef, PassiveTraitDef, ScribeClassId } from './traits';
+import type { EarnedSealRecord, ScreenShakeLevel } from './trainer';
+import type { PlayerAppearanceState } from './character';
+import type { EconomyState } from './economy';
 
 export type OverworldZoneId = 'dojo' | 'west_clearing' | 'east_trail' | 'boss_gate';
 
@@ -36,13 +45,25 @@ export interface PlayerStats {
   accuracyStreak95: number;
   totalWordsTyped: number;
   cleanWordStreak: number;
+  staggersTriggered?: number;
+  runsCompleted?: number;
 }
+
+/**
+ * Soul-Binding Catch Modes:
+ * - 'chance' (Default): Timed chant; completing words & perfects boost catch % (100% on 0-typo finish); typos or timer expiry still roll the accumulated % chance.
+ * - 'relaxed': No countdown timer; finish all 3 chant words at your own pace for 100% catch (0 typos still grants Pristine Bond).
+ * - 'hard': Timed chant requiring 0 typos; any typo or timer expiry immediately breaks the Soul-Binding ring.
+ */
+export type CatchMode = 'chance' | 'relaxed' | 'hard';
 
 export interface PlayerSettings {
   cozyMode: boolean;
   veteranMode: boolean;
   adaptiveTempo: boolean;
   tempoScale: number; // 0.5..2.0, default 1.0
+  catchMode: CatchMode; // default 'chance'
+  screenShake?: ScreenShakeLevel; // 'full' | 'subtle' | 'off', default 'subtle'
   muted: boolean;
   masterVolume: number; // 0..1
 }
@@ -51,6 +72,10 @@ export interface PlayerFlags {
   homeRowSeal: boolean;
   introSeen: boolean;
   tutorialSeen: boolean;
+  biomeSeals?: Partial<Record<BiomeId, boolean>>;
+  visitedMaps?: string[];
+  storyBeats?: Record<string, boolean>;
+  currentMapId?: string;
 }
 
 export interface PlayerSaveData {
@@ -70,6 +95,22 @@ export interface PlayerSaveData {
     x: number;
     y: number;
   };
+  // IndexedDB v2 Roguelite Meta-Progression Fields
+  worthinessBySpecies: Record<string, WorthinessProgress>;
+  soulMementos: string[]; // Unlocked species IDs eligible for Soul Draft
+  activeRunSnapshot: RunSnapshot | null;
+  sanctuaryUpgrades: SanctuaryUpgradeState;
+  inkShards: number;
+  activeScribeClass: ScribeClassId;
+  unlockedClasses: ScribeClassId[];
+  unlockedActs: number[]; // [1..6]
+  /** Hall of Scribes: persistent earned Gym Seals with best WPM/Accuracy/Squad */
+  earnedSeals?: Partial<Record<BiomeId, EarnedSealRecord>>;
+  defeatedTrainers?: string[];
+  /** Selected Boy/Girl LPC Trainer appearance preset + explorer display name */
+  playerAppearance?: PlayerAppearanceState;
+  /** Standalone Copper Nibs RPG economy, field satchel, buffs & wardrobe unlocks */
+  economy?: EconomyState;
 }
 
 export interface ModBundle {
@@ -78,4 +119,6 @@ export interface ModBundle {
   wordPacks: Record<string, WordPack>;
   monsters: MonsterDefinition[];
   biomeTables: Record<string, BiomeSpawnEntry[]>;
+  traits?: PassiveTraitDef[];
+  relics?: KeycapRelicDef[];
 }

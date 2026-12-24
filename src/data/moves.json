@@ -11,7 +11,10 @@
     "flags": [
       "starter"
     ],
-    "description": "Fast home-row spark; starter jab."
+    "description": "Fast home-row spark; starter jab.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "emb_02",
@@ -25,7 +28,10 @@
     "flags": [
       "burn_chance_15"
     ],
-    "description": "15% chance to inflict Burn."
+    "description": "15% chance to inflict Burn.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "emb_03",
@@ -39,7 +45,10 @@
     "flags": [
       "clean_crit_5"
     ],
-    "description": "Quick top-row slash; +5% crit on 0 typos."
+    "description": "Quick top-row slash; +5% crit on 0 typos.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "emb_04",
@@ -53,7 +62,10 @@
     "flags": [
       "fast_bonus_15"
     ],
-    "description": "Symbol burst; +15% dmg if typed in < 1.2s."
+    "description": "Symbol burst; +15% dmg if typed in < 1.2s.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "emb_05",
@@ -67,7 +79,10 @@
     "flags": [
       "brief_blind"
     ],
-    "description": "Pure home-row flare; briefly blinds enemy."
+    "description": "Pure home-row flare; briefly blinds enemy.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "emb_06",
@@ -81,7 +96,10 @@
     "flags": [
       "neutral_vs_tide"
     ],
-    "description": "Deals neutral (1.0x) damage even vs. Tide."
+    "description": "Deals neutral (1.0x) damage even vs. Tide.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "emb_07",
@@ -95,7 +113,10 @@
     "flags": [
       "breaks_terra_armor"
     ],
-    "description": "Top-row flame; cracks Terra Armor."
+    "description": "Top-row flame; cracks Terra Armor.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "emb_08",
@@ -109,7 +130,10 @@
     "flags": [
       "burn_chance_25"
     ],
-    "description": "Bottom-row molten slam; 25% Burn."
+    "description": "Bottom-row molten slam; 25% Burn.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "emb_09",
@@ -124,7 +148,10 @@
       "breaks_shift_shield",
       "capitalized"
     ],
-    "description": "Capitalized strike; shatters Shift-shields."
+    "description": "Capitalized strike; shatters Shift-shields.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "emb_10",
@@ -138,7 +165,10 @@
     "flags": [
       "pierce_def_20"
     ],
-    "description": "Foundry thermal jet; ignores 20% enemy Def."
+    "description": "Foundry thermal jet; ignores 20% enemy Def.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "emb_11",
@@ -152,7 +182,14 @@
     "flags": [
       "guaranteed_status"
     ],
-    "description": "Guaranteed Burn (-5% HP/tick)."
+    "description": "Guaranteed Burn (-5% HP/tick).",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Ember": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "emb_12",
@@ -166,7 +203,14 @@
     "flags": [
       "self_atk_up_25"
     ],
-    "description": "Boosts self Atk +25% for next 2 attacks."
+    "description": "Boosts self Atk +25% for next 2 attacks.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Ember": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "emb_13",
@@ -180,7 +224,14 @@
     "flags": [
       "delay_enemy_1000"
     ],
-    "description": "Delays enemy next attack bar by 1.0s."
+    "description": "Delays enemy next attack bar by 1.0s.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Ember": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "emb_14",
@@ -195,7 +246,14 @@
       "clean_heal_15",
       "capitalized"
     ],
-    "description": "Restores 15% Max HP if typed with 0 typos."
+    "description": "Restores 15% Max HP if typed with 0 typos.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Ember": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "emb_15",
@@ -210,7 +268,14 @@
       "guaranteed_status",
       "signature"
     ],
-    "description": "Stage-3 / Boss burst; guaranteed Burn."
+    "description": "Stage-3 / Boss burst; guaranteed Burn.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Ember": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "emb_16",
@@ -226,7 +291,14 @@
       "signature",
       "capitalized"
     ],
-    "description": "Mythical finisher; restores 25% Max HP on hit."
+    "description": "Mythical finisher; restores 25% Max HP on hit.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Ember": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "tid_01",
@@ -240,7 +312,10 @@
     "flags": [
       "starter"
     ],
-    "description": "Crisp starter splash."
+    "description": "Crisp starter splash.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "tid_02",
@@ -254,7 +329,10 @@
     "flags": [
       "clean_cleanse_1"
     ],
-    "description": "Cleanses 1 debuff from self on 0-typo cast."
+    "description": "Cleanses 1 debuff from self on 0-typo cast.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "tid_03",
@@ -266,7 +344,10 @@
     "flowGain": 0.15,
     "status": "None",
     "flags": [],
-    "description": "Smooth top-row stream."
+    "description": "Smooth top-row stream.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "tid_04",
@@ -280,7 +361,10 @@
     "flags": [
       "enemy_spd_down_10"
     ],
-    "description": "Lowers enemy Speed by 10%."
+    "description": "Lowers enemy Speed by 10%.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "tid_05",
@@ -292,7 +376,10 @@
     "flowGain": 0.1,
     "status": "None",
     "flags": [],
-    "description": "Pure home-row wave crash."
+    "description": "Pure home-row wave crash.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "tid_06",
@@ -306,7 +393,10 @@
     "flags": [
       "alternating_hand"
     ],
-    "description": "Classic alternating-hand surge."
+    "description": "Classic alternating-hand surge.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "tid_07",
@@ -320,7 +410,10 @@
     "flags": [
       "clean_streak_bonus_12"
     ],
-    "description": "+12% bonus damage on a 0-typo streak."
+    "description": "+12% bonus damage on a 0-typo streak.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "tid_08",
@@ -334,7 +427,10 @@
     "flags": [
       "breaks_shield"
     ],
-    "description": "Subterranean geyser; breaks shields."
+    "description": "Subterranean geyser; breaks shields.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "tid_09",
@@ -349,7 +445,10 @@
       "breaks_shift_shield",
       "capitalized"
     ],
-    "description": "Capitalized tidal wave; pierces Shift-armor."
+    "description": "Capitalized tidal wave; pierces Shift-armor.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "tid_10",
@@ -361,7 +460,10 @@
     "flowGain": 0.1,
     "status": "None",
     "flags": [],
-    "description": "Pressurized steam-pipe jet."
+    "description": "Pressurized steam-pipe jet.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "tid_11",
@@ -375,7 +477,14 @@
     "flags": [
       "guaranteed_status"
     ],
-    "description": "Guaranteed Soak (-20% enemy charge speed)."
+    "description": "Guaranteed Soak (-20% enemy charge speed).",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Tide": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "tid_12",
@@ -389,7 +498,14 @@
     "flags": [
       "heal_30"
     ],
-    "description": "Restores 30% Max HP."
+    "description": "Restores 30% Max HP.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Tide": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "tid_13",
@@ -403,7 +519,14 @@
     "flags": [
       "absorb_20"
     ],
-    "description": "Wraps self in a bubble absorbing 20% of next hit."
+    "description": "Wraps self in a bubble absorbing 20% of next hit.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Tide": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "tid_14",
@@ -418,7 +541,14 @@
       "freeze_2000",
       "capitalized"
     ],
-    "description": "Freezes enemy charge bar solid for 2.0s."
+    "description": "Freezes enemy charge bar solid for 2.0s.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Tide": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "tid_15",
@@ -433,7 +563,14 @@
       "guaranteed_status",
       "signature"
     ],
-    "description": "Guaranteed Soak + refunds 25% Flow."
+    "description": "Guaranteed Soak + refunds 25% Flow.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Tide": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "tid_16",
@@ -448,7 +585,14 @@
       "ignore_def_buffs",
       "signature"
     ],
-    "description": "Mythical deluge; ignores enemy Def buffs."
+    "description": "Mythical deluge; ignores enemy Def buffs.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Tide": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "vlt_01",
@@ -462,7 +606,10 @@
     "flags": [
       "starter"
     ],
-    "description": "Ultra-fast home-row blitz; extra Flow gain."
+    "description": "Ultra-fast home-row blitz; extra Flow gain.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "vlt_02",
@@ -474,7 +621,10 @@
     "flowGain": 0.15,
     "status": "None",
     "flags": [],
-    "description": "Crisp static crackle."
+    "description": "Crisp static crackle.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "vlt_03",
@@ -486,7 +636,10 @@
     "flowGain": 0.18,
     "status": "None",
     "flags": [],
-    "description": "Bottom-row z dart."
+    "description": "Bottom-row z dart.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "vlt_04",
@@ -500,7 +653,10 @@
     "flags": [
       "stun_500"
     ],
-    "description": "Symbol-tipped shock; 0.5s micro-stun."
+    "description": "Symbol-tipped shock; 0.5s micro-stun.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "vlt_05",
@@ -512,7 +668,10 @@
     "flowGain": 0.1,
     "status": "None",
     "flags": [],
-    "description": "Reliable early electric strike."
+    "description": "Reliable early electric strike.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "vlt_06",
@@ -526,7 +685,10 @@
     "flags": [
       "clean_bonus_flow"
     ],
-    "description": "Double-z shock; bonus Flow on 0 typos."
+    "description": "Double-z shock; bonus Flow on 0 typos.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "vlt_07",
@@ -540,7 +702,10 @@
     "flags": [
       "crit_15"
     ],
-    "description": "Top-row qu burst; +15% crit chance."
+    "description": "Top-row qu burst; +15% crit chance.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "vlt_08",
@@ -554,7 +719,10 @@
     "flags": [
       "ignore_mist"
     ],
-    "description": "Bottom-row bolt; ignores Mist blind."
+    "description": "Bottom-row bolt; ignores Mist blind.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "vlt_09",
@@ -569,7 +737,10 @@
       "breaks_terra_armor",
       "capitalized"
     ],
-    "description": "Capitalized sky-bolt; shatters Terra Armor."
+    "description": "Capitalized sky-bolt; shatters Terra Armor.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "vlt_10",
@@ -581,7 +752,10 @@
     "flowGain": 0.1,
     "status": "None",
     "flags": [],
-    "description": "Overclocked foundry surge."
+    "description": "Overclocked foundry surge.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "vlt_11",
@@ -596,7 +770,14 @@
       "guaranteed_status",
       "pushback_1500"
     ],
-    "description": "Guaranteed Jolt (pushes enemy bar back 1.5s)."
+    "description": "Guaranteed Jolt (pushes enemy bar back 1.5s).",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Volt": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "vlt_12",
@@ -610,7 +791,14 @@
     "flags": [
       "next_atk_140"
     ],
-    "description": "Next typed attack deals 1.4x damage."
+    "description": "Next typed attack deals 1.4x damage.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Volt": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "vlt_13",
@@ -624,7 +812,14 @@
     "flags": [
       "enemy_spd_down_15"
     ],
-    "description": "Lowers enemy Speed by 15%."
+    "description": "Lowers enemy Speed by 15%.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Volt": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "vlt_14",
@@ -639,7 +834,14 @@
       "next_max_speed_mult",
       "capitalized"
     ],
-    "description": "Next word gets automatic max 1.25x SpeedMult."
+    "description": "Next word gets automatic max 1.25x SpeedMult.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Volt": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "vlt_15",
@@ -654,7 +856,14 @@
       "pushback_2500",
       "signature"
     ],
-    "description": "Chain lightning; pushes enemy bar back 2.5s."
+    "description": "Chain lightning; pushes enemy bar back 2.5s.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Volt": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "vlt_16",
@@ -669,7 +878,14 @@
       "clean_guaranteed_crit",
       "signature"
     ],
-    "description": "Rare-bigram sonic shock (xy/ph); guaranteed crit on 0 typos."
+    "description": "Rare-bigram sonic shock (xy/ph); guaranteed crit on 0 typos.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Volt": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "ter_01",
@@ -683,7 +899,10 @@
     "flags": [
       "starter"
     ],
-    "description": "Pure home-row drop."
+    "description": "Pure home-row drop.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "ter_02",
@@ -695,7 +914,10 @@
     "flowGain": 0.15,
     "status": "None",
     "flags": [],
-    "description": "Solid earth thump."
+    "description": "Solid earth thump.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "ter_03",
@@ -707,7 +929,10 @@
     "flowGain": 0.15,
     "status": "None",
     "flags": [],
-    "description": "Top-row pebble toss."
+    "description": "Top-row pebble toss.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "ter_04",
@@ -721,7 +946,10 @@
     "flags": [
       "enemy_def_down_10"
     ],
-    "description": "Bottom-row chip; lowers enemy Def 10%."
+    "description": "Bottom-row chip; lowers enemy Def 10%.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "ter_05",
@@ -733,7 +961,10 @@
     "flowGain": 0.1,
     "status": "None",
     "flags": [],
-    "description": "Home-row oak slam."
+    "description": "Home-row oak slam.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "ter_06",
@@ -747,7 +978,10 @@
     "flags": [
       "breaks_shield"
     ],
-    "description": "Top-row stone drop; breaks shields."
+    "description": "Top-row stone drop; breaks shields.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "ter_07",
@@ -761,7 +995,10 @@
     "flags": [
       "self_def_up_10"
     ],
-    "description": "Heavy cavern roll; +10% Def for 1 turn."
+    "description": "Heavy cavern roll; +10% Def for 1 turn.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "ter_08",
@@ -775,7 +1012,10 @@
     "flags": [
       "shake_enemy_bar"
     ],
-    "description": "Seismic qu tremor; shakes enemy charge bar."
+    "description": "Seismic qu tremor; shakes enemy charge bar.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "ter_09",
@@ -790,7 +1030,10 @@
       "shield_10",
       "capitalized"
     ],
-    "description": "Capitalized fortress crash; grants 10% shield."
+    "description": "Capitalized fortress crash; grants 10% shield.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "ter_10",
@@ -804,7 +1047,10 @@
     "flags": [
       "ignore_mist"
     ],
-    "description": "Foundry iron press; ignores Mist/evasion."
+    "description": "Foundry iron press; ignores Mist/evasion.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "ter_11",
@@ -819,7 +1065,14 @@
       "guaranteed_status",
       "def_shield_35"
     ],
-    "description": "Applies Guard (+35% Def for next 2 hits)."
+    "description": "Applies Guard (+35% Def for next 2 hits).",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Terra": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "ter_12",
@@ -833,7 +1086,14 @@
     "flags": [
       "root_enemy"
     ],
-    "description": "Roots enemy (blocks enemy Speed buffs)."
+    "description": "Roots enemy (blocks enemy Speed buffs).",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Terra": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "ter_13",
@@ -847,7 +1107,14 @@
     "flags": [
       "reflect_25"
     ],
-    "description": "Symbol-wall; reflects 25% of next incoming hit."
+    "description": "Symbol-wall; reflects 25% of next incoming hit.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Terra": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "ter_14",
@@ -863,7 +1130,14 @@
       "halve_next_hit",
       "capitalized"
     ],
-    "description": "Restores 20% HP and halves next incoming hit."
+    "description": "Restores 20% HP and halves next incoming hit.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Terra": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "ter_15",
@@ -878,7 +1152,14 @@
       "stun_2000",
       "signature"
     ],
-    "description": "Colossal keycap tablet slam; stuns enemy 2.0s."
+    "description": "Colossal keycap tablet slam; stuns enemy 2.0s.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Terra": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "ter_16",
@@ -893,7 +1174,14 @@
       "guaranteed_status",
       "signature"
     ],
-    "description": "Mythical earth maze; heavy dmg + grants Guard."
+    "description": "Mythical earth maze; heavy dmg + grants Guard.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Terra": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "glm_01",
@@ -907,7 +1195,10 @@
     "flags": [
       "starter"
     ],
-    "description": "Home-row shadow swipe."
+    "description": "Home-row shadow swipe.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "glm_02",
@@ -921,7 +1212,10 @@
     "flags": [
       "silence_buffs"
     ],
-    "description": "Silences enemy Atk/Spd buffs for 1 turn."
+    "description": "Silences enemy Atk/Spd buffs for 1 turn.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "glm_03",
@@ -933,7 +1227,10 @@
     "flowGain": 0.15,
     "status": "None",
     "flags": [],
-    "description": "Bottom-row flicker."
+    "description": "Bottom-row flicker.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "glm_04",
@@ -947,7 +1244,10 @@
     "flags": [
       "slow_bar_10"
     ],
-    "description": "Semicolon trick; slows enemy bar by 10%."
+    "description": "Semicolon trick; slows enemy bar by 10%.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "glm_05",
@@ -959,7 +1259,10 @@
     "flowGain": 0.1,
     "status": "None",
     "flags": [],
-    "description": "Classic home-row shadow strike."
+    "description": "Classic home-row shadow strike.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "glm_06",
@@ -971,7 +1274,10 @@
     "flowGain": 0.12,
     "status": "None",
     "flags": [],
-    "description": "Wraps target in twilight."
+    "description": "Wraps target in twilight.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "glm_07",
@@ -983,7 +1289,10 @@
     "flowGain": 0.1,
     "status": "None",
     "flags": [],
-    "description": "Bottom-row phantom strike."
+    "description": "Bottom-row phantom strike.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "glm_08",
@@ -997,7 +1306,10 @@
     "flags": [
       "clean_bonus_20"
     ],
-    "description": "Question-mark strike; +20% dmg on 0 typos."
+    "description": "Question-mark strike; +20% dmg on 0 typos.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "glm_09",
@@ -1012,7 +1324,10 @@
       "gloom_fade",
       "capitalized"
     ],
-    "description": "Capitalized dusk blade; letters shimmer softly."
+    "description": "Capitalized dusk blade; letters shimmer softly.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "glm_10",
@@ -1026,7 +1341,10 @@
     "flags": [
       "reset_enemy_buffs"
     ],
-    "description": "Foundry void pulse; resets all enemy buffs to 0."
+    "description": "Foundry void pulse; resets all enemy buffs to 0.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "glm_11",
@@ -1040,7 +1358,14 @@
     "flags": [
       "guaranteed_status"
     ],
-    "description": "Guaranteed Mist (-15% enemy charge speed)."
+    "description": "Guaranteed Mist (-15% enemy charge speed).",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Gloom": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "glm_12",
@@ -1054,7 +1379,14 @@
     "flags": [
       "lifesteal_25"
     ],
-    "description": "Drains 25% of damage dealt as HP."
+    "description": "Drains 25% of damage dealt as HP.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Gloom": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "glm_13",
@@ -1069,7 +1401,14 @@
       "enemy_atk_down_15",
       "capitalized"
     ],
-    "description": "Applies Mist + lowers enemy Atk 15%."
+    "description": "Applies Mist + lowers enemy Atk 15%.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Gloom": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "glm_14",
@@ -1083,7 +1422,14 @@
     "flags": [
       "clean_evade_next"
     ],
-    "description": "Evades next enemy hit if typed with 0 typos."
+    "description": "Evades next enemy hit if typed with 0 typos.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Gloom": 1,
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "glm_15",
@@ -1098,7 +1444,14 @@
       "pushback_3000",
       "signature"
     ],
-    "description": "Rewinds 3.0s off the enemy attack bar."
+    "description": "Rewinds 3.0s off the enemy attack bar.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Gloom": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "glm_16",
@@ -1113,7 +1466,14 @@
       "status_bonus_130",
       "signature"
     ],
-    "description": "Deals 1.3x bonus dmg if target has any status."
+    "description": "Deals 1.3x bonus dmg if target has any status.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Gloom": 2,
+      "Wild": 1
+    },
+    "poiseDamage": 3
   },
   {
     "id": "uni_01",
@@ -1125,7 +1485,10 @@
     "flowGain": 0.2,
     "status": "None",
     "flags": [],
-    "description": "Universal starter poke; fast Flow builder."
+    "description": "Universal starter poke; fast Flow builder.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "uni_02",
@@ -1137,7 +1500,10 @@
     "flowGain": 0.2,
     "status": "None",
     "flags": [],
-    "description": "Smooth top-row combo builder."
+    "description": "Smooth top-row combo builder.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 1
   },
   {
     "id": "uni_03",
@@ -1151,7 +1517,13 @@
     "flags": [
       "cleanse_all"
     ],
-    "description": "Cleanses all negative statuses from self."
+    "description": "Cleanses all negative statuses from self.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "uni_04",
@@ -1165,7 +1537,13 @@
     "flags": [
       "flow_surge_40"
     ],
-    "description": "Instantly surges the Flow Meter by +40%."
+    "description": "Instantly surges the Flow Meter by +40%.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "uni_05",
@@ -1179,7 +1557,13 @@
     "flags": [
       "self_spd_up_20"
     ],
-    "description": "Boosts self Speed +20% for 2 turns."
+    "description": "Boosts self Speed +20% for 2 turns.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Wild": 1
+    },
+    "poiseDamage": 0
   },
   {
     "id": "uni_06",
@@ -1193,7 +1577,13 @@
     "flags": [
       "pushback_2000"
     ],
-    "description": "Pushes enemy attack bar back 2.0s."
+    "description": "Pushes enemy attack bar back 2.0s.",
+    "aetherGen": 1,
+    "aetherCost": 2,
+    "aetherCostMap": {
+      "Wild": 1
+    },
+    "poiseDamage": 1
   },
   {
     "id": "uni_07",
@@ -1207,7 +1597,10 @@
     "flags": [
       "streak_3_bonus_125"
     ],
-    "description": "Deals 1.25x dmg on a 3+ zero-typo streak."
+    "description": "Deals 1.25x dmg on a 3+ zero-typo streak.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "uni_08",
@@ -1221,7 +1614,10 @@
     "flags": [
       "lexidex_scale_15"
     ],
-    "description": "Scales up to +15% dmg with Lexidex progress."
+    "description": "Scales up to +15% dmg with Lexidex progress.",
+    "aetherGen": 2,
+    "aetherCost": 0,
+    "poiseDamage": 2
   },
   {
     "id": "uni_09",
@@ -1235,7 +1631,13 @@
     "flags": [
       "signature"
     ],
-    "description": "Mythical strike; deals pure neutral damage."
+    "description": "Mythical strike; deals pure neutral damage.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Wild": 3
+    },
+    "poiseDamage": 3
   },
   {
     "id": "uni_10",
@@ -1250,7 +1652,13 @@
       "clean_bonus_150",
       "signature"
     ],
-    "description": "Ultimate Mythical strike; 1.5x if 0 typos."
+    "description": "Ultimate Mythical strike; 1.5x if 0 typos.",
+    "aetherGen": 0,
+    "aetherCost": 3,
+    "aetherCostMap": {
+      "Wild": 3
+    },
+    "poiseDamage": 3
   },
   {
     "id": "pry_01",
@@ -1262,7 +1670,10 @@
     "flowGain": 0.2,
     "status": "None",
     "flags": [],
-    "description": "Standard home-row parry."
+    "description": "Standard home-row parry.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_02",
@@ -1274,7 +1685,10 @@
     "flowGain": 0.2,
     "status": "None",
     "flags": [],
-    "description": "Standard home-row parry."
+    "description": "Standard home-row parry.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_03",
@@ -1288,7 +1702,10 @@
     "flags": [
       "pushback_500"
     ],
-    "description": "Pushes enemy next attack bar back 0.5s."
+    "description": "Pushes enemy next attack bar back 0.5s.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_04",
@@ -1300,7 +1717,10 @@
     "flowGain": 0.25,
     "status": "None",
     "flags": [],
-    "description": "Grants +25% Flow instead of +20%."
+    "description": "Grants +25% Flow instead of +20%.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_05",
@@ -1314,7 +1734,10 @@
     "flags": [
       "counter_spark_25"
     ],
-    "description": "Fires a free 25-Power counter-spark."
+    "description": "Fires a free 25-Power counter-spark.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_06",
@@ -1328,7 +1751,10 @@
     "flags": [
       "next_atk_up_10"
     ],
-    "description": "Boosts your next attack damage by +10%."
+    "description": "Boosts your next attack damage by +10%.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_07",
@@ -1342,7 +1768,10 @@
     "flags": [
       "reflect_15"
     ],
-    "description": "Reflects 15% of blocked damage back."
+    "description": "Reflects 15% of blocked damage back.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_08",
@@ -1357,7 +1786,10 @@
       "shield_10",
       "capitalized"
     ],
-    "description": "Capitalized parry; grants a 10% HP shield."
+    "description": "Capitalized parry; grants a 10% HP shield.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_09",
@@ -1371,7 +1803,10 @@
     "flags": [
       "stun_1000"
     ],
-    "description": "Symbol parry; stuns attacker for 1.0s."
+    "description": "Symbol parry; stuns attacker for 1.0s.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   },
   {
     "id": "pry_10",
@@ -1385,6 +1820,9 @@
     "flags": [
       "reflect_35"
     ],
-    "description": "Master parry; reflects 35% of blocked damage."
+    "description": "Master parry; reflects 35% of blocked damage.",
+    "aetherGen": 1,
+    "aetherCost": 0,
+    "poiseDamage": 0
   }
 ]

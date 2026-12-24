@@ -1,0 +1,40 @@
+{
+  "recordedAt": "2026-12-23T23:21:03.095Z",
+  "viewport": "1280x800",
+  "startersVisibleCount": 5,
+  "safeCityVerified": true,
+  "wildZoneVerified": true,
+  "townPortalRoundTripsPassed": 2,
+  "storeSinkTransactionsVerified": 3,
+  "nibsStart": 120,
+  "nibsAfterStore": 15,
+  "outfitSwappedLiveTo": "girl_coral",
+  "rustlesTriggered": 0,
+  "ripplesTriggered": 0,
+  "waterFramesAdvanced": 65,
+  "lexidexOpenMs": 2.7,
+  "subRouteStreamChecks": [
+    {
+      "subRouteId": "1B",
+      "residentMonsterAtlases": 19
+    },
+    {
+      "subRouteId": "3B",
+      "residentMonsterAtlases": 19
+    },
+    {
+      "subRouteId": "5B",
+      "residentMonsterAtlases": 19
+    }
+  ],
+  "avgFps": 59.6,
+  "avgFrameMs": 16.78,
+  "p95FrameMs": 17.1,
+  "jsHeapUsedMB": 27.38,
+  "consoleErrorsCount": 0,
+  "externalRequestsCount": 0,
+  "pristineWebpRequestsCount": 0,
+  "videoPath": "C:\\Dev\\Repos\\goldsziggy\\glyphkin\\docs\\qa\\glyphkin-v2-living-world-and-towns-showcase.mp4",
+  "videoDurationSec": 58.3,
+  "videoSizeMB": 23.86
+}

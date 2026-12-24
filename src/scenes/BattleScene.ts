@@ -1,12 +1,18 @@
 import Phaser from 'phaser';
 import type {
+  AetherElement,
+  AetherPool,
   ActiveMoveCard,
   ActiveParryState,
   ActiveStatus,
   BattleEnemyState,
   BattleInitPayload,
+  BattleMoveDamageEntry,
   BattlePhase,
   BattleResult,
+  BattleSquadMemberState,
+  BattleWordTimelinePoint,
+  BiomeId,
   CaptureState,
   ElementType,
   MonsterDefinition,
@@ -14,46 +20,116 @@ import type {
   PartyMonster,
   PlayerSaveData,
   PlayerSettings,
+  ScribeClassId,
   StatusEffect,
+  TrainerPartySlotSpec,
+  TrainerPersonaDef,
 } from '../types';
+import { createEmptyAetherPool } from '../types';
 import { contentRegistry } from '../data/registry';
-import { BIOME_WORD_PACK_MAP } from '../data/biomes';
-import { createNewSave, createPartyMonster, saveStore } from '../storage/saveStore';
+import { BIOME_METADATA, BIOME_WORD_PACK_MAP } from '../data/biomes';
+import { createNewSave, createPartyMonster, normalizeCatchMode, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
 import { ensureMonsterTexture, getMonsterTextureKey } from '../art/fallbackGuard';
+import { queueCharacterAtlas } from '../art/lpcCharacter';
 import { emitMilestone } from '../api/hostBus';
+import {
+  computeBattleNibsPayout,
+  ensureSaveEconomy,
+  grantCopperNibs,
+} from '../economy/economyEngine';
 import {
   awardBattleXp,
   calculateEnemyDamage,
   calculateTypingDamage,
   clamp,
+  computeBattleGrade,
   computeBattleXpReward,
+  computeCaptureChancePct,
   computeEnemyAttackIntervalSec,
   computeMonsterStats,
   computeParryWindowSec,
   computeWordWpm,
+  getElementMultiplier,
+  smoothWordWpm,
+  xpForNextLevel,
 } from '../combat/formulas';
-import { WordPuller, type WordBucket } from '../combat/wordPuller';
-import { BattleHud, type BattleHudRenderState, type ToastTone } from '../ui/BattleHud';
+import { BattleVfxDirector } from '../combat/attackVfx';
+import { BattleCinematicController } from './BattleCinematicController';
+import {
+  applyTieredCameraJuice,
+  launchElementalProjectileTrail,
+  launchParryDeflectProjectile,
+} from '../fx/combatJuice';
+import {
+  DEFAULT_PARRY_CLEANSE_RATIO,
+  DEFAULT_STAGGER_DURATION_SEC,
+  addAether,
+  applyInkBlot,
+  applyPoiseDamage,
+  canAffordAether,
+  cleanseInkBlot,
+  cloneAetherPool,
+  computeSynergyMoveForSquad,
+  createPoiseState,
+  getEffectiveMaxHp,
+  spendAether,
+  tickStagger,
+} from '../combat/aetherEngine';
+import {
+  collectRelics,
+  collectSquadTraits,
+  evaluateMoveSticker,
+  evaluatePassiveModifiers,
+  evaluateTrigger,
+  type PassiveModifierSummary,
+  type TraitEvalContext,
+  type TriggerEffectAggregate,
+} from '../combat/traitEngine';
+import {
+  WordPuller,
+  getElementSkillBucket,
+  type WordBucket,
+} from '../combat/wordPuller';
+import {
+  BattleHud,
+  type BattleHudBadgeIcon,
+  type BattleHudEnemyState,
+  type BattleHudRenderState,
+  type BattleHudSquadMember,
+  type ToastTone,
+} from '../ui/BattleHud';
 
 const STATUS_TICK_MS = 3500;
 const HIT_STOP_MS = 60;
 const CATCH_WORD = 'catch';
-const CATCH_HP_THRESHOLD = 0.3;
+const BASE_CATCH_HP_THRESHOLD = 0.3;
+const STAGGER_CATCH_HP_THRESHOLD = 0.4;
+const POST_WORD_GRACE_MS = 120;
 
-const ELEMENT_PARTICLE_COLORS: Record<ElementType | 'Universal' | 'Neutral', number[]> = {
+const ELEMENT_PARTICLE_COLORS: Record<ElementType | 'Universal' | 'Neutral' | 'Wild', number[]> = {
   Ember: [0xff6b2b, 0xffc83d, 0xfff0a8],
   Tide: [0x38a3ff, 0x7be8ff, 0xe8fbff],
   Volt: [0xffe042, 0xfff7ad, 0x6ce5ff],
   Terra: [0x6cc950, 0xc7a063, 0xe3f29b],
   Gloom: [0x8b6bff, 0xc4adff, 0x452b80],
+  Wild: [0x7ef7ff, 0xffe46b, 0xff9ef0],
   Universal: [0xf7e4b0, 0xffffff, 0x9ec5ff],
   Neutral: [0xf7e4b0, 0xffffff, 0xd4a657],
 };
 
+const AETHER_ORB_HEX: Record<AetherElement, number> = {
+  Ember: 0xff8a3d,
+  Tide: 0x4cc3ff,
+  Volt: 0xffe04d,
+  Terra: 0x73d65b,
+  Gloom: 0xa78bfa,
+  Wild: 0x7ef7ff,
+};
+
 type LockTarget =
-  | { kind: 'card'; slotIndex: 0 | 1 | 2 }
+  | { kind: 'card'; slotIndex: 0 | 1 | 2 | 3 }
   | { kind: 'parry' }
   | { kind: 'catch' }
   | null;
@@ -67,10 +143,16 @@ interface BattleTempBuffs {
   absorbRatio: number;
   evadeNext: boolean;
   reflectRatio: number;
-  shieldHp: number;
   enemyDefMult: number;
   enemyAtkMult: number;
   enemySpdMult: number;
+}
+
+interface StagePos {
+  x: number;
+  y: number;
+  scale: number;
+  depth: number;
 }
 
 function createEmptyBuffs(): BattleTempBuffs {
@@ -83,7 +165,6 @@ function createEmptyBuffs(): BattleTempBuffs {
     absorbRatio: 0,
     evadeNext: false,
     reflectRatio: 0,
-    shieldHp: 0,
     enemyDefMult: 1.0,
     enemyAtkMult: 1.0,
     enemySpdMult: 1.0,
@@ -102,19 +183,29 @@ function matchesExpectedKey(pressedKey: string, expectedChar: string): boolean {
 
 export class BattleScene extends Phaser.Scene {
   private initPayload!: BattleInitPayload;
+  private biomeId: BiomeId = 'HomeRowMeadows';
   private save!: PlayerSaveData;
   private hud: BattleHud | null = null;
   private wordPuller = new WordPuller(12);
 
   private phase: BattlePhase = 'intro';
-  private activePartyIndex = 0;
-  private playerDef!: MonsterDefinition;
-  private enemyDef!: MonsterDefinition;
-  private enemy!: BattleEnemyState;
+  private squad: BattleSquadMemberState[] = [];
+  private activeSquadIndex = 0; // Index into `this.squad`
+  private enemies: BattleEnemyState[] = [];
+  private targetEnemyIndex = 0;
 
-  private playerStatuses: ActiveStatus[] = [];
+  private aetherPool: AetherPool = createEmptyAetherPool();
+  private aetherGainTotals: Record<AetherElement, number> = createEmptyAetherPool();
+  private synergyTitle: string | null = null;
+  private synergyPartnerName: string | null = null;
+
   private buffs: BattleTempBuffs = createEmptyBuffs();
   private flow = 0; // 0..100
+  private rebirthUsed = false;
+  private typoForgivesUsed = 0;
+  private wordsSinceLastSwap = 99;
+  private cleanWordsInBattle = 0;
+  private postWordGraceUntil = 0;
 
   private cards: ActiveMoveCard[] = [];
   private parry: ActiveParryState | null = null;
@@ -122,6 +213,9 @@ export class BattleScene extends Phaser.Scene {
   private catchTyped = '';
   private catchStartedAt: number | null = null;
   private catchTypoChars: string[] = [];
+  private lastCaughtMonster: PartyMonster | undefined = undefined;
+  private lastCaughtPristine = false;
+  private lastCaughtAddedTo: 'party' | 'box' | undefined = undefined;
 
   private lockTarget: LockTarget = null;
   private currentTypoChars: string[] = [];
@@ -139,19 +233,46 @@ export class BattleScene extends Phaser.Scene {
   private wordWpms: number[] = [];
   private peakWpm = 0;
   private parriesLanded = 0;
+  private staggersTriggered = 0;
+  private synergiesCast = 0;
+  private battleStartedAtMs = 0;
+  private totalDamageDealt = 0;
+  private totalDamageTaken = 0;
+  private maxCleanStreak = 0;
+  private wordTimeline: BattleWordTimelinePoint[] = [];
+  private damageByMoveMap = new Map<string, BattleMoveDamageEntry>();
+  private battleTypoKeyCounts = new Map<string, number>();
 
-  // Phaser display objects
-  private playerBaseX = 365;
-  private playerBaseY = 520;
-  private enemyBaseX = 915;
-  private enemyBaseY = 520;
-  private playerSprite: Phaser.GameObjects.Sprite | null = null;
-  private enemySprite: Phaser.GameObjects.Sprite | null = null;
-  private playerIdleTween: Phaser.Tweens.Tween | null = null;
-  private enemyIdleTween: Phaser.Tweens.Tween | null = null;
+  // Move-aware Attack VFX Director & Pokémon-style Trainer Cinematic Controller
+  private vfx: BattleVfxDirector | null = null;
+  private trainer: TrainerPersonaDef | null = null;
+  private trainerQueue: TrainerPartySlotSpec[] = [];
+  private trainerTotalParty = 0;
+  private trainerDefeatedCount = 0;
+  private cinematic: BattleCinematicController | null = null;
+  private introRunning = false;
+  private outroRunning = false;
+
+  // Stage positions & sprites
+  private squadSlots: StagePos[] = [];
+  private enemySlots: StagePos[] = [];
+  private squadSprites: Array<Phaser.GameObjects.Sprite | null> = [];
+  private squadIdleTweens: Array<Phaser.Tweens.Tween | null> = [];
+  private enemySprites: Array<Phaser.GameObjects.Sprite | null> = [];
+  private enemyIdleTweens: Array<Phaser.Tweens.Tween | null> = [];
   private terraArmorGraphics: Phaser.GameObjects.Graphics | null = null;
+  private targetReticleGraphics: Phaser.GameObjects.Graphics | null = null;
   private pristineSparkleTimer = 0;
   private armorOrbitAngle = 0;
+  private reticlePulse = 0;
+
+  // Zero-GC Pooled Phaser FX
+  private particlePool: Phaser.GameObjects.Rectangle[] = [];
+  private particleCursor = 0;
+  private floatingTextPool: Phaser.GameObjects.Text[] = [];
+  private floatingTextCursor = 0;
+  private aetherOrbPool: Phaser.GameObjects.Arc[] = [];
+  private aetherOrbCursor = 0;
 
   // Subscriptions & exit guard
   private unsubPacing: (() => void) | null = null;
@@ -162,18 +283,33 @@ export class BattleScene extends Phaser.Scene {
   private exitTimer: Phaser.Time.TimerEvent | null = null;
   private exited = false;
   private hudSyncAccumMs = 0;
+  private flowShimmerOn = false;
 
   constructor() {
     super({ key: 'BattleScene' });
   }
 
   init(data?: Partial<BattleInitPayload>): void {
+    const enemyIds =
+      Array.isArray(data?.enemyIds) && data.enemyIds.length > 0
+        ? data.enemyIds.slice(0, 3)
+        : [data?.enemyMonsterId ?? 'gk_010'];
+
     this.initPayload = {
-      enemyMonsterId: data?.enemyMonsterId ?? 'gk_010',
+      enemyMonsterId: data?.enemyMonsterId ?? enemyIds[0] ?? 'gk_010',
       enemyLevel: Math.max(1, Math.min(30, data?.enemyLevel ?? 4)),
+      enemyIds,
       mode: data?.mode ?? 'wild',
+      biomeId: data?.biomeId,
       wordPackId: data?.wordPackId,
       roamingUid: data?.roamingUid,
+      nodeId: data?.nodeId,
+      actIndex: data?.actIndex,
+      returnScene: data?.returnScene ?? 'OverworldScene',
+      initialAether: data?.initialAether,
+      trainerId: data?.trainerId,
+      encounterRank: data?.encounterRank,
+      skipPreBattleTaunt: data?.skipPreBattleTaunt,
     };
 
     let activeSave = gameRuntime.save ?? saveStore.getCachedSave();
@@ -185,38 +321,124 @@ export class BattleScene extends Phaser.Scene {
     }
     this.save = activeSave;
 
-    // Pick first living party member (heal lead if somehow all at 0 HP)
-    let livingIdx = this.save.party.findIndex((m) => m.currentHp > 0);
-    if (livingIdx < 0) {
-      this.save.party[0].currentHp = this.save.party[0].maxHp;
+    const isRoguelite = this.isRogueliteBattle();
+    this.biomeId =
+      this.initPayload.biomeId ??
+      (isRoguelite ? this.save.activeRunSnapshot?.actMap.biomeId : undefined) ??
+      this.save.playerPosition.biome ??
+      'HomeRowMeadows';
+
+    // Keep Roguelite expedition squad 100% separated from Overworld Adventure party
+    const sourceSquad = isRoguelite
+      ? this.save.activeRunSnapshot!.squad
+      : this.save.party;
+    const partySlice = sourceSquad.slice(0, 3);
+    let livingIdx = partySlice.findIndex((m) => m.currentHp > 0);
+    if (livingIdx < 0 && partySlice[0]) {
+      partySlice[0].currentHp = getEffectiveMaxHp(partySlice[0]);
       livingIdx = 0;
     }
-    this.activePartyIndex = livingIdx;
+    this.activeSquadIndex = Math.max(0, livingIdx);
 
-    const lead = this.getActivePartyMonster();
-    this.playerDef =
-      contentRegistry.getMonster(lead.monsterId) ??
-      contentRegistry.getMonster('gk_001') ??
-      contentRegistry.listMonsters()[0];
+    // Build 3-member squad runtime states
+    this.squad = partySlice.map((mon, idx) => {
+      const def =
+        contentRegistry.getMonster(mon.monsterId) ??
+        contentRegistry.getMonster('gk_001') ??
+        contentRegistry.listMonsters()[0];
+      const stats = computeMonsterStats(def.baseStats, mon.level, mon.pristineBond);
+      const maxHp = Math.max(1, mon.maxHp || stats.maxHp);
+      mon.maxHp = maxHp;
+      mon.inkBlotHp = Math.max(0, Math.min(Math.floor(maxHp * 0.5), Math.floor(mon.inkBlotHp ?? 0)));
+      mon.currentHp = Math.min(mon.currentHp, getEffectiveMaxHp(mon));
+      return {
+        partyIndex: idx,
+        monster: mon,
+        name: mon.nickname ?? def.name,
+        element: def.element,
+        atk: stats.atk,
+        def: stats.def,
+        spd: stats.spd,
+        inkBlot: {
+          corruptedHp: mon.inkBlotHp,
+          maxCorruptibleRatio: 0.5,
+        },
+        statuses: [],
+        shieldHp: 0,
+      };
+    });
 
-    this.enemyDef =
-      contentRegistry.getMonster(this.initPayload.enemyMonsterId) ??
-      contentRegistry.getMonster('gk_010') ??
-      contentRegistry.listMonsters()[0];
+    // Resolve canonical Trainer or Scribe Master persona when explicitly assigned or fighting that biome's Gym Ace
+    const biomeBossPersona = contentRegistry.getScribeMasterForBiome(this.biomeId) ?? null;
+    const bossAceId = biomeBossPersona?.partySpec[biomeBossPersona.partySpec.length - 1]?.monsterId;
+    this.trainer = this.initPayload.trainerId
+      ? contentRegistry.getTrainer(this.initPayload.trainerId) ?? null
+      : this.initPayload.encounterRank === 'scribe_boss' ||
+          (this.initPayload.mode === 'boss' && bossAceId && enemyIds.includes(bossAceId))
+        ? biomeBossPersona
+        : null;
+    this.trainerQueue = [];
+    this.trainerTotalParty = 0;
+    this.trainerDefeatedCount = 0;
+    this.introRunning = false;
+    this.outroRunning = false;
 
-    saveStore.registerLexidexSeen(this.save, this.enemyDef.id);
+    // Build 1-3 enemies (or sequential Pokémon-style Trainer party starting with lead!)
+    if (this.trainer && this.trainer.partySpec.length > 0) {
+      const specs = this.trainer.partySpec;
+      this.trainerTotalParty = specs.length;
+      const leadSpec = specs[0];
+      this.trainerQueue = specs.slice(1).map((s) => ({ ...s }));
+      const leadEnemyDef =
+        contentRegistry.getMonster(leadSpec.monsterId) ??
+        contentRegistry.getMonster(enemyIds[0] ?? 'gk_010') ??
+        contentRegistry.listMonsters()[0];
+      saveStore.registerLexidexSeen(this.save, leadEnemyDef.id);
+      const isBossAce =
+        this.trainer.rank === 'scribe_boss' && Boolean(leadSpec.isAce);
+      const baseLvl = Math.max(1, Math.min(30, leadSpec.level || this.initPayload.enemyLevel));
+      this.enemies = [this.buildEnemyState(leadEnemyDef, baseLvl, 0, isBossAce, false)];
+    } else {
+      this.enemies = enemyIds.map((eId, slotIdx) => {
+        const def =
+          contentRegistry.getMonster(eId) ??
+          contentRegistry.getMonster('gk_010') ??
+          contentRegistry.listMonsters()[0];
+        saveStore.registerLexidexSeen(this.save, def.id);
+        const isBoss =
+          (this.initPayload.mode === 'boss' && slotIdx === 0) || Boolean(def.isBoss);
+        const isAlpha = this.initPayload.mode === 'alpha' && slotIdx === 0;
+        const lvl =
+          slotIdx === 0
+            ? this.initPayload.enemyLevel
+            : Math.max(1, this.initPayload.enemyLevel - 1);
+        return this.buildEnemyState(def, lvl, slotIdx, isBoss, isAlpha);
+      });
+    }
+    this.targetEnemyIndex = 0;
 
-    // Reset all transient battle state
+    // Reset transient combat state
     this.phase = 'intro';
-    this.playerStatuses = [];
+    this.aetherPool = createEmptyAetherPool();
+    this.aetherGainTotals = createEmptyAetherPool();
+    this.synergyTitle = null;
+    this.synergyPartnerName = null;
     this.buffs = createEmptyBuffs();
     this.flow = 0;
+    this.rebirthUsed = false;
+    this.typoForgivesUsed = 0;
+    this.wordsSinceLastSwap = 99;
+    this.cleanWordsInBattle = 0;
+    this.postWordGraceUntil = 0;
     this.cards = [];
     this.parry = null;
     this.capture = null;
     this.catchTyped = '';
     this.catchStartedAt = null;
     this.catchTypoChars = [];
+    this.lastCaughtMonster = undefined;
+    this.lastCaughtPristine = false;
+    this.lastCaughtAddedTo = undefined;
     this.lockTarget = null;
     this.currentTypoChars = [];
     this.statusTickAccumMs = 0;
@@ -230,37 +452,55 @@ export class BattleScene extends Phaser.Scene {
     this.wordWpms = [];
     this.peakWpm = 0;
     this.parriesLanded = 0;
+    this.staggersTriggered = 0;
+    this.synergiesCast = 0;
+    this.battleStartedAtMs = performance.now();
+    this.totalDamageDealt = 0;
+    this.totalDamageTaken = 0;
+    this.maxCleanStreak = 0;
+    this.wordTimeline = [];
+    this.damageByMoveMap.clear();
+    this.battleTypoKeyCounts.clear();
     this.endBanner = null;
     this.finalResult = null;
     this.endReadyAt = 0;
     this.exitTimer = null;
     this.exited = false;
     this.hudSyncAccumMs = 0;
+    this.flowShimmerOn = false;
     this.wordPuller.clearRecent();
-
-    this.enemy = this.buildEnemyState(this.enemyDef, this.initPayload.enemyLevel, this.initPayload.mode === 'boss');
   }
 
   preload(): void {
-    // Load battle backdrop if BootScene did not already preload it
+    const biomeMeta = BIOME_METADATA[this.biomeId] ?? BIOME_METADATA.HomeRowMeadows;
+    if (!this.textures.exists(biomeMeta.battleBackdropKey)) {
+      this.load.image(biomeMeta.battleBackdropKey, biomeMeta.battleBackdropPath);
+    }
     if (!this.textures.exists('bg_home_row_battle')) {
       this.load.image('bg_home_row_battle', './assets/backgrounds/home_row_meadows_battle.webp');
     }
 
-    // Attempt to preload any party or enemy monster atlas not already cached in TextureManager
-    const toEnsure: Array<{ def: MonsterDefinition; pristine: boolean }> = [
-      { def: this.enemyDef, pristine: false },
-    ];
-    for (const pm of this.save.party) {
-      const def = contentRegistry.getMonster(pm.monsterId);
-      if (def) {
-        toEnsure.push({ def, pristine: pm.pristineBond });
-      }
+    // Queue player's chosen Boy/Girl LPC Trainer atlas for prism_throw & victory_emote!
+    const playerPresetId = this.save?.playerAppearance?.presetId || 'boy_cobalt';
+    queueCharacterAtlas(this, playerPresetId);
+
+    const toEnsure: Array<{ def: MonsterDefinition; pristine: boolean }> = [];
+    for (const enemy of this.enemies) {
+      const def = contentRegistry.getMonster(enemy.monsterId);
+      if (def) toEnsure.push({ def, pristine: false });
+    }
+    for (const queuedSpec of this.trainerQueue) {
+      const def = contentRegistry.getMonster(queuedSpec.monsterId);
+      if (def) toEnsure.push({ def, pristine: false });
+    }
+    for (const member of this.squad) {
+      const def = contentRegistry.getMonster(member.monster.monsterId);
+      if (def) toEnsure.push({ def, pristine: member.monster.pristineBond });
     }
 
     const queued = new Set<string>();
     for (const item of toEnsure) {
-      if (item.def.spriteUrl) continue; // Custom MCP sprites use registerCustomMonsterTexture/fallbackGuard
+      if (item.def.spriteUrl) continue;
       const baseKey = getMonsterTextureKey(item.def.id, false);
       if (!this.textures.exists(baseKey) && !queued.has(baseKey)) {
         queued.add(baseKey);
@@ -283,79 +523,170 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Swallow missing optional asset errors gracefully; fallbackGuard covers them in create()
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () => {
-      // Handled cleanly by ensureMonsterTexture / procedural meadow fallback
+      // Handled gracefully by ensureMonsterTexture & fallback backdrop
     });
   }
 
   create(): void {
     const w = this.scale.width || 1280;
     const h = this.scale.height || 800;
-    this.playerBaseX = Math.round(w * 0.285);
-    this.playerBaseY = Math.round(h * 0.65);
-    this.enemyBaseX = Math.round(w * 0.715);
-    this.enemyBaseY = Math.round(h * 0.65);
+
+    // 3v3 Stage positions (Lead forward ~390,515 + 2 Supports ~235,455 & ~260,575)
+    this.squadSlots = [
+      { x: Math.round(w * 0.305), y: Math.round(h * 0.644), scale: 3.0, depth: 12 },
+      { x: Math.round(w * 0.184), y: Math.round(h * 0.569), scale: 2.35, depth: 9 },
+      { x: Math.round(w * 0.203), y: Math.round(h * 0.719), scale: 2.35, depth: 11 },
+    ];
+
+    if (this.enemies.length === 1) {
+      this.enemySlots = [
+        { x: Math.round(w * 0.715), y: Math.round(h * 0.65), scale: 3.0, depth: 11 },
+      ];
+    } else if (this.enemies.length === 2) {
+      this.enemySlots = [
+        { x: Math.round(w * 0.675), y: Math.round(h * 0.675), scale: 3.0, depth: 12 },
+        { x: Math.round(w * 0.8), y: Math.round(h * 0.575), scale: 2.65, depth: 9 },
+      ];
+    } else {
+      this.enemySlots = [
+        { x: Math.round(w * 0.665), y: Math.round(h * 0.645), scale: 2.95, depth: 12 },
+        { x: Math.round(w * 0.795), y: Math.round(h * 0.555), scale: 2.55, depth: 9 },
+        { x: Math.round(w * 0.785), y: Math.round(h * 0.725), scale: 2.6, depth: 11 },
+      ];
+    }
 
     this.renderBackdrop(w, h);
+    this.vfx = new BattleVfxDirector(this, this.save.settings.screenShake ?? 'subtle');
+    this.cinematic = new BattleCinematicController(this, this.trainer);
+    this.initFxPools();
     this.renderGroundShadows();
-    this.spawnBattleSprites();
-    this.createTerraArmorVisual();
+    this.spawnBattleSprites(Boolean(this.trainer));
+    this.terraArmorGraphics = this.add.graphics().setDepth(13);
+    this.targetReticleGraphics = this.add.graphics().setDepth(6);
+    this.redrawTerraArmor();
+    this.redrawTargetReticle();
 
-    // Mount BattleHud inside #hud-overlay-root
+    // Mount BattleHud v2
     this.hud = new BattleHud({
       onSwapClick: () => {
-        if (this.phase === 'active') {
-          this.swapToNextPartyMonster();
-        }
+        if (this.phase === 'active') this.swapToNextPartyMonster();
+      },
+      onSwapToIndex: (partyIdx) => {
+        if (this.phase === 'active') this.trySwapToPartyIndex(partyIdx);
+      },
+      onTargetEnemyClick: (slotIdx) => {
+        if (this.phase === 'active') this.selectTargetEnemy(slotIdx);
       },
     });
     this.hud.mount();
 
-    // Deal opening 3 non-colliding typing cards
-    this.dealAllCards();
+    // Seed starting Aether + fire on_battle_start traits/relics/class
+    this.applyBattleStartEffects();
 
-    // Register runtime screen & live snapshot provider for window.GlyphkinAPI.state.getSnapshot()
+    // Deal opening non-colliding cards + check Synergy
+    this.dealAllCards();
+    this.syncSynergyCard();
+
+    // Runtime hooks
     gameRuntime.setScreen('battle');
     gameRuntime.setBattleSnapshotProvider(() => this.buildSnapshotSlice());
 
-    // Subscribe to live MCP pacing & content updates
-    this.unsubPacing = gameRuntime.onPacingChanged((settings) => {
-      this.applyLivePacing(settings);
-    });
-    this.unsubContent = gameRuntime.onContentUpdated(() => {
-      this.syncHud();
-    });
+    this.unsubPacing = gameRuntime.onPacingChanged((settings) => this.applyLivePacing(settings));
+    this.unsubContent = gameRuntime.onContentUpdated(() => this.syncHud());
 
-    // Physical keyboard controller (no mouse needed)
     window.addEventListener('keydown', this.handleKeyDown);
-
-    // Clean up resources on shutdown/destroy
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanup, this);
 
-    // Audio entry
-    void soundManager.playMusic('battle_theme');
-    soundManager.playCry(this.playerDef.id, this.playerDef.cryUrl);
-    this.time.delayedCall(340, () => {
-      if (!this.exited) {
-        soundManager.playCry(this.enemyDef.id, this.enemyDef.cryUrl);
-      }
-    });
+    // Audio & Pokémon-Style Trainer / Scribe Master Intro Choreography
+    this.safeAudioHook('setBattleDucking', false);
+    this.safeAudioHook('setCaptureFilter', false);
+    this.safeAudioHook('setFlowShimmer', false);
 
-    // Brief energetic entry slide-in then active combat
-    this.phase = 'active';
-    const introLabel = this.enemy.isBoss
-      ? `SCRIBE ACE ${this.enemy.name.toUpperCase()} CHALLENGES YOU!`
-      : `WILD ${this.enemy.name.toUpperCase()} APPEARED!`;
-    this.hud.showToast(introLabel, this.enemy.isBoss ? 'gold' : 'emerald', 1650);
-    this.syncHud();
+    const startCombatNow = () => {
+      if (this.exited) return;
+      this.introRunning = false;
+      const biomeActMap: Record<BiomeId, number> = {
+        HomeRowMeadows: 1,
+        CanopyReach: 2,
+        SunkenCaverns: 3,
+        TwinPeakCitadel: 4,
+        ClockworkFoundry: 5,
+        InkwellAbyss: 6,
+      };
+      const actNum = this.initPayload.actIndex ?? biomeActMap[this.biomeId] ?? 1;
+      const musicMode: 'wild' | 'alpha' | 'boss' | 'trial' =
+        this.trainer?.rank === 'scribe_boss' || this.initPayload.mode === 'boss'
+          ? 'boss'
+          : this.initPayload.mode === 'alpha'
+            ? 'alpha'
+            : this.trainer
+              ? 'trial'
+              : 'wild';
+      soundManager.playBattleMusicForAct(actNum, musicMode);
+
+      const leadDef = this.getLeadMonsterDef();
+      soundManager.playCry(leadDef.id, leadDef.cryUrl);
+      const primaryEnemyDef = contentRegistry.getMonster(this.enemies[0]?.monsterId ?? '');
+      if (primaryEnemyDef) {
+        this.time.delayedCall(340, () => {
+          if (!this.exited) soundManager.playCry(primaryEnemyDef.id, primaryEnemyDef.cryUrl);
+        });
+      }
+
+      this.phase = 'active';
+      const leadEnemy = this.enemies[0];
+      const introLabel = this.trainer
+        ? `${this.trainer.title.toUpperCase()} ${this.trainer.name.toUpperCase()} SENT OUT ${leadEnemy.name.toUpperCase()}!`
+        : leadEnemy.isBoss
+          ? `SCRIBE MASTER ${leadEnemy.name.toUpperCase()} CHALLENGES YOUR SQUAD!`
+          : leadEnemy.isAlpha
+            ? `ALPHA CHAMPION ${leadEnemy.name.toUpperCase()} APPEARED!`
+            : this.enemies.length > 1
+              ? `WILD PACK (${this.enemies.length} GLYPHKIN) APPEARED!`
+              : `WILD ${leadEnemy.name.toUpperCase()} APPEARED!`;
+      this.hud?.showToast(
+        introLabel,
+        this.trainer || leadEnemy.isBoss || leadEnemy.isAlpha ? 'gold' : 'emerald',
+        1750
+      );
+      this.syncHud();
+    };
+
+    if (this.trainer && this.cinematic) {
+      this.phase = 'intro';
+      this.introRunning = true;
+      this.syncHud();
+      const playerSlot = this.squadSlots[0] ?? { x: 390, y: 515 };
+      const enemySlot = this.enemySlots[0] ?? { x: 915, y: 520 };
+      const playerPresetId = this.save.playerAppearance?.presetId || 'boy_cobalt';
+      const playerChar = contentRegistry.getCharacter(playerPresetId);
+      const playerDisplayName =
+        this.save.playerAppearance?.playerName || this.save.playerName || 'EXPLORER';
+      void this.cinematic
+        .runBattleIntro({
+          playerName: playerDisplayName.toUpperCase(),
+          playerPresetId,
+          playerPortraitPath: playerChar?.portraitPath,
+          playerSquadCount: this.squad.length,
+          skipPreBattleTaunt: Boolean(this.initPayload.skipPreBattleTaunt),
+          playerLeadPos: { x: playerSlot.x, y: playerSlot.y },
+          enemyLeadPos: { x: enemySlot.x, y: enemySlot.y },
+          onPrismBurst: () => {
+            if (!this.exited) this.revealSpritesFromPrism();
+          },
+        })
+        .then(() => {
+          startCombatNow();
+        });
+    } else {
+      startCombatNow();
+    }
   }
 
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, 100);
-
-    // Animate Terra stone shield plates & Pristine sparkles
     this.updateAmbientVfx(dt);
 
     if (this.hitStopMs > 0) {
@@ -369,7 +700,6 @@ export class BattleScene extends Phaser.Scene {
       this.updateCapturePhase(dt);
     }
 
-    // Throttle HUD sync cleanly (~30Hz during idle timers; instant sync on keystrokes/events)
     this.hudSyncAccumMs += dt;
     if (this.hudSyncAccumMs >= 33) {
       this.hudSyncAccumMs = 0;
@@ -377,13 +707,122 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private getActivePartyMonster(): PartyMonster {
-    return this.save.party[this.activePartyIndex] ?? this.save.party[0];
+  // ==================== SAFE AUDIO HELPERS ====================
+
+  private safeAudioHook(
+    method: 'setBattleDucking' | 'setFlowShimmer' | 'setCaptureFilter',
+    value: boolean
+  ): void {
+    const sm = soundManager as unknown as Record<string, ((v: boolean) => void) | undefined>;
+    if (typeof sm[method] === 'function') {
+      try {
+        sm[method]!(value);
+      } catch {
+        // Ignore optional audio hook failures
+      }
+    }
+  }
+
+  private playStaggerBreakSfx(): void {
+    const sm = soundManager as unknown as {
+      playStaggerBreak?: () => void;
+      playSfx: (id: string, opts?: { rate?: number; gain?: number }) => Promise<void>;
+    };
+    if (typeof sm.playStaggerBreak === 'function') {
+      sm.playStaggerBreak();
+      return;
+    }
+    // Try stagger_break if Track 4 registered it, plus crisp fallback chime
+    void sm.playSfx('stagger_break', { gain: 0.95 });
+    void soundManager.playSfx('flow_crit', { rate: 1.18, gain: 0.85 });
+  }
+
+  private updateFlowShimmer(): void {
+    const nextShimmer = this.flow >= 80 && this.phase === 'active';
+    if (nextShimmer !== this.flowShimmerOn) {
+      this.flowShimmerOn = nextShimmer;
+      this.safeAudioHook('setFlowShimmer', nextShimmer);
+    }
+  }
+
+  // ==================== SQUAD & TRAIT CONTEXT HELPERS ====================
+
+  private getLeadMember(): BattleSquadMemberState {
+    return this.squad[this.activeSquadIndex] ?? this.squad[0];
+  }
+
+  private getLeadMonsterDef(): MonsterDefinition {
+    const lead = this.getLeadMember();
+    return (
+      contentRegistry.getMonster(lead.monster.monsterId) ??
+      contentRegistry.getMonster('gk_001') ??
+      contentRegistry.listMonsters()[0]
+    );
+  }
+
+  private getLivingSupportPartner(): {
+    squadIndex: number;
+    member: BattleSquadMemberState;
+    def: MonsterDefinition;
+  } | null {
+    for (let offset = 1; offset < this.squad.length; offset++) {
+      const idx = (this.activeSquadIndex + offset) % this.squad.length;
+      const member = this.squad[idx];
+      if (member && member.monster.currentHp > 0) {
+        const def = contentRegistry.getMonster(member.monster.monsterId);
+        if (def) {
+          return { squadIndex: idx, member, def };
+        }
+      }
+    }
+    return null;
+  }
+
+  private getTargetEnemy(): BattleEnemyState {
+    const current = this.enemies[this.targetEnemyIndex];
+    if (current && current.currentHp > 0) return current;
+    const livingIdx = this.enemies.findIndex((e) => e.currentHp > 0);
+    if (livingIdx >= 0) {
+      this.targetEnemyIndex = livingIdx;
+      return this.enemies[livingIdx];
+    }
+    return this.enemies[0];
+  }
+
+  private isRogueliteBattle(): boolean {
+    return (
+      this.initPayload.returnScene === 'TrailMapScene' &&
+      Boolean(this.save?.activeRunSnapshot && this.save.activeRunSnapshot.squad.length > 0)
+    );
+  }
+
+  private getActiveRelicIds(): string[] {
+    return this.isRogueliteBattle() ? (this.save.activeRunSnapshot?.relicIds ?? []) : [];
+  }
+
+  private getActiveScribeClassId(): ScribeClassId | null {
+    return this.isRogueliteBattle()
+      ? (this.save.activeRunSnapshot?.scribeClass ?? this.save.activeScribeClass ?? null)
+      : (this.save.activeScribeClass ?? null);
+  }
+
+  private getTraitContext(): TraitEvalContext {
+    const lead = this.getLeadMember();
+    return {
+      squad: this.squad.map((s) => s.monster),
+      leadIndex: this.activeSquadIndex,
+      relicIds: this.getActiveRelicIds(),
+      scribeClassId: this.getActiveScribeClassId(),
+      leadHasShield: (lead?.shieldHp ?? 0) > 0,
+    };
+  }
+
+  private getPassiveMods(): PassiveModifierSummary {
+    return evaluatePassiveModifiers(this.getTraitContext());
   }
 
   private getEffectiveWpm(): number {
-    const settings = this.save.settings;
-    return settings.adaptiveTempo ? this.save.stats.rollingWpm : 25;
+    return this.save.settings.adaptiveTempo ? this.save.stats.rollingWpm : 25;
   }
 
   private getActivePackIds(): string[] {
@@ -395,149 +834,351 @@ export class BattleScene extends Phaser.Scene {
         'bottom_row',
         'shift_caps',
         'foundry_symbols',
+        'inkwell_lexicon',
       ];
     }
     const primary =
       this.initPayload.wordPackId ??
-      BIOME_WORD_PACK_MAP[this.save.playerPosition.biome] ??
+      this.save.activeRunSnapshot?.customWordPackId ??
+      BIOME_WORD_PACK_MAP[this.biomeId] ??
       'home_row';
     return [primary];
   }
 
+  private getCatchThresholdFor(enemy: BattleEnemyState): number {
+    const mods = this.getPassiveMods();
+    const base = enemy.poise.isStaggered
+      ? STAGGER_CATCH_HP_THRESHOLD
+      : BASE_CATCH_HP_THRESHOLD;
+    const sanctuaryBonus = (this.save.sanctuaryUpgrades?.upg_prism_pouch ?? 0) * 0.05;
+    return clamp(base + mods.catchThresholdBonus + sanctuaryBonus, 0.25, 0.75);
+  }
+
+  private isCatchAvailable(): boolean {
+    if (this.trainer || this.initPayload.mode === 'boss') return false;
+    const target = this.getTargetEnemy();
+    if (!target || target.isBoss || target.currentHp <= 0) return false;
+    const threshold = this.getCatchThresholdFor(target);
+    return target.currentHp <= Math.ceil(target.maxHp * threshold);
+  }
+
+  // ==================== BUILD ENEMIES & BATTLE START ====================
+
   private buildEnemyState(
     def: MonsterDefinition,
     level: number,
-    isBoss: boolean
+    slotIndex: number,
+    isBoss: boolean,
+    isAlpha: boolean
   ): BattleEnemyState {
     const stats = computeMonsterStats(def.baseStats, level, false);
-    const maxHp = isBoss ? Math.round(stats.maxHp * 1.35) : stats.maxHp;
+    const hpMult = isBoss ? 1.35 : isAlpha ? 1.25 : 1.0;
+    const maxHp = Math.round(stats.maxHp * hpMult);
     const moves = contentRegistry.getMovesForMonster(def.id);
     const intervalSec = computeEnemyAttackIntervalSec(
       stats.spd,
       this.getEffectiveWpm(),
       this.save.settings.tempoScale
     );
+    // Stagger multi-enemy opening timers so 3 foes never strike on the exact same frame
+    const staggerOffset = Math.max(0.12, 0.52 - slotIndex * 0.18);
+    const intervalMs = Math.round(intervalSec * 1000 * (this.enemies.length > 1 ? 1.15 : 1.0));
     return {
+      slotIndex,
       monsterId: def.id,
       name: def.name,
       element: def.element,
       level,
       currentHp: maxHp,
       maxHp,
-      atk: stats.atk,
+      atk: isAlpha ? Math.round(stats.atk * 1.12) : stats.atk,
       def: stats.def,
       spd: stats.spd,
       moves,
-      attackIntervalMs: Math.round(intervalSec * 1000),
-      attackChargeMs: Math.round(intervalSec * 1000 * 0.55),
+      attackIntervalMs: intervalMs,
+      attackChargeMs: Math.round(intervalMs * staggerOffset),
       statuses: [],
-      isBoss: isBoss || Boolean(def.isBoss),
+      isBoss,
+      isAlpha,
       terraShielded: def.element === 'Terra',
       stunMs: 0,
+      poise: createPoiseState(def, isAlpha, isBoss),
+      intentMoveIndex: 0,
+      intentTargetIndex: this.activeSquadIndex,
     };
   }
 
+  private applyBattleStartEffects(): void {
+    // 1. Payload + Run bonus (roguelite only) + Sanctuary starting Wild Aether
+    const startingBonus = cloneAetherPool(this.initPayload.initialAether ?? {});
+    const runBonus = this.isRogueliteBattle()
+      ? (this.save.activeRunSnapshot?.activeAetherBonus ?? {})
+      : {};
+    for (const [el, amt] of Object.entries(runBonus)) {
+      if (typeof amt === 'number' && amt > 0) {
+        startingBonus[el as AetherElement] = (startingBonus[el as AetherElement] ?? 0) + amt;
+      }
+    }
+    const upgWild = this.save.sanctuaryUpgrades?.upg_start_aether ?? 0;
+    if (upgWild > 0) startingBonus.Wild += upgWild;
+
+    // Consume primed Aether Draught (+2 Wild Aether) & decrement Glyph Incense encounters
+    const eco = ensureSaveEconomy(this.save);
+    if (eco.activeBuffs.aetherDraughtCharges > 0) {
+      startingBonus.Wild += 2;
+      eco.activeBuffs.aetherDraughtCharges = Math.max(0, eco.activeBuffs.aetherDraughtCharges - 1);
+    }
+    if (eco.activeBuffs.glyphIncenseEncounters > 0) {
+      eco.activeBuffs.glyphIncenseEncounters = Math.max(0, eco.activeBuffs.glyphIncenseEncounters - 1);
+    }
+
+    for (const [el, amt] of Object.entries(startingBonus)) {
+      if (amt > 0) {
+        this.aetherPool = addAether(this.aetherPool, el as AetherElement, amt);
+      }
+    }
+
+    // 2. Evaluate on_battle_start traits, relics, and active Scribe Class
+    const agg = evaluateTrigger('on_battle_start', this.getTraitContext(), {});
+    this.applyAggregateToBattle(agg, false);
+
+    if (agg.startPoiseCrack > 0 && this.enemies[0]) {
+      this.applyPoiseToEnemy(this.enemies[0], agg.startPoiseCrack, false, false);
+    }
+  }
+
+  // ==================== BACKDROP, SPRITES & POOLED FX ====================
+
   private renderBackdrop(w: number, h: number): void {
-    if (this.textures.exists('bg_home_row_battle')) {
-      const bg = this.add.image(w / 2, h / 2, 'bg_home_row_battle');
+    const biomeMeta = BIOME_METADATA[this.biomeId] ?? BIOME_METADATA.HomeRowMeadows;
+    const preferredKey = this.textures.exists(biomeMeta.battleBackdropKey)
+      ? biomeMeta.battleBackdropKey
+      : this.textures.exists('bg_home_row_battle')
+        ? 'bg_home_row_battle'
+        : null;
+
+    if (preferredKey) {
+      const bg = this.add.image(w / 2, h / 2, preferredKey);
       const scale = Math.max(w / bg.width, h / bg.height);
       bg.setScale(scale).setDepth(0);
       return;
     }
 
-    // Warm sunlit Home-Row Meadows procedural fallback ONLY when image is missing
+    // Warm sunlit Home-Row Meadows procedural fallback
     const g = this.add.graphics().setDepth(0);
     g.fillGradientStyle(0x7cc8eb, 0x7cc8eb, 0xd8f1d4, 0xd8f1d4, 1);
     g.fillRect(0, 0, w, h * 0.56);
-
-    // Distant rolling sunlit hills
     g.fillStyle(0x75b678, 1);
     g.fillEllipse(w * 0.22, h * 0.5, w * 0.58, h * 0.28);
     g.fillEllipse(w * 0.78, h * 0.52, w * 0.62, h * 0.3);
-
-    // Foreground meadow grass
     g.fillGradientStyle(0x7eb852, 0x7eb852, 0x4d8739, 0x4d8739, 1);
     g.fillRect(0, h * 0.48, w, h * 0.52);
+  }
 
-    // Soft dirt paths & battle mounds
-    g.fillStyle(0xc5a26d, 0.9);
-    g.fillEllipse(this.playerBaseX, this.playerBaseY - 4, 240, 58);
-    g.fillEllipse(this.enemyBaseX, this.enemyBaseY - 4, 240, 58);
-    g.fillStyle(0x639e43, 0.9);
-    g.fillEllipse(this.playerBaseX, this.playerBaseY - 12, 200, 40);
-    g.fillEllipse(this.enemyBaseX, this.enemyBaseY - 12, 200, 40);
+  private initFxPools(): void {
+    this.particlePool = [];
+    for (let i = 0; i < 64; i++) {
+      const r = this.add
+        .rectangle(-100, -100, 10, 10, 0xffffff, 1)
+        .setDepth(18)
+        .setVisible(false);
+      this.particlePool.push(r);
+    }
+    this.particleCursor = 0;
 
-    // Quiet A / S / D / F keycap monoliths in mid-ground
-    const runes = ['A', 'S', 'D', 'F'];
-    const xs = [w * 0.14, w * 0.38, w * 0.62, w * 0.86];
-    for (let i = 0; i < runes.length; i++) {
-      const rx = xs[i];
-      const ry = h * 0.38 + (i % 2 === 0 ? 12 : -4);
-      g.fillStyle(0x88988d, 0.92);
-      g.fillRoundedRect(rx - 34, ry - 48, 68, 92, 10);
-      g.lineStyle(3, 0x56645b, 0.9);
-      g.strokeRoundedRect(rx - 34, ry - 48, 68, 92, 10);
-      this.add
-        .text(rx, ry - 4, runes[i], {
-          fontFamily: 'Trebuchet MS, sans-serif',
-          fontSize: '34px',
+    this.floatingTextPool = [];
+    for (let i = 0; i < 24; i++) {
+      const t = this.add
+        .text(-100, -100, '', {
+          fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+          fontSize: '26px',
           fontStyle: 'bold',
-          color: '#5a6a60',
+          color: '#ffffff',
+          stroke: '#11161f',
+          strokeThickness: 6,
         })
         .setOrigin(0.5)
-        .setDepth(1);
+        .setDepth(20)
+        .setVisible(false);
+      this.floatingTextPool.push(t);
     }
+    this.floatingTextCursor = 0;
+
+    this.aetherOrbPool = [];
+    for (let i = 0; i < 16; i++) {
+      const orb = this.add
+        .circle(-100, -100, 8, 0x7ef7ff, 1)
+        .setStrokeStyle(2, 0xffffff, 0.9)
+        .setDepth(19)
+        .setVisible(false);
+      this.aetherOrbPool.push(orb);
+    }
+    this.aetherOrbCursor = 0;
   }
 
   private renderGroundShadows(): void {
     const g = this.add.graphics().setDepth(4);
     g.fillStyle(0x162417, 0.34);
-    g.fillEllipse(this.playerBaseX, this.playerBaseY + 2, 164, 30);
-    g.fillEllipse(this.enemyBaseX, this.enemyBaseY + 2, 164, 30);
-    if (this.enemy.isBoss) {
-      g.lineStyle(3, 0xffd866, 0.75);
-      g.strokeEllipse(this.enemyBaseX, this.enemyBaseY + 2, 184, 38);
+    for (let i = 0; i < this.squad.length; i++) {
+      const pos = this.squadSlots[i] ?? this.squadSlots[0];
+      const rx = i === 0 ? 156 : 116;
+      const ry = i === 0 ? 28 : 22;
+      g.fillEllipse(pos.x, pos.y + 2, rx, ry);
+    }
+    for (let i = 0; i < this.enemies.length; i++) {
+      const pos = this.enemySlots[i] ?? this.enemySlots[0];
+      const enemy = this.enemies[i];
+      const mult = enemy.isAlpha ? 1.25 : enemy.isBoss ? 1.15 : 1.0;
+      g.fillStyle(0x162417, 0.34);
+      g.fillEllipse(pos.x, pos.y + 2, 156 * mult, 28 * mult);
+      if (enemy.isBoss || enemy.isAlpha) {
+        g.lineStyle(3, enemy.isBoss ? 0xffd866 : 0xffa63d, 0.8);
+        g.strokeEllipse(pos.x, pos.y + 2, 178 * mult, 36 * mult);
+      }
     }
   }
 
-  private spawnBattleSprites(): void {
-    const lead = this.getActivePartyMonster();
-    const playerTex = ensureMonsterTexture(this, this.playerDef, lead.pristineBond);
-    const enemyTex = ensureMonsterTexture(this, this.enemyDef, false);
-
-    // Anchor at y = 58/64 (0.90625) so compiled foot baseline sits seamlessly on the ground mound
-    this.playerSprite = this.add
-      .sprite(this.playerBaseX - 90, this.playerBaseY, playerTex, this.resolveFrame(playerTex, 'idle'))
-      .setOrigin(0.5, 58 / 64)
-      .setScale(3)
-      .setFlipX(true)
-      .setDepth(10);
-
-    this.enemySprite = this.add
-      .sprite(this.enemyBaseX + 90, this.enemyBaseY, enemyTex, this.resolveFrame(enemyTex, 'idle'))
-      .setOrigin(0.5, 58 / 64)
-      .setScale(3)
-      .setFlipX(false)
-      .setDepth(10);
-
-    // Smooth entry slide-in
-    this.tweens.add({
-      targets: this.playerSprite,
-      x: this.playerBaseX,
-      duration: 320,
-      ease: 'Back.easeOut',
-      onComplete: () => this.startPlayerIdleTween(),
-    });
-    this.tweens.add({
-      targets: this.enemySprite,
-      x: this.enemyBaseX,
-      duration: 320,
-      ease: 'Back.easeOut',
-      onComplete: () => this.startEnemyIdleTween(),
-    });
+  private getSquadVisualSlotFor(squadIdx: number): StagePos {
+    if (squadIdx === this.activeSquadIndex) return this.squadSlots[0];
+    let supportOrder = 0;
+    for (let i = 0; i < this.squad.length; i++) {
+      if (i === this.activeSquadIndex) continue;
+      if (i === squadIdx) break;
+      supportOrder += 1;
+    }
+    return this.squadSlots[Math.min(this.squadSlots.length - 1, 1 + supportOrder)];
   }
 
-  private resolveFrame(textureKey: string, frame: 'idle' | 'attack' | 'hit' | 'happy'): string | number {
+  private spawnBattleSprites(hideUntilPrism = false): void {
+    this.squadSprites = [];
+    this.squadIdleTweens = [];
+
+    for (let i = 0; i < this.squad.length; i++) {
+      const member = this.squad[i];
+      const def =
+        contentRegistry.getMonster(member.monster.monsterId) ??
+        contentRegistry.getMonster('gk_001') ??
+        contentRegistry.listMonsters()[0];
+      const texKey = ensureMonsterTexture(this, def, member.monster.pristineBond);
+      const slot = this.getSquadVisualSlotFor(i);
+
+      const sprite = this.add
+        .sprite(
+          hideUntilPrism ? slot.x : slot.x - 90,
+          slot.y,
+          texKey,
+          this.resolveFrame(texKey, 'idle')
+        )
+        .setOrigin(0.5, 58 / 64)
+        .setScale(hideUntilPrism ? 0.2 : slot.scale)
+        .setAlpha(hideUntilPrism ? 0 : member.monster.currentHp <= 0 ? 0.32 : 1)
+        .setFlipX(true)
+        .setDepth(slot.depth);
+
+      this.squadSprites.push(sprite);
+      this.squadIdleTweens.push(null);
+
+      if (!hideUntilPrism) {
+        this.tweens.add({
+          targets: sprite,
+          x: slot.x,
+          duration: 300 + i * 70,
+          ease: 'Back.easeOut',
+          onComplete: () => this.startSquadIdleTween(i),
+        });
+      }
+    }
+
+    this.enemySprites = [];
+    this.enemyIdleTweens = [];
+    for (let i = 0; i < this.enemies.length; i++) {
+      const enemy = this.enemies[i];
+      const def =
+        contentRegistry.getMonster(enemy.monsterId) ??
+        contentRegistry.getMonster('gk_010') ??
+        contentRegistry.listMonsters()[0];
+      const texKey = ensureMonsterTexture(this, def, false);
+      const slot = this.enemySlots[i] ?? this.enemySlots[0];
+      const sizeMult = enemy.isAlpha ? 1.25 : enemy.isBoss ? 1.15 : 1.0;
+      const finalScale = slot.scale * sizeMult;
+
+      const sprite = this.add
+        .sprite(
+          hideUntilPrism ? slot.x : slot.x + 90,
+          slot.y,
+          texKey,
+          this.resolveFrame(texKey, 'idle')
+        )
+        .setOrigin(0.5, 58 / 64)
+        .setScale(hideUntilPrism ? 0.2 : finalScale)
+        .setAlpha(hideUntilPrism ? 0 : 1)
+        .setFlipX(false)
+        .setDepth(slot.depth)
+        .setInteractive({ useHandCursor: true });
+
+      sprite.on('pointerdown', () => {
+        if (this.phase === 'active') this.selectTargetEnemy(i);
+      });
+
+      this.enemySprites.push(sprite);
+      this.enemyIdleTweens.push(null);
+
+      if (!hideUntilPrism) {
+        this.tweens.add({
+          targets: sprite,
+          x: slot.x,
+          duration: 300 + i * 70,
+          ease: 'Back.easeOut',
+          onComplete: () => this.startEnemyIdleTween(i),
+        });
+      }
+    }
+  }
+
+  private revealSpritesFromPrism(): void {
+    for (let i = 0; i < this.squadSprites.length; i++) {
+      const sprite = this.squadSprites[i];
+      const member = this.squad[i];
+      if (!sprite || !sprite.active || !member) continue;
+      const slot = this.getSquadVisualSlotFor(i);
+      const targetAlpha = member.monster.currentHp <= 0 ? 0.32 : 1;
+      sprite.setScale(0.2);
+      sprite.setAlpha(0);
+      this.tweens.add({
+        targets: sprite,
+        scaleX: slot.scale,
+        scaleY: slot.scale,
+        alpha: targetAlpha,
+        duration: 320 + i * 55,
+        ease: 'Back.easeOut',
+        onComplete: () => this.startSquadIdleTween(i),
+      });
+    }
+    for (let i = 0; i < this.enemySprites.length; i++) {
+      const sprite = this.enemySprites[i];
+      const enemy = this.enemies[i];
+      if (!sprite || !sprite.active || !enemy) continue;
+      const slot = this.enemySlots[i] ?? this.enemySlots[0];
+      const sizeMult = enemy.isAlpha ? 1.25 : enemy.isBoss ? 1.15 : 1.0;
+      const finalScale = slot.scale * sizeMult;
+      sprite.setScale(0.2);
+      sprite.setAlpha(0);
+      this.tweens.add({
+        targets: sprite,
+        scaleX: finalScale,
+        scaleY: finalScale,
+        alpha: 1,
+        duration: 340 + i * 55,
+        ease: 'Back.easeOut',
+        onComplete: () => this.startEnemyIdleTween(i),
+      });
+    }
+  }
+
+  private resolveFrame(
+    textureKey: string,
+    frame: 'idle' | 'attack' | 'hit' | 'happy'
+  ): string | number {
     const tex = this.textures.get(textureKey);
     if (tex && tex.has(frame)) return frame;
     if (tex && tex.has('idle')) return 'idle';
@@ -549,101 +1190,129 @@ export class BattleScene extends Phaser.Scene {
     pose: 'idle' | 'attack' | 'hit' | 'happy'
   ): void {
     if (!sprite || !sprite.active) return;
-    const frame = this.resolveFrame(sprite.texture.key, pose);
-    sprite.setFrame(frame);
+    sprite.setFrame(this.resolveFrame(sprite.texture.key, pose));
   }
 
-  private startPlayerIdleTween(): void {
-    if (this.playerIdleTween) {
-      this.playerIdleTween.stop();
-      this.playerIdleTween = null;
+  private startSquadIdleTween(squadIdx: number): void {
+    const prev = this.squadIdleTweens[squadIdx];
+    if (prev) {
+      prev.stop();
+      this.squadIdleTweens[squadIdx] = null;
     }
-    if (!this.playerSprite || !this.playerSprite.active) return;
-    this.playerSprite.setScale(3, 3);
-    this.playerIdleTween = this.tweens.add({
-      targets: this.playerSprite,
-      scaleX: 3.09,
-      scaleY: 2.91,
-      duration: 1050,
+    const sprite = this.squadSprites[squadIdx];
+    const member = this.squad[squadIdx];
+    if (!sprite || !sprite.active || !member || member.monster.currentHp <= 0) return;
+
+    const slot = this.getSquadVisualSlotFor(squadIdx);
+    sprite.setScale(slot.scale, slot.scale);
+    this.squadIdleTweens[squadIdx] = this.tweens.add({
+      targets: sprite,
+      scaleX: slot.scale * 1.03,
+      scaleY: slot.scale * 0.97,
+      duration: 1020 + squadIdx * 110,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
   }
 
-  private startEnemyIdleTween(): void {
-    if (this.enemyIdleTween) {
-      this.enemyIdleTween.stop();
-      this.enemyIdleTween = null;
+  private startEnemyIdleTween(enemyIdx: number): void {
+    const prev = this.enemyIdleTweens[enemyIdx];
+    if (prev) {
+      prev.stop();
+      this.enemyIdleTweens[enemyIdx] = null;
     }
-    if (!this.enemySprite || !this.enemySprite.active) return;
-    this.enemySprite.setScale(3, 3);
-    this.enemyIdleTween = this.tweens.add({
-      targets: this.enemySprite,
-      scaleX: 3.09,
-      scaleY: 2.91,
-      duration: 1180,
-      delay: 240,
+    const sprite = this.enemySprites[enemyIdx];
+    const enemy = this.enemies[enemyIdx];
+    if (!sprite || !sprite.active || !enemy || enemy.currentHp <= 0) return;
+
+    const slot = this.enemySlots[enemyIdx] ?? this.enemySlots[0];
+    const sizeMult = enemy.isAlpha ? 1.25 : enemy.isBoss ? 1.15 : 1.0;
+    const baseScale = slot.scale * sizeMult;
+    sprite.setScale(baseScale, baseScale);
+    this.enemyIdleTweens[enemyIdx] = this.tweens.add({
+      targets: sprite,
+      scaleX: baseScale * 1.03,
+      scaleY: baseScale * 0.97,
+      duration: 1120 + enemyIdx * 130,
+      delay: 140 * enemyIdx,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
-  }
-
-  private createTerraArmorVisual(): void {
-    this.terraArmorGraphics = this.add.graphics().setDepth(12);
-    this.redrawTerraArmor();
   }
 
   private redrawTerraArmor(): void {
     if (!this.terraArmorGraphics) return;
     this.terraArmorGraphics.clear();
-    if (!this.enemy.terraShielded || this.phase === 'victory' || this.phase === 'defeat') return;
+    if (this.phase === 'victory' || this.phase === 'defeat') return;
 
-    const cx = this.enemyBaseX;
-    const cy = this.enemyBaseY - 76;
-    for (let i = 0; i < 3; i++) {
-      const angle = this.armorOrbitAngle + (i * Math.PI * 2) / 3;
-      const px = cx + Math.cos(angle) * 76;
-      const py = cy + Math.sin(angle) * 28;
-      this.terraArmorGraphics.fillStyle(0xc8a468, 0.92);
-      this.terraArmorGraphics.lineStyle(2, 0x262118, 1);
-      this.terraArmorGraphics.fillRoundedRect(px - 10, py - 12, 20, 24, 4);
-      this.terraArmorGraphics.strokeRoundedRect(px - 10, py - 12, 20, 24, 4);
-    }
-  }
-
-  private updateAmbientVfx(dt: number): void {
-    if (this.enemy.terraShielded) {
-      this.armorOrbitAngle += dt * 0.0022;
-      this.redrawTerraArmor();
-    }
-
-    // Pristine Bond shimmering sparkle aura on player monster
-    const lead = this.getActivePartyMonster();
-    if (lead.pristineBond && this.playerSprite && this.playerSprite.active) {
-      this.pristineSparkleTimer += dt;
-      if (this.pristineSparkleTimer >= 280) {
-        this.pristineSparkleTimer = 0;
-        const sx = this.playerBaseX + Phaser.Math.Between(-64, 64);
-        const sy = this.playerBaseY - Phaser.Math.Between(24, 154);
-        const star = this.add.rectangle(sx, sy, 6, 6, 0x9cf7ff, 0.95).setDepth(13).setAngle(45);
-        this.tweens.add({
-          targets: star,
-          y: sy - 26,
-          alpha: 0,
-          scale: 0.2,
-          duration: 620,
-          ease: 'Sine.easeOut',
-          onComplete: () => star.destroy(),
-        });
+    for (let eIdx = 0; eIdx < this.enemies.length; eIdx++) {
+      const enemy = this.enemies[eIdx];
+      if (!enemy.terraShielded || enemy.currentHp <= 0) continue;
+      const slot = this.enemySlots[eIdx] ?? this.enemySlots[0];
+      const cx = slot.x;
+      const cy = slot.y - 74;
+      for (let i = 0; i < 3; i++) {
+        const angle = this.armorOrbitAngle + (i * Math.PI * 2) / 3 + eIdx;
+        const px = cx + Math.cos(angle) * 70;
+        const py = cy + Math.sin(angle) * 24;
+        this.terraArmorGraphics.fillStyle(0xc8a468, 0.92);
+        this.terraArmorGraphics.lineStyle(2, 0x262118, 1);
+        this.terraArmorGraphics.fillRoundedRect(px - 9, py - 11, 18, 22, 4);
+        this.terraArmorGraphics.strokeRoundedRect(px - 9, py - 11, 18, 22, 4);
       }
     }
   }
 
+  private redrawTargetReticle(): void {
+    if (!this.targetReticleGraphics) return;
+    this.targetReticleGraphics.clear();
+    if (this.phase !== 'active' && this.phase !== 'intro') return;
+    const target = this.getTargetEnemy();
+    if (!target || target.currentHp <= 0) return;
+
+    const slot = this.enemySlots[target.slotIndex] ?? this.enemySlots[0];
+    const pulse = 1 + Math.sin(this.reticlePulse) * 0.05;
+    const color = target.poise.isStaggered ? 0xffe04d : 0xf2c86b;
+    this.targetReticleGraphics.lineStyle(3, color, 0.85);
+    this.targetReticleGraphics.strokeEllipse(slot.x, slot.y + 4, 174 * pulse, 34 * pulse);
+  }
+
+  private updateAmbientVfx(dt: number): void {
+    this.reticlePulse += dt * 0.0055;
+    this.redrawTargetReticle();
+
+    if (this.enemies.some((e) => e.terraShielded && e.currentHp > 0)) {
+      this.armorOrbitAngle += dt * 0.0022;
+      this.redrawTerraArmor();
+    }
+
+    const lead = this.getLeadMember();
+    const leadSprite = this.squadSprites[this.activeSquadIndex];
+    if (lead.monster.pristineBond && leadSprite && leadSprite.active) {
+      this.pristineSparkleTimer += dt;
+      if (this.pristineSparkleTimer >= 320) {
+        this.pristineSparkleTimer = 0;
+        const slot = this.squadSlots[0];
+        this.spawnPooledParticle(
+          slot.x + Phaser.Math.Between(-58, 58),
+          slot.y - Phaser.Math.Between(24, 146),
+          0x9cf7ff,
+          6,
+          0,
+          -26,
+          560
+        );
+      }
+    }
+  }
+
+  // ==================== MOVE CARDS & SYNERGY DECK ====================
+
   private getPlayerMoveForSlot(slotIndex: 0 | 1 | 2): MoveDefinition {
-    const lead = this.getActivePartyMonster();
-    const moves = contentRegistry.getMovesForMonster(lead.monsterId, lead.moves);
+    const lead = this.getLeadMember();
+    const moves = contentRegistry.getMovesForMonster(lead.monster.monsterId, lead.monster.moves);
     const finisher = moves.find((m) => m.slot === 'Finisher');
     if (slotIndex === 2 && this.flow >= 100 && finisher) {
       return finisher;
@@ -656,10 +1325,11 @@ export class BattleScene extends Phaser.Scene {
     return skill;
   }
 
-  private getBucketForMove(move: MoveDefinition): WordBucket {
+  private getBucketForMove(move: MoveDefinition, isSynergy = false): WordBucket {
+    if (isSynergy) return 'synergy_combo';
     if (move.slot === 'Quick Jab') return 'short';
     if (move.slot === 'Heavy Strike') return 'medium';
-    return 'skill';
+    return getElementSkillBucket(move.element, false);
   }
 
   private getActiveFirstLetters(excludeSlot?: number, includeParry = true): Set<string> {
@@ -674,19 +1344,36 @@ export class BattleScene extends Phaser.Scene {
     return set;
   }
 
-  private isCatchAvailable(): boolean {
-    return (
-      !this.enemy.isBoss &&
-      this.enemy.currentHp > 0 &&
-      this.enemy.currentHp <= Math.ceil(this.enemy.maxHp * CATCH_HP_THRESHOLD)
-    );
+  private computeCardBadges(
+    move: MoveDefinition,
+    stickerId?: string
+  ): { effectiveness: 'super' | 'neutral' | 'resisted'; estimatedPoiseDamage: number } {
+    const target = this.getTargetEnemy();
+    const typeMult = target
+      ? getElementMultiplier(move.element, target.element, move.flags)
+      : 1.0;
+    const effectiveness: 'super' | 'neutral' | 'resisted' =
+      typeMult > 1.0 ? 'super' : typeMult < 1.0 ? 'resisted' : 'neutral';
+
+    const stk = evaluateMoveSticker(stickerId, 0);
+    const mods = this.getPassiveMods();
+    const basePoise = Math.max(0, (move.poiseDamage ?? 1) + stk.bonusPoise + mods.shieldedPoiseBonus);
+    const estimatedPoiseDamage =
+      move.power > 0
+        ? basePoise + (effectiveness === 'super' ? 1 : 0) + (move.slot === 'Heavy Strike' ? 1 : 0)
+        : 0;
+
+    return { effectiveness, estimatedPoiseDamage };
   }
 
   private createCardForSlot(slotIndex: 0 | 1 | 2): ActiveMoveCard {
+    const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
     const move = this.getPlayerMoveForSlot(slotIndex);
     const excluded = this.getActiveFirstLetters(slotIndex, true);
     const reserveCatch = this.isCatchAvailable();
     const packIds = this.getActivePackIds();
+    const stickerId = lead.monster.stickerByMoveId?.[move.id];
 
     let word: string;
     const isSignatureFinisher =
@@ -701,7 +1388,7 @@ export class BattleScene extends Phaser.Scene {
     } else {
       word = this.wordPuller.pullWord({
         packIds,
-        bucket: this.getBucketForMove(move),
+        bucket: this.getBucketForMove(move, false),
         activeFirstLetters: excluded,
         weakKeys: this.save.stats.weakKeys,
         queuedWordProvider: (excl) => contentRegistry.consumeQueuedWord(excl),
@@ -709,14 +1396,15 @@ export class BattleScene extends Phaser.Scene {
       });
     }
 
-    // Ember Quick Jab volatile sizzle timer (disabled in Cozy Mode)
     const isEmberSizzle =
       !this.save.settings.cozyMode &&
       move.slot === 'Quick Jab' &&
-      (move.element === 'Ember' || this.playerDef.element === 'Ember');
+      (move.element === 'Ember' || leadDef.element === 'Ember');
     const sizzleMaxMs = isEmberSizzle
       ? Math.round(clamp(7800 * (25 / clamp(this.getEffectiveWpm(), 12, 70)), 4200, 9500))
       : undefined;
+
+    const badges = this.computeCardBadges(move, stickerId);
 
     return {
       slotIndex,
@@ -729,6 +1417,9 @@ export class BattleScene extends Phaser.Scene {
       sizzleMs: sizzleMaxMs,
       sizzleMaxMs,
       fadeAlpha: 1.0,
+      effectiveness: badges.effectiveness,
+      estimatedPoiseDamage: badges.estimatedPoiseDamage,
+      stickerId,
     };
   }
 
@@ -738,17 +1429,105 @@ export class BattleScene extends Phaser.Scene {
       this.cards.push(this.createCardForSlot(slot));
     }
     this.lockTarget = null;
+    this.syncSynergyCard();
   }
 
   private refreshCard(slotIndex: 0 | 1 | 2): void {
     this.cards[slotIndex] = this.createCardForSlot(slotIndex);
+    this.refreshCardBadgesForTarget();
+  }
+
+  private refreshCardBadgesForTarget(): void {
+    for (const card of this.cards) {
+      const badges = this.computeCardBadges(card.move, card.stickerId);
+      card.effectiveness = badges.effectiveness;
+      card.estimatedPoiseDamage = badges.estimatedPoiseDamage;
+    }
+  }
+
+  /**
+   * Activates or removes Card Slot 3 (4th move slot: Dual-Monster Synergy Card)
+   * whenever the shared Elemental Aether pool meets the squad Synergy requirements.
+   */
+  private syncSynergyCard(): void {
+    const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
+    const partner = this.getLivingSupportPartner();
+    const leadMoves = contentRegistry.getMovesForMonster(lead.monster.monsterId, lead.monster.moves);
+    const mods = this.getPassiveMods();
+
+    const syn = computeSynergyMoveForSquad(
+      leadDef,
+      partner?.def ?? null,
+      leadMoves,
+      mods.synergyCostReduction
+    );
+    this.synergyTitle = syn.title;
+    this.synergyPartnerName = syn.partnerName;
+
+    const affordable = canAffordAether(this.aetherPool, syn.cost);
+    const existing = this.cards[3];
+
+    if (!affordable) {
+      if (existing) {
+        if (this.lockTarget?.kind === 'card' && this.lockTarget.slotIndex === 3) {
+          this.lockTarget = null;
+          this.currentTypoChars = [];
+        }
+        this.cards.splice(3, 1);
+      }
+      return;
+    }
+
+    if (existing && existing.isSynergy) {
+      existing.move = syn.move;
+      existing.synergyCost = syn.cost;
+      existing.synergyReady = true;
+      existing.synergyPartnerIndex = partner?.squadIndex;
+      const badges = this.computeCardBadges(syn.move);
+      existing.effectiveness = badges.effectiveness;
+      existing.estimatedPoiseDamage = badges.estimatedPoiseDamage;
+      return;
+    }
+
+    const excluded = this.getActiveFirstLetters(3, true);
+    const word = this.wordPuller.pullWord({
+      packIds: this.getActivePackIds(),
+      bucket: 'synergy_combo',
+      activeFirstLetters: excluded,
+      weakKeys: this.save.stats.weakKeys,
+      reserveCaptureKey: this.isCatchAvailable(),
+    });
+    const badges = this.computeCardBadges(syn.move);
+
+    this.cards[3] = {
+      slotIndex: 3,
+      move: syn.move,
+      word,
+      typed: '',
+      typos: 0,
+      startedAt: null,
+      locked: false,
+      fadeAlpha: 1.0,
+      isSynergy: true,
+      synergyPartnerIndex: partner?.squadIndex,
+      synergyCost: syn.cost,
+      synergyReady: true,
+      effectiveness: badges.effectiveness,
+      estimatedPoiseDamage: badges.estimatedPoiseDamage,
+    };
   }
 
   private clearCaptureKeyCollision(): void {
     if (!this.isCatchAvailable()) return;
     for (const card of this.cards) {
       if (!card.locked && card.word[0]?.toLowerCase() === 'c') {
-        this.refreshCard(card.slotIndex);
+        if (card.slotIndex === 3) {
+          this.cards.splice(3, 1);
+          this.syncSynergyCard();
+        } else {
+          this.refreshCard(card.slotIndex);
+        }
       }
     }
   }
@@ -757,8 +1536,8 @@ export class BattleScene extends Phaser.Scene {
     if (this.save) {
       this.save.settings = { ...this.save.settings, ...settings };
     }
-    this.recomputeEnemyInterval();
-    // If switched to Cozy Mode mid-battle, clear volatile sizzle timers
+    this.vfx?.setShakeLevel(this.save?.settings?.screenShake ?? 'subtle');
+    this.recomputeEnemyIntervals();
     if (settings.cozyMode) {
       for (const card of this.cards) {
         card.sizzleMs = undefined;
@@ -768,27 +1547,49 @@ export class BattleScene extends Phaser.Scene {
     this.syncHud();
   }
 
-  private recomputeEnemyInterval(): void {
-    const effectiveSpd = Math.max(10, Math.round(this.enemy.spd * this.buffs.enemySpdMult));
-    const sec = computeEnemyAttackIntervalSec(
-      effectiveSpd,
-      this.getEffectiveWpm(),
-      this.save.settings.tempoScale
-    );
-    const nextMs = Math.round(sec * 1000);
-    if (this.enemy.attackIntervalMs > 0) {
-      const ratio = clamp(this.enemy.attackChargeMs / this.enemy.attackIntervalMs, 0, 0.99);
-      this.enemy.attackIntervalMs = nextMs;
-      this.enemy.attackChargeMs = Math.round(ratio * nextMs);
-    } else {
-      this.enemy.attackIntervalMs = nextMs;
+  private recomputeEnemyIntervals(): void {
+    const livingCount = this.enemies.filter((e) => e.currentHp > 0).length;
+    const packScale = livingCount > 1 ? 1.15 : 1.0;
+    for (const enemy of this.enemies) {
+      if (enemy.currentHp <= 0) continue;
+      const effectiveSpd = Math.max(10, Math.round(enemy.spd * this.buffs.enemySpdMult));
+      const sec =
+        computeEnemyAttackIntervalSec(
+          effectiveSpd,
+          this.getEffectiveWpm(),
+          this.save.settings.tempoScale
+        ) * packScale;
+      const nextMs = Math.round(sec * 1000);
+      if (enemy.attackIntervalMs > 0) {
+        const ratio = clamp(enemy.attackChargeMs / enemy.attackIntervalMs, 0, 0.99);
+        enemy.attackIntervalMs = nextMs;
+        enemy.attackChargeMs = Math.round(ratio * nextMs);
+      } else {
+        enemy.attackIntervalMs = nextMs;
+      }
     }
   }
 
+  // ==================== ACTIVE COMBAT TICK ====================
+
   private updateActiveCombat(dt: number): void {
     const cozyMode = this.save.settings.cozyMode;
+    const dtSec = dt / 1000;
 
-    // 1. Update active Parry window countdown (runs even in Cozy Mode once telegraphed as optional bonus)
+    // 1. Tick Stagger timers on all living enemies (in Cozy Mode, stagger ticks on player word complete instead)
+    if (!cozyMode) {
+      for (const enemy of this.enemies) {
+        if (enemy.currentHp <= 0 || !enemy.poise.isStaggered) continue;
+        const ticked = tickStagger(enemy.poise, dtSec);
+        enemy.poise = ticked.poise;
+        if (ticked.recovered) {
+          const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
+          this.spawnFloatingText(slot.x, slot.y - 125, 'POISE RESTORED', '#d9c598');
+        }
+      }
+    }
+
+    // 2. Active Parry countdown
     if (this.parry && this.parry.active) {
       this.parry.remainingMs = Math.max(0, this.parry.remainingMs - dt);
       if (this.parry.remainingMs <= 0) {
@@ -796,26 +1597,36 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
     } else if (!cozyMode) {
-      // 2. Enemy ATB charge (frozen during stun and Cozy Mode)
-      if (this.enemy.stunMs > 0) {
-        this.enemy.stunMs = Math.max(0, this.enemy.stunMs - dt);
-      } else {
+      // 3. Enemy ATB charge across all living, non-staggered, non-stunned enemies
+      for (const enemy of this.enemies) {
+        if (enemy.currentHp <= 0) continue;
+        if (enemy.poise.isStaggered) continue;
+        if (enemy.stunMs > 0) {
+          enemy.stunMs = Math.max(0, enemy.stunMs - dt);
+          continue;
+        }
         let chargeRate = 1.0;
-        if (this.hasStatus(this.enemy.statuses, 'Soak')) chargeRate *= 0.8;
-        if (this.hasStatus(this.enemy.statuses, 'Mist')) chargeRate *= 0.85;
-        this.enemy.attackChargeMs += dt * chargeRate;
+        if (this.hasStatus(enemy.statuses, 'Soak')) chargeRate *= 0.8;
+        if (this.hasStatus(enemy.statuses, 'Mist')) chargeRate *= 0.85;
+        enemy.attackChargeMs += dt * chargeRate;
 
-        if (this.enemy.attackChargeMs >= this.enemy.attackIntervalMs) {
-          this.enemy.attackChargeMs = 0;
-          this.triggerEnemyParryTelegraph();
+        if (enemy.attackChargeMs >= enemy.attackIntervalMs) {
+          enemy.attackChargeMs = 0;
+          this.triggerEnemyParryTelegraph(enemy.slotIndex);
+          break; // One Parry window active at a time
         }
       }
     }
 
-    // 3. Ember card sizzle countdown (only on locked card or after start, disabled in Cozy Mode)
+    // 4. Ember sizzle countdown (disabled in Cozy Mode)
     if (!cozyMode) {
       for (const card of this.cards) {
-        if (card.sizzleMs !== undefined && card.sizzleMaxMs && card.locked && card.typed.length > 0) {
+        if (
+          card.sizzleMs !== undefined &&
+          card.sizzleMaxMs &&
+          card.locked &&
+          card.typed.length > 0
+        ) {
           card.sizzleMs = Math.max(0, card.sizzleMs - dt);
           if (card.sizzleMs <= 0) {
             this.handleCardSizzleExpired(card);
@@ -824,7 +1635,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // 4. Status effect tick every 3.5s (in Cozy Mode, ticks on player word completion instead)
+    // 5. Status effect tick every 3.5s
     if (!cozyMode) {
       this.statusTickAccumMs += dt;
       if (this.statusTickAccumMs >= STATUS_TICK_MS) {
@@ -837,41 +1648,55 @@ export class BattleScene extends Phaser.Scene {
   private handleCardSizzleExpired(card: ActiveMoveCard): void {
     soundManager.playTypoThud();
     this.flow = Math.max(0, this.flow - 10);
+    this.updateFlowShimmer();
     this.cleanWordStreak = 0;
     this.keystrokeCombo = 0;
     this.lockTarget = null;
     this.currentTypoChars = [];
-    this.spawnElementParticles(this.playerBaseX, this.playerBaseY - 72, 'Ember', 10);
+    const slot = this.squadSlots[0];
+    this.spawnElementParticles(slot.x, slot.y - 72, 'Ember', 10);
     this.hud?.showToast('EMBER SIZZLED! FRESH WORD!', 'crimson', 1100);
-    this.refreshCard(card.slotIndex);
+    if (card.slotIndex < 3) {
+      this.refreshCard(card.slotIndex as 0 | 1 | 2);
+    }
     this.syncHud();
   }
 
-  private triggerEnemyParryTelegraph(): void {
+  private triggerEnemyParryTelegraph(attackerIdx: number): void {
+    const attacker = this.enemies[attackerIdx];
+    if (!attacker || attacker.currentHp <= 0 || attacker.poise.isStaggered) return;
+
     const parryCandidates = ['pry_01', 'pry_02', 'pry_03', 'pry_04', 'pry_05', 'pry_06'];
-    const parryMoveId =
-      parryCandidates[Math.floor(Math.random() * parryCandidates.length)];
+    const parryMoveId = parryCandidates[Math.floor(Math.random() * parryCandidates.length)];
     const parryMove =
       contentRegistry.getMove(parryMoveId) ??
       contentRegistry.listMoves().find((m) => m.slot === 'Parry Prompt')!;
 
-    const excluded = this.getActiveFirstLetters(undefined, false);
-    const word = this.wordPuller.pullWord({
+    // Exclude ALL visible move cards (0..3), 'c' when catch available, AND next expected char of any locked card
+    const extraExcluded: string[] = [];
+    if (this.lockTarget?.kind === 'card') {
+      const lockedCard = this.cards[this.lockTarget.slotIndex];
+      const nextChar = lockedCard?.word[lockedCard.typed.length];
+      if (nextChar) extraExcluded.push(nextChar);
+    }
+
+    const word = this.wordPuller.pullParryWord({
       packIds: this.getActivePackIds(),
-      bucket: 'parry',
-      activeFirstLetters: excluded,
-      weakKeys: this.save.stats.weakKeys,
+      visibleCardWords: this.cards.map((c) => c.word),
       reserveCaptureKey: this.isCatchAvailable(),
+      extraExcludedFirstLetters: extraExcluded,
+      weakKeys: this.save.stats.weakKeys,
     });
 
-    const baseSec = computeParryWindowSec(
-      word.length,
-      this.getEffectiveWpm(),
-      this.save.settings.tempoScale
-    );
+    const mods = this.getPassiveMods();
+    const baseSec =
+      computeParryWindowSec(word.length, this.getEffectiveWpm(), this.save.settings.tempoScale) +
+      mods.parryWindowBonusSec;
     const durationMs = Math.round(
-      (this.save.settings.cozyMode ? Math.min(7.0, baseSec * 1.35) : baseSec) * 1000
+      (this.save.settings.cozyMode ? Math.min(7.5, baseSec * 1.35) : Math.min(7.5, baseSec)) * 1000
     );
+
+    const inkBlotRiskRatio = attacker.isBoss ? 0.25 : attacker.isAlpha ? 0.2 : 0.15;
 
     this.parry = {
       active: true,
@@ -882,15 +1707,24 @@ export class BattleScene extends Phaser.Scene {
       durationMs,
       remainingMs: durationMs,
       startedAt: null,
+      attackerIndex: attackerIdx,
+      targetPartyIndex: this.activeSquadIndex,
+      inkBlotRiskRatio,
     };
 
+    this.safeAudioHook('setBattleDucking', true);
     soundManager.playParryTelegraph();
-    this.hud?.showToast(`INCOMING! TYPE "${word.toUpperCase()}" TO PARRY!`, 'crimson', 1400);
+    this.hud?.showToast(
+      `${attacker.name.toUpperCase()} STRIKES! TYPE "${word.toUpperCase()}" TO PARRY!`,
+      'crimson',
+      1400
+    );
     this.syncHud();
   }
 
+  // ==================== ZERO-FRUSTRATION KEYBOARD INPUT ====================
+
   private handleKeyDown = (event: KeyboardEvent): void => {
-    // Ignore typing inside modal text inputs if any exist
     const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -898,11 +1732,14 @@ export class BattleScene extends Phaser.Scene {
 
     const key = event.key;
 
-    // Allow Enter/Space to skip victory/capture celebration cleanly after brief beat
+    if (this.introRunning || this.outroRunning) {
+      return;
+    }
+
     if (this.phase === 'victory' || this.phase === 'defeat') {
       if ((key === 'Enter' || key === ' ') && performance.now() >= this.endReadyAt) {
         event.preventDefault();
-        this.finishExitToOverworld();
+        this.finishExitBattle();
       }
       return;
     }
@@ -915,9 +1752,35 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
-    if (key === 'Backspace') {
-      // Mistake/Backspace never wipes the whole word
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
       event.preventDefault();
+      if (this.phase === 'active') {
+        this.cycleTargetEnemy(key === 'ArrowRight' ? 1 : -1);
+      }
+      return;
+    }
+
+    // Unlock Guard: Escape cleanly unlocks any started card/catch; Backspace at index 1 unlocks cleanly
+    if (key === 'Escape') {
+      event.preventDefault();
+      if (this.phase === 'active') {
+        this.unlockCurrentTarget();
+      }
+      return;
+    }
+
+    if (key === 'Backspace') {
+      event.preventDefault();
+      if (this.phase === 'active' && this.lockTarget) {
+        if (this.lockTarget.kind === 'card') {
+          const card = this.cards[this.lockTarget.slotIndex];
+          if (card && card.typed.length === 1) {
+            this.unlockCurrentTarget();
+          }
+        } else if (this.lockTarget.kind === 'catch' && this.catchTyped.length === 1) {
+          this.unlockCurrentTarget();
+        }
+      }
       return;
     }
 
@@ -927,7 +1790,6 @@ export class BattleScene extends Phaser.Scene {
       key === 'Alt' ||
       key === 'Meta' ||
       key === 'CapsLock' ||
-      key === 'Escape' ||
       key.length !== 1
     ) {
       return;
@@ -948,10 +1810,33 @@ export class BattleScene extends Phaser.Scene {
     }
   };
 
+  private unlockCurrentTarget(): void {
+    if (!this.lockTarget) return;
+    if (this.lockTarget.kind === 'card') {
+      const card = this.cards[this.lockTarget.slotIndex];
+      if (card) {
+        card.locked = false;
+        card.typed = '';
+        card.typos = 0;
+        card.startedAt = null;
+        card.fadeAlpha = 1.0;
+      }
+    } else if (this.lockTarget.kind === 'catch') {
+      this.catchTyped = '';
+      this.catchStartedAt = null;
+      this.catchTypoChars = [];
+    } else if (this.lockTarget.kind === 'parry') {
+      return; // Never accidentally abandon an in-progress Parry on Esc
+    }
+    this.lockTarget = null;
+    this.currentTypoChars = [];
+    soundManager.playSfx('ui_click', { gain: 0.45 });
+    this.syncHud();
+  }
+
   private handleActiveCombatKey(key: string): void {
-    // 1. If nothing is currently locked, unambiguously lock onto Parry, CATCH, or one of the 3 Move Cards
+    // 1. Unlocked state: lock unambiguously onto Parry, Catch, or Cards[0..3]
     if (!this.lockTarget) {
-      // Priority check: active Parry word
       if (this.parry?.active && matchesExpectedKey(key, this.parry.word[0])) {
         this.lockTarget = { kind: 'parry' };
         this.parry.startedAt = performance.now();
@@ -960,7 +1845,6 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
 
-      // Check wild CATCH command when enemy HP <= 30%
       if (this.isCatchAvailable() && matchesExpectedKey(key, CATCH_WORD[0])) {
         const collidesWithCard = this.cards.some((c) => matchesExpectedKey(key, c.word[0]));
         if (!collidesWithCard) {
@@ -973,7 +1857,6 @@ export class BattleScene extends Phaser.Scene {
         }
       }
 
-      // Check the 3 move cards (strictly unique first letters)
       for (const card of this.cards) {
         if (matchesExpectedKey(key, card.word[0])) {
           this.lockTarget = { kind: 'card', slotIndex: card.slotIndex };
@@ -985,7 +1868,11 @@ export class BattleScene extends Phaser.Scene {
         }
       }
 
-      // Unmatched printable key while unlocked -> gentle feedback without breaking state
+      // 120ms Post-Word Inertia Guard: silently drop stray trailing keystrokes after completing a word
+      if (performance.now() < this.postWordGraceUntil) {
+        return;
+      }
+
       this.totalKeystrokes += 1;
       this.totalTypos += 1;
       this.keystrokeCombo = 0;
@@ -994,26 +1881,33 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
-    // 2. Smart Parry Interrupt: if player is mid-card and an urgent Parry appears, allow switching
-    // directly to Parry when typing Parry's first letter (if it's not the card's next expected letter).
-    if (this.lockTarget.kind === 'card' && this.parry?.active && this.parry.typed.length === 0) {
-      const activeCard = this.cards[this.lockTarget.slotIndex];
-      const nextCardChar = activeCard?.word[activeCard.typed.length] ?? '';
-      if (
-        !matchesExpectedKey(key, nextCardChar) &&
-        matchesExpectedKey(key, this.parry.word[0])
-      ) {
-        activeCard.locked = false;
-        activeCard.typed = '';
-        activeCard.typos = 0;
-        activeCard.startedAt = null;
-        activeCard.fadeAlpha = 1.0;
-        this.lockTarget = { kind: 'parry' };
-        this.parry.startedAt = performance.now();
-        this.currentTypoChars = [];
-        this.advanceLockedKey(key);
-        return;
+    // 2. Parallel Parry Interrupt: pressing parry.word[0] even while mid-word on an attack card
+    // or catch IMMEDIATELY switches lock-on to Parry cleanly resetting the attack buffer!
+    if (
+      (this.lockTarget.kind === 'card' || this.lockTarget.kind === 'catch') &&
+      this.parry?.active &&
+      this.parry.typed.length === 0 &&
+      matchesExpectedKey(key, this.parry.word[0])
+    ) {
+      if (this.lockTarget.kind === 'card') {
+        const activeCard = this.cards[this.lockTarget.slotIndex];
+        if (activeCard) {
+          activeCard.locked = false;
+          activeCard.typed = '';
+          activeCard.typos = 0;
+          activeCard.startedAt = null;
+          activeCard.fadeAlpha = 1.0;
+        }
+      } else {
+        this.catchTyped = '';
+        this.catchStartedAt = null;
+        this.catchTypoChars = [];
       }
+      this.lockTarget = { kind: 'parry' };
+      this.parry.startedAt = performance.now();
+      this.currentTypoChars = [];
+      this.advanceLockedKey(key);
+      return;
     }
 
     this.advanceLockedKey(key);
@@ -1034,8 +1928,15 @@ export class BattleScene extends Phaser.Scene {
         parry.typed += expected;
         this.keystrokeCombo += 1;
         soundManager.playKeyThock(this.keystrokeCombo);
+        soundManager.playPentatonicKeystroke(
+          parry.typed.length - 1,
+          parry.typed.length >= parry.word.length,
+          'Volt'
+        );
+        this.hud?.triggerParryLetterPop();
         if (parry.typed.length >= parry.word.length) {
           this.resolveParrySuccess();
+          return;
         }
       } else {
         parry.typos += 1;
@@ -1062,11 +1963,18 @@ export class BattleScene extends Phaser.Scene {
         this.catchTyped += expected;
         this.keystrokeCombo += 1;
         soundManager.playKeyThock(this.keystrokeCombo);
+        soundManager.playPentatonicKeystroke(
+          this.catchTyped.length - 1,
+          this.catchTyped.length >= CATCH_WORD.length,
+          'Universal'
+        );
+        this.hud?.triggerCatchLetterPop();
         if (this.catchTyped.length >= CATCH_WORD.length) {
           const elapsed = performance.now() - (this.catchStartedAt ?? performance.now());
           this.recordCompletedWord(CATCH_WORD, elapsed, this.catchTypoChars);
           this.catchTyped = '';
           this.lockTarget = null;
+          this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
           this.startSoulBindingCapture();
           return;
         }
@@ -1095,11 +2003,20 @@ export class BattleScene extends Phaser.Scene {
       card.typed += expected;
       this.keystrokeCombo += 1;
       soundManager.playKeyThock(this.keystrokeCombo);
+      soundManager.playPentatonicKeystroke(
+        card.typed.length - 1,
+        card.typed.length >= card.word.length,
+        card.move.element
+      );
+      this.hud?.triggerLetterPop(card.slotIndex);
 
-      // Gloom elemental twist: fade remaining untyped letters softly to ~35% midway through typing
+      const target = this.getTargetEnemy();
       const shouldGloomFade =
-        this.enemy.element === 'Gloom' || card.move.flags.includes('gloom_fade');
-      if (shouldGloomFade && card.typed.length >= Math.max(1, Math.floor(card.word.length * 0.35))) {
+        target?.element === 'Gloom' || card.move.flags.includes('gloom_fade');
+      if (
+        shouldGloomFade &&
+        card.typed.length >= Math.max(1, Math.floor(card.word.length * 0.35))
+      ) {
         card.fadeAlpha = 0.35;
       }
 
@@ -1108,10 +2025,20 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
     } else {
-      card.typos += 1;
-      this.totalTypos += 1;
-      this.keystrokeCombo = 0;
-      this.currentTypoChars.push(expected.toLowerCase());
+      // PBT Double-Shot Set relic: forgive first typo once per battle
+      const mods = this.getPassiveMods();
+      if (
+        card.typos === 0 &&
+        this.typoForgivesUsed < mods.forgiveFirstTypoPerBattle
+      ) {
+        this.typoForgivesUsed += 1;
+        this.hud?.showToast('PBT DOUBLE-SHOT FORGAVE TYPO!', 'cyan', 950);
+      } else {
+        card.typos += 1;
+        this.totalTypos += 1;
+        this.keystrokeCombo = 0;
+        this.currentTypoChars.push(expected.toLowerCase());
+      }
       soundManager.playTypoThud();
       this.hud?.triggerCardShake(card.slotIndex);
     }
@@ -1119,22 +2046,95 @@ export class BattleScene extends Phaser.Scene {
     this.syncHud();
   }
 
-  private recordCompletedWord(word: string, elapsedMs: number, typoChars: string[]): number {
-    const wordWpm = computeWordWpm(word.length, elapsedMs);
+  private recordCompletedWord(
+    word: string,
+    elapsedMs: number,
+    typoChars: string[],
+    meta?: {
+      moveId?: string;
+      moveName?: string;
+      element?: ElementType | 'Universal' | 'Neutral';
+      damage?: number;
+      isParry?: boolean;
+      isSynergy?: boolean;
+      isCrit?: boolean;
+    }
+  ): number {
+    const rawWordWpm = computeWordWpm(word.length, elapsedMs);
+    const prevEma = this.wordWpms.length > 0 ? this.wordWpms[this.wordWpms.length - 1] : rawWordWpm;
+    const wordWpm = smoothWordWpm(prevEma, rawWordWpm, 0.4);
     this.wordsTyped += 1;
+    this.wordsSinceLastSwap += 1;
     this.wordWpms.push(wordWpm);
     if (wordWpm > this.peakWpm) {
       this.peakWpm = wordWpm;
     }
     if (typoChars.length === 0) {
       this.cleanWordStreak += 1;
+      this.cleanWordsInBattle += 1;
+      if (this.cleanWordStreak > this.maxCleanStreak) {
+        this.maxCleanStreak = this.cleanWordStreak;
+      }
     } else {
       this.cleanWordStreak = 0;
+      for (const ch of typoChars) {
+        const lower = ch.toLowerCase();
+        this.battleTypoKeyCounts.set(lower, (this.battleTypoKeyCounts.get(lower) ?? 0) + 1);
+      }
     }
+    this.wordTimeline.push({
+      index: this.wordsTyped,
+      word,
+      wpm: Math.round(wordWpm),
+      typos: typoChars.length,
+      moveId: meta?.moveId,
+      moveName: meta?.moveName ?? word.toUpperCase(),
+      element: meta?.element ?? 'Neutral',
+      damage: meta?.damage ?? 0,
+      isParry: meta?.isParry,
+      isSynergy: meta?.isSynergy,
+      isCrit: meta?.isCrit,
+    });
     saveStore.recordWordTelemetry(this.save, word, wordWpm, typoChars);
-    this.recomputeEnemyInterval();
+    this.recomputeEnemyIntervals();
     return wordWpm;
   }
+
+  private recordMoveDamageTelemetry(
+    move: MoveDefinition,
+    damage: number,
+    isCrit: boolean,
+    isSynergy: boolean
+  ): void {
+    const key = isSynergy ? `synergy_${move.id}` : move.id;
+    const label = isSynergy
+      ? this.synergyTitle || `${move.word.toUpperCase()} Synergy`
+      : `${move.word.toUpperCase()} (${move.slot})`;
+    const prev = this.damageByMoveMap.get(key);
+    if (prev) {
+      prev.totalDamage += damage;
+      prev.uses += 1;
+      if (isCrit) prev.crits += 1;
+    } else {
+      this.damageByMoveMap.set(key, {
+        moveId: key,
+        moveName: label,
+        element: move.element,
+        totalDamage: damage,
+        uses: 1,
+        crits: isCrit ? 1 : 0,
+      });
+    }
+  }
+
+  private buildBattleWeakKeys(): Array<{ key: string; errors: number }> {
+    return Array.from(this.battleTypoKeyCounts.entries())
+      .map(([key, errors]) => ({ key, errors }))
+      .sort((a, b) => b.errors - a.errors)
+      .slice(0, 6);
+  }
+
+  // ==================== MOVE EXECUTION, AETHER, POISE & TRAITS ====================
 
   private executeCompletedMoveCard(card: ActiveMoveCard): void {
     const now = performance.now();
@@ -1143,74 +2143,136 @@ export class BattleScene extends Phaser.Scene {
     const typoChars = [...this.currentTypoChars];
     const wordWpm = this.recordCompletedWord(card.word, elapsedMs, typoChars);
 
-    // Unlock immediately before applying results
     const completedSlot = card.slotIndex;
+    const isSynergy = Boolean(card.isSynergy);
+    const synergyCost = card.synergyCost;
+    const synergyPartnerIdx = card.synergyPartnerIndex;
+    const stickerId = card.stickerId;
     const move = card.move;
     const typedWord = card.word;
+
     this.lockTarget = null;
     this.currentTypoChars = [];
+    this.postWordGraceUntil = now + POST_WORD_GRACE_MS;
 
     if (typos === 0) {
       soundManager.playComboChime(this.cleanWordStreak);
     }
 
-    const lead = this.getActivePartyMonster();
-    const playerStats = computeMonsterStats(this.playerDef.baseStats, lead.level, lead.pristineBond);
-    const effectiveAtk = Math.round(playerStats.atk * (this.buffs.atkUpTurns > 0 ? 1.25 : 1.0));
+    // Spend Aether if Synergy Card
+    if (isSynergy && synergyCost) {
+      const afterSpend = spendAether(this.aetherPool, synergyCost);
+      if (afterSpend) {
+        this.aetherPool = afterSpend;
+      }
+      this.synergiesCast += 1;
+    }
+
+    const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
+    const target = this.getTargetEnemy();
+    const targetSlot = this.enemySlots[target.slotIndex] ?? this.enemySlots[0];
+    const leadSlot = this.squadSlots[0];
+
+    const passiveMods = this.getPassiveMods();
+    const stickerEval = evaluateMoveSticker(stickerId, typos);
+    const moveWithSticker: MoveDefinition =
+      stickerEval.bonusPower > 0
+        ? { ...move, power: move.power + stickerEval.bonusPower }
+        : move;
+
+    const effectiveAtk = Math.round(lead.atk * (this.buffs.atkUpTurns > 0 ? 1.25 : 1.0));
     const effectiveEnemyDef = move.flags.includes('ignore_def_buffs')
-      ? this.enemy.def
-      : Math.max(1, Math.round(this.enemy.def * this.buffs.enemyDefMult));
+      ? target.def
+      : Math.max(1, Math.round(target.def * this.buffs.enemyDefMult));
 
-    const flowFull = this.flow >= 100 && move.power > 0;
-    const extraMult = this.buffs.nextAtkMult;
+    const flowFull = this.flow >= 100 && moveWithSticker.power > 0;
+    const isSuperEffective =
+      getElementMultiplier(moveWithSticker.element, target.element, moveWithSticker.flags) > 1.0;
+
+    // Evaluate on_word_complete, on_clean_word, and on_synergy_cast across ALL 3 living squad members
+    const traitCtx = this.getTraitContext();
+    const triggerPayload = {
+      word: typedWord,
+      move: moveWithSticker,
+      typos,
+      wordWpm,
+      rollingWpm: this.save.stats.rollingWpm,
+      isSuperEffective,
+      isFlowCrit: flowFull,
+      isSynergy,
+      cleanWordStreak: this.cleanWordStreak,
+      cleanWordsInBattle: this.cleanWordsInBattle,
+      wordsTypedInBattle: this.wordsTyped,
+      targetStatuses: target.statuses.map((s) => s.type),
+    };
+
+    const wordAgg = evaluateTrigger('on_word_complete', traitCtx, triggerPayload);
+    const cleanAgg =
+      typos === 0 ? evaluateTrigger('on_clean_word', traitCtx, triggerPayload) : null;
+    const synAgg = isSynergy
+      ? evaluateTrigger('on_synergy_cast', traitCtx, triggerPayload)
+      : null;
+
+    let totalExtraMult =
+      this.buffs.nextAtkMult *
+      passiveMods.shieldedDamageMult *
+      stickerEval.damageMult *
+      wordAgg.damageMult *
+      (cleanAgg?.damageMult ?? 1.0) *
+      (synAgg?.damageMult ?? 1.0);
+
+    if (target.poise.isStaggered) {
+      totalExtraMult *= passiveMods.staggerDamageMult;
+    }
+
     const forceMaxSpeed = this.buffs.forceMaxSpeed;
-
     const critBonus =
       move.flags.includes('crit_15') && typos === 0 && this.cleanWordStreak >= 2;
-
     const lexidexRatio =
-      saveStore.getCaughtCount(this.save) /
-      Math.max(16, contentRegistry.listMonsters().length);
+      saveStore.getCaughtCount(this.save) / Math.max(16, contentRegistry.listMonsters().length);
 
     const dmgResult = calculateTypingDamage({
-      level: lead.level,
-      move,
-      attackerElement: this.playerDef.element,
-      defenderElement: this.enemy.element,
+      level: lead.monster.level,
+      move: moveWithSticker,
+      attackerElement: leadDef.element,
+      defenderElement: target.element,
       atk: effectiveAtk,
       def: effectiveEnemyDef,
       wordWpm,
       playerAvgWpm: this.save.stats.rollingWpm,
       typos,
       flowFull,
-      extraMult,
+      extraMult: totalExtraMult,
       typedWord,
       elapsedMs,
       cleanWordStreak: this.cleanWordStreak,
-      defenderHasStatus: this.enemy.statuses.length > 0,
-      defenderTerraShielded: this.enemy.terraShielded,
+      defenderHasStatus: target.statuses.length > 0,
+      defenderTerraShielded: target.terraShielded,
       lexidexRatio,
       forceMaxSpeedMult: forceMaxSpeed,
       critBonus,
+      speedMultMin: passiveMods.speedMultMin,
+      speedMultMax: passiveMods.speedMultMax,
     });
 
-    // Consume single-use offensive buffs when attacking
-    if (move.power > 0) {
+    // Consume offensive single-use buffs
+    if (moveWithSticker.power > 0) {
       this.buffs.nextAtkMult = 1.0;
       this.buffs.forceMaxSpeed = false;
       if (this.buffs.atkUpTurns > 0) this.buffs.atkUpTurns -= 1;
     }
 
-    // Flow consumption or gain
+    // Flow consumption / gain
     const wasFlowFull = this.flow >= 100;
     if (flowFull) {
-      this.flow = 0;
+      this.flow = clamp(wordAgg.flowCritRefund, 0, 100);
       soundManager.playSfx('flow_crit', { gain: 0.95 });
       if (move.flowGain > 0) {
         this.flow = clamp(this.flow + Math.round(move.flowGain * 100), 0, 100);
       }
     } else {
-      let flowDelta = Math.round(move.flowGain * 100);
+      let flowDelta = Math.round(move.flowGain * 100) + stickerEval.flowBonus;
       if (move.flags.includes('clean_bonus_flow') && typos === 0) flowDelta += 10;
       if (move.flags.includes('flow_surge_40')) flowDelta = Math.max(flowDelta, 40);
       this.flow = clamp(this.flow + flowDelta, 0, 100);
@@ -1218,102 +2280,241 @@ export class BattleScene extends Phaser.Scene {
         soundManager.playSfx('flow_ready', { gain: 0.9 });
       }
     }
+    this.updateFlowShimmer();
 
-    // Animate player lunge
-    this.playAttackLunge('player');
+    // Animate Lead lunge (and Partner assist lunge on Dual Synergy!)
+    this.playSquadAttackLunge(this.activeSquadIndex);
+    const partnerSlot =
+      isSynergy && synergyPartnerIdx !== undefined && synergyPartnerIdx !== this.activeSquadIndex
+        ? this.getSquadVisualSlotFor(synergyPartnerIdx)
+        : null;
+    if (isSynergy && synergyPartnerIdx !== undefined && synergyPartnerIdx !== this.activeSquadIndex) {
+      this.playSquadAttackLunge(synergyPartnerIdx);
+    }
 
-    // Deal damage & VFX
-    let toastMsg = '';
-    let toastTone: ToastTone = 'ivory';
+    // Tactile card keyswitch depress + elemental projectile streak from Lead straight into target
+    this.hud?.triggerCardFire(completedSlot);
+    if (move.power > 0) {
+      launchElementalProjectileTrail(
+        this,
+        leadSlot.x + 28,
+        leadSlot.y - 78,
+        targetSlot.x,
+        targetSlot.y - 78,
+        move.element
+      );
+    }
 
+    // Play bespoke move-specific on-screen Attack VFX & ElevenLabs SFX!
+    const partnerMember =
+      synergyPartnerIdx !== undefined ? this.squad[synergyPartnerIdx] : undefined;
+    const vfxRecipe = this.vfx?.playMoveVfx({
+      scene: this,
+      fromX: leadSlot.x + 28,
+      fromY: leadSlot.y - 78,
+      toX: targetSlot.x,
+      toY: targetSlot.y - 78,
+      move: moveWithSticker,
+      isCrit: flowFull,
+      isSuperEffective,
+      isSynergy,
+      shakeLevel: this.save.settings.screenShake ?? 'subtle',
+      partnerFrom:
+        partnerSlot && partnerMember
+          ? { x: partnerSlot.x + 24, y: partnerSlot.y - 72, element: partnerMember.element }
+          : undefined,
+    });
+    const impactTier =
+      flowFull || isSuperEffective || isSynergy
+        ? 'super'
+        : move.slot === 'Heavy Strike' || move.slot === 'Finisher'
+          ? 'heavy'
+          : 'quick';
+    if (move.power > 0) {
+      const tieredStop = applyTieredCameraJuice(
+        this,
+        impactTier,
+        this.save.settings.screenShake ?? 'subtle',
+        1
+      );
+      this.hitStopMs = Math.max(this.hitStopMs, tieredStop);
+    }
+    if (vfxRecipe) {
+      soundManager.playSfx(vfxRecipe.sfx, { gain: flowFull || isSynergy ? 1.0 : 0.9 });
+      if (vfxRecipe.hitStopMs > 0) {
+        this.hitStopMs = Math.max(this.hitStopMs, vfxRecipe.hitStopMs);
+      }
+    }
+
+    // Crisp floating speed/clean feedback above Lead monster on 0-typo words
+    if (typos === 0 && wordWpm >= 18) {
+      const cleanTag =
+        this.cleanWordStreak >= 3
+          ? `${Math.round(wordWpm)} WPM · ${this.cleanWordStreak}× STREAK!`
+          : `${Math.round(wordWpm)} WPM · CLEAN!`;
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 134, cleanTag, '#7ef7ff', 0.85);
+    }
+
+    let toastMsg = isSynergy
+      ? `✦ ${this.synergyTitle?.toUpperCase() ?? 'DUAL SYNERGY'}!`
+      : '';
+    let toastTone: ToastTone = isSynergy ? 'cyan' : 'ivory';
+
+    // Deal primary damage + Poise
+    let dealtPrimaryDamage = 0;
     if (dmgResult.damage > 0) {
-      soundManager.playElementHit(move.element);
-      this.hitStopMs = HIT_STOP_MS;
+      if (!vfxRecipe) soundManager.playElementHit(move.element);
+      this.hitStopMs = Math.max(this.hitStopMs, HIT_STOP_MS);
 
       if (dmgResult.brokeTerraArmor) {
-        this.enemy.terraShielded = false;
+        target.terraShielded = false;
         this.redrawTerraArmor();
-        this.spawnElementParticles(this.enemyBaseX, this.enemyBaseY - 76, 'Terra', 22);
-        this.spawnFloatingText(this.enemyBaseX, this.enemyBaseY - 155, 'ARMOR BROKEN!', '#ffe078');
+        this.spawnElementParticles(targetSlot.x, targetSlot.y - 74, 'Terra', 20);
+        this.spawnFloatingText(targetSlot.x, targetSlot.y - 150, 'ARMOR BROKEN!', '#ffe078');
         toastMsg = 'TERRA ARMOR SHATTERED!';
         toastTone = 'gold';
       }
 
-      const wasAboveCatchWindow =
-        !this.enemy.isBoss &&
-        this.enemy.currentHp > Math.floor(this.enemy.maxHp * CATCH_HP_THRESHOLD);
-      let nextHp = Math.max(0, this.enemy.currentHp - dmgResult.damage);
-      // Kid-friendly Quick Jab catch mercy: never leap straight from >30% HP to 0 HP on a wild Quick Jab
-      if (wasAboveCatchWindow && nextHp === 0 && move.slot === 'Quick Jab' && !flowFull) {
-        nextHp = Math.max(1, Math.floor(this.enemy.maxHp * 0.22));
-        toastMsg = `WEAKENED! TYPE "CATCH" TO BIND ${this.enemy.name.toUpperCase()}!`;
-        toastTone = 'gold';
-      }
-      this.enemy.currentHp = nextHp;
-      this.playHitReaction('enemy', flowFull || dmgResult.effectiveness === 'super');
-      this.spawnElementParticles(
-        this.enemyBaseX,
-        this.enemyBaseY - 82,
+      const finalDamage = dmgResult.damage + wordAgg.bonusDamage + (cleanAgg?.bonusDamage ?? 0);
+      dealtPrimaryDamage = finalDamage;
+      this.recordMoveDamageTelemetry(moveWithSticker, finalDamage, flowFull, isSynergy);
+      this.dealDamageToEnemy(
+        target,
+        finalDamage,
         move.element,
-        flowFull ? 24 : 16
+        flowFull,
+        dmgResult.effectiveness,
+        move.slot === 'Quick Jab'
       );
 
-      const dmgColor = flowFull
-        ? '#ffe052'
-        : dmgResult.effectiveness === 'super'
-          ? '#63f599'
-          : dmgResult.effectiveness === 'resisted'
-            ? '#b8c7d9'
-            : '#ffffff';
-      const dmgLabel = flowFull ? `CRIT -${dmgResult.damage}!` : `-${dmgResult.damage}`;
-      this.spawnFloatingText(this.enemyBaseX, this.enemyBaseY - 122, dmgLabel, dmgColor);
+      // Update most recent wordTimeline entry with exact move & damage metadata
+      const latestWord = this.wordTimeline[this.wordTimeline.length - 1];
+      if (latestWord && latestWord.word === typedWord) {
+        latestWord.moveId = moveWithSticker.id;
+        latestWord.moveName = isSynergy
+          ? this.synergyTitle || `${moveWithSticker.word.toUpperCase()} Synergy`
+          : moveWithSticker.word.toUpperCase();
+        latestWord.element = moveWithSticker.element;
+        latestWord.damage = finalDamage;
+        latestWord.isSynergy = isSynergy;
+        latestWord.isCrit = flowFull;
+      }
 
-      if (flowFull) {
-        toastMsg = `FLOW CRIT! 1.5× (${dmgResult.damage} DMG)`;
+      // Abyssal Mirror Shadow Echo on Synergy Cast
+      if (synAgg && synAgg.echoRatio > 0 && target.currentHp > 0) {
+        const echoDmg = Math.max(1, Math.round(finalDamage * synAgg.echoRatio));
+        this.dealDamageToEnemy(target, echoDmg, 'Gloom', false, 'neutral', false);
+        this.spawnFloatingText(targetSlot.x + 20, targetSlot.y - 146, `ECHO -${echoDmg}`, '#c4adff');
+      }
+
+      if (flowFull && !toastMsg) {
+        toastMsg = `FLOW CRIT! 1.5× (${finalDamage} DMG)`;
+        toastTone = 'gold';
+      } else if (!toastMsg && target.poise.isStaggered) {
+        toastMsg = `STAGGER BURST! (${finalDamage} DMG)`;
         toastTone = 'gold';
       } else if (!toastMsg && dmgResult.effectiveness === 'super') {
-        toastMsg = `SUPER EFFECTIVE! (${dmgResult.damage} DMG)`;
+        toastMsg = `SUPER EFFECTIVE! (${finalDamage} DMG)`;
         toastTone = 'emerald';
       } else if (!toastMsg && dmgResult.effectiveness === 'resisted') {
         toastMsg = 'RESISTED... TRY ANOTHER ELEMENT!';
         toastTone = 'cyan';
       }
+
+      // Apply Poise damage if target survived
+      if (target.currentHp > 0) {
+        const basePoise =
+          (move.poiseDamage ?? 1) +
+          stickerEval.bonusPoise +
+          passiveMods.shieldedPoiseBonus +
+          wordAgg.bonusPoise +
+          (cleanAgg?.bonusPoise ?? 0);
+        const cleanHeavyBurst = typos === 0 && move.slot === 'Heavy Strike';
+        this.applyPoiseToEnemy(target, basePoise, isSuperEffective, cleanHeavyBurst);
+      }
     }
 
-    // Apply move status effects & utility flags
-    const effectNote = this.applyMoveEffects(move, typos, dmgResult.damage);
+    // Track support/buff move usage in timeline even when power === 0
+    if (dealtPrimaryDamage === 0) {
+      const latestWord = this.wordTimeline[this.wordTimeline.length - 1];
+      if (latestWord && latestWord.word === typedWord) {
+        latestWord.moveId = moveWithSticker.id;
+        latestWord.moveName = moveWithSticker.word.toUpperCase();
+        latestWord.element = moveWithSticker.element;
+        latestWord.isSynergy = isSynergy;
+      }
+    }
+
+    // Generate Shared Elemental Aether (standard moves; +1 Wild on clean above rolling WPM)
+    if (!isSynergy) {
+      const baseGen = Math.max(0, move.aetherGen ?? 1);
+      const genAmount = typos === 0 ? baseGen + stickerEval.bonusAether : Math.max(0, baseGen - 1);
+      if (genAmount > 0) {
+        const aetherEl: AetherElement =
+          move.element === 'Universal' || move.element === 'Neutral'
+            ? leadDef.element
+            : move.element;
+        this.grantAether(aetherEl, genAmount, leadSlot.x, leadSlot.y - 76);
+      }
+      if (typos === 0 && wordWpm >= this.save.stats.rollingWpm) {
+        this.grantAether('Wild', 1, leadSlot.x, leadSlot.y - 96);
+      }
+    }
+
+    // Apply move effects, sticker status, & trait/relic aggregates
+    const effectNote = this.applyMoveEffects(
+      move,
+      typos,
+      dmgResult.damage,
+      target,
+      stickerEval.statusApply
+    );
     if (effectNote && !toastMsg) {
       toastMsg = effectNote.message;
       toastTone = effectNote.tone;
     }
 
+    this.applyAggregateToBattle(wordAgg, true);
+    if (cleanAgg) this.applyAggregateToBattle(cleanAgg, true);
+    if (synAgg) this.applyAggregateToBattle(synAgg, true, synergyPartnerIdx);
+
     if (toastMsg) {
       this.hud?.showToast(toastMsg, toastTone, 1450);
     }
 
-    // Check enemy defeat
-    if (this.enemy.currentHp <= 0) {
-      this.handleVictory('won');
+    // Check enemy defeats
+    if (this.checkAndHandleEnemyDefeats()) {
       return;
     }
 
-    // Refresh completed card & surface signature Finisher if Flow just hit 100%
-    this.refreshCard(completedSlot);
+    // Refresh completed card & Synergy slot
+    if (completedSlot === 3) {
+      this.cards.splice(3, 1);
+    } else {
+      this.refreshCard(completedSlot);
+    }
     if (!wasFlowFull && this.flow >= 100 && completedSlot !== 2) {
-      const leadMoves = contentRegistry.getMovesForMonster(lead.monsterId, lead.moves);
+      const leadMoves = contentRegistry.getMovesForMonster(lead.monster.monsterId, lead.monster.moves);
       if (leadMoves.some((m) => m.slot === 'Finisher')) {
         this.refreshCard(2);
       }
     }
+    this.syncSynergyCard();
+
     if (this.isCatchAvailable()) {
       this.clearCaptureKeyCollision();
     }
 
-    // Cozy Mode: advance enemy calmly once per completed player word
+    // Cozy Mode: calm turn progression on completed word
     if (this.save.settings.cozyMode) {
+      for (const enemy of this.enemies) {
+        if (enemy.currentHp > 0 && enemy.poise.isStaggered) {
+          const ticked = tickStagger(enemy.poise, 1.5);
+          enemy.poise = ticked.poise;
+        }
+      }
       this.processStatusTick();
-      if (this.enemy.currentHp <= 0) {
-        this.handleVictory('won');
+      if (this.checkAndHandleEnemyDefeats()) {
         return;
       }
       this.advanceCozyEnemyTurn();
@@ -1322,70 +2523,433 @@ export class BattleScene extends Phaser.Scene {
     this.syncHud();
   }
 
+  private dealDamageToEnemy(
+    enemy: BattleEnemyState,
+    amount: number,
+    element: ElementType | 'Universal' | 'Neutral',
+    isCrit: boolean,
+    effectiveness: 'super' | 'neutral' | 'resisted',
+    allowQuickJabCatchMercy: boolean
+  ): void {
+    if (enemy.currentHp <= 0 || amount <= 0) return;
+    const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
+    const threshold = this.getCatchThresholdFor(enemy);
+    const wasAboveCatchWindow =
+      this.initPayload.mode !== 'boss' &&
+      !enemy.isBoss &&
+      enemy.currentHp > Math.floor(enemy.maxHp * threshold);
+
+    let nextHp = Math.max(0, enemy.currentHp - Math.max(1, Math.floor(amount)));
+    if (allowQuickJabCatchMercy && wasAboveCatchWindow && nextHp === 0 && !isCrit) {
+      nextHp = Math.max(1, Math.floor(enemy.maxHp * 0.22));
+      this.hud?.showToast(
+        `WEAKENED! TYPE "CATCH" TO BIND ${enemy.name.toUpperCase()}!`,
+        'gold',
+        1450
+      );
+    }
+    this.totalDamageDealt += Math.max(1, Math.floor(amount));
+    enemy.currentHp = nextHp;
+
+    this.playEnemyHitReaction(enemy.slotIndex, isCrit || effectiveness === 'super');
+    this.spawnElementParticles(slot.x, slot.y - 80, element, isCrit ? 22 : 14);
+
+    const dmgColor = isCrit
+      ? '#ffe052'
+      : effectiveness === 'super'
+        ? '#63f599'
+        : effectiveness === 'resisted'
+          ? '#b8c7d9'
+          : '#ffffff';
+    const dmgLabel = isCrit ? `CRIT -${amount}!` : effectiveness === 'super' ? `-${amount}!` : `-${amount}`;
+    const popScale = isCrit ? 1.32 : effectiveness === 'super' ? 1.15 : effectiveness === 'resisted' ? 0.9 : 1.0;
+    this.spawnFloatingText(slot.x, slot.y - 118, dmgLabel, dmgColor, popScale);
+
+    // Mid-Battle Last-Ace Cut-In when a Trainer/Scribe Master's final Ace crosses <= 50% HP
+    if (
+      this.trainer &&
+      this.trainerQueue.length === 0 &&
+      enemy.currentHp > 0 &&
+      enemy.currentHp <= Math.ceil(enemy.maxHp * 0.5)
+    ) {
+      this.cinematic?.triggerAceCutInIfNeeded(true);
+    }
+  }
+
+  private applyPoiseToEnemy(
+    enemy: BattleEnemyState,
+    baseAmount: number,
+    isSuperEffective: boolean,
+    cleanHeavyBurst: boolean
+  ): void {
+    if (enemy.currentHp <= 0 || enemy.poise.isStaggered) return;
+    const res = applyPoiseDamage(
+      enemy.poise,
+      baseAmount,
+      isSuperEffective,
+      cleanHeavyBurst,
+      DEFAULT_STAGGER_DURATION_SEC
+    );
+    enemy.poise = res.poise;
+
+    if (res.cracked <= 0) return;
+
+    const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
+    this.spawnFloatingText(slot.x, slot.y - 146, `POISE -${res.cracked}`, '#ffe078');
+
+    const crackAgg = evaluateTrigger('on_poise_crack', this.getTraitContext(), {
+      targetStatuses: enemy.statuses.map((s) => s.type),
+    });
+    this.applyAggregateToBattle(crackAgg, true);
+
+    if (res.triggeredStagger) {
+      this.handleStaggerBreak(enemy);
+    }
+  }
+
+  private handleStaggerBreak(enemy: BattleEnemyState): void {
+    const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
+
+    // Cancel any active enemy parry/attack from this enemy immediately
+    enemy.attackChargeMs = 0;
+    if (this.parry?.active && this.parry.attackerIndex === enemy.slotIndex) {
+      const wasLockedParry = this.lockTarget?.kind === 'parry';
+      this.parry = null;
+      if (wasLockedParry) {
+        this.lockTarget = null;
+        this.currentTypoChars = [];
+      }
+      this.safeAudioHook('setBattleDucking', false);
+    }
+
+    const stagAgg = evaluateTrigger('on_stagger_break', this.getTraitContext(), {
+      targetStatuses: enemy.statuses.map((s) => s.type),
+    });
+    if (stagAgg.extendStaggerSec > 0) {
+      enemy.poise.staggerRemainingSec = Number(
+        (enemy.poise.staggerRemainingSec + stagAgg.extendStaggerSec).toFixed(2)
+      );
+    }
+    if (stagAgg.staggerBurnBurstRatio > 0 && this.hasStatus(enemy.statuses, 'Burn')) {
+      const burstDmg = Math.max(4, Math.round(enemy.maxHp * stagAgg.staggerBurnBurstRatio));
+      this.dealDamageToEnemy(enemy, burstDmg, 'Ember', true, 'super', false);
+      this.spawnFloatingText(slot.x, slot.y - 165, `PYRE BURST -${burstDmg}!`, '#ff944d');
+    }
+    this.applyAggregateToBattle(stagAgg, true);
+
+    this.staggersTriggered += 1;
+    this.save.stats.staggersTriggered = (this.save.stats.staggersTriggered ?? 0) + 1;
+
+    this.playStaggerBreakSfx();
+    const staggerStop = applyTieredCameraJuice(
+      this,
+      'stagger',
+      this.save.settings.screenShake ?? 'subtle',
+      1
+    );
+    this.hitStopMs = Math.max(this.hitStopMs, staggerStop);
+    this.vfx?.playStaggerBreakVfx(slot.x, slot.y - 82);
+    this.spawnElementParticles(slot.x, slot.y - 82, 'Wild', 24);
+    this.spawnFloatingText(slot.x, slot.y - 140, '★ STAGGERED! 1.5x DMG', '#ffe666', 1.28);
+    this.hud?.showToast(
+      `✦ STAGGER BREAK ON ${enemy.name.toUpperCase()}! (${enemy.poise.staggerRemainingSec.toFixed(1)}s)`,
+      'gold',
+      1650
+    );
+
+    emitMilestone('stagger_break', {
+      enemyId: enemy.monsterId,
+      enemyName: enemy.name,
+      actIndex: this.initPayload.actIndex ?? 1,
+      nodeId: this.initPayload.nodeId,
+    });
+  }
+
+  private grantAether(
+    element: AetherElement,
+    amount: number,
+    fromX?: number,
+    fromY?: number
+  ): void {
+    const safeAmt = Math.max(0, Math.floor(amount));
+    if (safeAmt <= 0) return;
+
+    const before = this.aetherGainTotals[element] ?? 0;
+    this.aetherPool = addAether(this.aetherPool, element, safeAmt);
+    const after = before + safeAmt;
+    this.aetherGainTotals[element] = after;
+
+    // Pooled Aether orb flying toward top-center Aether bar
+    if (fromX !== undefined && fromY !== undefined) {
+      this.spawnAetherOrb(fromX, fromY, element);
+    }
+
+    const gainAgg = evaluateTrigger('on_aether_gain', this.getTraitContext(), {
+      aetherElement: element,
+      aetherGainedAmount: safeAmt,
+      aetherGainedTotalBefore: before,
+      aetherGainedTotalAfter: after,
+    });
+    if (gainAgg.flowBonus > 0) {
+      this.flow = clamp(this.flow + gainAgg.flowBonus, 0, 100);
+      this.updateFlowShimmer();
+    }
+    if (gainAgg.aoeDamage > 0) {
+      this.dealAoeDamageToEnemies(gainAgg.aoeDamage, element === 'Wild' ? 'Neutral' : element);
+    }
+  }
+
+  private applyAggregateToBattle(
+    agg: TriggerEffectAggregate,
+    allowSecondaryDamage: boolean,
+    synergyPartnerIdx?: number
+  ): void {
+    const lead = this.getLeadMember();
+    const leadSlot = this.squadSlots[0];
+    const target = this.getTargetEnemy();
+
+    // Aether gains
+    for (const [el, amt] of Object.entries(agg.aetherGains)) {
+      if (typeof amt === 'number' && amt > 0) {
+        this.grantAether(el as AetherElement, amt, leadSlot.x, leadSlot.y - 84);
+      }
+    }
+
+    // Flow
+    if (agg.setFlowFull) {
+      this.flow = 100;
+      soundManager.playSfx('flow_ready');
+      this.updateFlowShimmer();
+    } else if (agg.flowBonus > 0) {
+      const wasFull = this.flow >= 100;
+      this.flow = clamp(this.flow + agg.flowBonus, 0, 100);
+      if (!wasFull && this.flow >= 100) soundManager.playSfx('flow_ready');
+      this.updateFlowShimmer();
+    }
+
+    // Next word multiplier
+    if (agg.nextWordMult > 1.0) {
+      this.buffs.nextAtkMult = Math.max(this.buffs.nextAtkMult, agg.nextWordMult);
+    }
+
+    // Shields
+    if (agg.shieldLeadRatio > 0) {
+      const gain = Math.max(3, Math.round(lead.monster.maxHp * agg.shieldLeadRatio));
+      lead.shieldHp += gain;
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 135, `+${gain} SHIELD`, '#6ceeff');
+    }
+    if (agg.shieldSquadRatio > 0) {
+      for (const m of this.squad) {
+        if (m.monster.currentHp <= 0) continue;
+        m.shieldHp += Math.max(3, Math.round(m.monster.maxHp * agg.shieldSquadRatio));
+      }
+    }
+
+    // Heals & Ink Blot cleanses
+    if (agg.healLeadRatio > 0 && lead.monster.currentHp > 0) {
+      const heal = Math.max(1, Math.round(lead.monster.maxHp * agg.healLeadRatio));
+      lead.monster.currentHp = Math.min(getEffectiveMaxHp(lead.monster), lead.monster.currentHp + heal);
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 122, `+${heal} HP`, '#5ef59b');
+    }
+    if (agg.drainRatio > 0 && lead.monster.currentHp > 0) {
+      const heal = Math.max(1, Math.round(lead.monster.maxHp * agg.drainRatio));
+      lead.monster.currentHp = Math.min(getEffectiveMaxHp(lead.monster), lead.monster.currentHp + heal);
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 122, `+${heal} HP`, '#c4adff');
+    }
+    if (agg.healLowestRatio > 0) {
+      const living = this.squad.filter((m) => m.monster.currentHp > 0);
+      living.sort(
+        (a, b) =>
+          a.monster.currentHp / Math.max(1, a.monster.maxHp) -
+          b.monster.currentHp / Math.max(1, b.monster.maxHp)
+      );
+      const lowest = living[0];
+      if (lowest) {
+        const heal = Math.max(1, Math.round(lowest.monster.maxHp * agg.healLowestRatio));
+        lowest.monster.currentHp = Math.min(
+          getEffectiveMaxHp(lowest.monster),
+          lowest.monster.currentHp + heal
+        );
+      }
+    }
+    if (agg.healSquadRatio > 0) {
+      for (const m of this.squad) {
+        if (m.monster.currentHp <= 0) continue;
+        const heal = Math.max(1, Math.round(m.monster.maxHp * agg.healSquadRatio));
+        m.monster.currentHp = Math.min(getEffectiveMaxHp(m.monster), m.monster.currentHp + heal);
+      }
+    }
+    if (agg.healCastersRatio > 0) {
+      const casterIdxs = new Set<number>([this.activeSquadIndex]);
+      if (synergyPartnerIdx !== undefined) casterIdxs.add(synergyPartnerIdx);
+      for (const idx of casterIdxs) {
+        const m = this.squad[idx];
+        if (!m || m.monster.currentHp <= 0) continue;
+        const heal = Math.max(1, Math.round(m.monster.maxHp * agg.healCastersRatio));
+        m.monster.currentHp = Math.min(getEffectiveMaxHp(m.monster), m.monster.currentHp + heal);
+      }
+    }
+    if (agg.cleanseBlotRatio > 0) {
+      const res = cleanseInkBlot(lead.monster, agg.cleanseBlotRatio);
+      lead.inkBlot.corruptedHp = res.totalBlot;
+    }
+    if (agg.cleanseSquadBlotRatio > 0) {
+      for (const m of this.squad) {
+        const res = cleanseInkBlot(m.monster, agg.cleanseSquadBlotRatio);
+        m.inkBlot.corruptedHp = res.totalBlot;
+      }
+    }
+    if (agg.cleanseStatuses) {
+      for (const m of this.squad) {
+        m.statuses = m.statuses.filter((s) => s.type === 'Guard');
+      }
+    }
+
+    // Enemy delays, pushbacks, statuses, and AoE/Arc/Pulse damage
+    if (agg.pushBackSec > 0 && target && target.currentHp > 0) {
+      target.attackChargeMs = Math.max(0, target.attackChargeMs - Math.round(agg.pushBackSec * 1000));
+    }
+    if (agg.delayAllSec > 0) {
+      const ms = Math.round(agg.delayAllSec * 1000);
+      for (const e of this.enemies) {
+        if (e.currentHp > 0) e.attackChargeMs = Math.max(0, e.attackChargeMs - ms);
+      }
+    }
+    if (agg.extendBurnTicks > 0 && target && target.currentHp > 0) {
+      const burn = target.statuses.find((s) => s.type === 'Burn');
+      if (burn) burn.remainingTicks += agg.extendBurnTicks;
+    }
+    if (agg.applyAllStatus) {
+      for (const e of this.enemies) {
+        if (e.currentHp <= 0) continue;
+        this.applyStatus(e.statuses, agg.applyAllStatus, 3);
+      }
+    }
+    if (agg.aoePoise > 0) {
+      for (const e of this.enemies) {
+        if (e.currentHp > 0) this.applyPoiseToEnemy(e, agg.aoePoise, false, false);
+      }
+    }
+
+    if (allowSecondaryDamage) {
+      if (agg.aoeDamage > 0) {
+        this.dealAoeDamageToEnemies(agg.aoeDamage, 'Neutral');
+      }
+      if (agg.arcDamage > 0) {
+        const secondary =
+          this.enemies.find((e) => e.currentHp > 0 && e.slotIndex !== target.slotIndex) ?? target;
+        if (secondary && secondary.currentHp > 0) {
+          this.dealDamageToEnemy(secondary, agg.arcDamage, agg.arcElement, false, 'neutral', false);
+        }
+      }
+      if (agg.pulseDamage > 0 && target && target.currentHp > 0) {
+        this.dealDamageToEnemy(target, agg.pulseDamage, 'Neutral', false, 'neutral', false);
+        if (agg.pulsePoise > 0 && target.currentHp > 0) {
+          this.applyPoiseToEnemy(target, agg.pulsePoise, false, false);
+        }
+      }
+    }
+  }
+
+  private dealAoeDamageToEnemies(
+    amount: number,
+    element: ElementType | 'Universal' | 'Neutral'
+  ): void {
+    for (const enemy of this.enemies) {
+      if (enemy.currentHp <= 0) continue;
+      this.dealDamageToEnemy(enemy, amount, element, false, 'neutral', false);
+    }
+  }
+
   private advanceCozyEnemyTurn(): void {
     if (this.parry?.active) return;
-    if (this.enemy.stunMs > 0) {
-      this.enemy.stunMs = 0;
-      this.enemy.attackChargeMs = 0;
+    const readyEnemy = this.enemies.find(
+      (e) => e.currentHp > 0 && !e.poise.isStaggered && e.stunMs <= 0
+    );
+    if (!readyEnemy) {
+      for (const e of this.enemies) {
+        if (e.stunMs > 0) e.stunMs = 0;
+      }
       return;
     }
     this.cozyTurnCounter += 1;
     if (this.cozyTurnCounter % 2 === 0) {
-      this.enemy.attackChargeMs = 0;
-      this.triggerEnemyParryTelegraph();
+      readyEnemy.attackChargeMs = 0;
+      this.triggerEnemyParryTelegraph(readyEnemy.slotIndex);
     } else {
-      this.enemy.attackChargeMs = Math.round(this.enemy.attackIntervalMs * 0.55);
+      readyEnemy.attackChargeMs = Math.round(readyEnemy.attackIntervalMs * 0.55);
     }
   }
 
   private applyMoveEffects(
     move: MoveDefinition,
     typos: number,
-    damageDealt: number
+    damageDealt: number,
+    target: BattleEnemyState,
+    stickerStatus: Exclude<StatusEffect, 'None'> | null
   ): { message: string; tone: ToastTone } | null {
     const flags = move.flags ?? [];
-    const lead = this.getActivePartyMonster();
+    const lead = this.getLeadMember();
+    const leadSlot = this.squadSlots[0];
+    const targetSlot = this.enemySlots[target.slotIndex] ?? this.enemySlots[0];
     let note: { message: string; tone: ToastTone } | null = null;
 
-    // Status application
+    const statusesToApply: Array<Exclude<StatusEffect, 'None'>> = [];
     if (move.status !== 'None') {
       const guaranteed = flags.includes('guaranteed_status') || move.slot === 'Skill';
       let apply = guaranteed;
       if (flags.includes('burn_chance_15')) apply = Math.random() < 0.15;
       if (flags.includes('burn_chance_25')) apply = Math.random() < 0.25;
+      if (apply) statusesToApply.push(move.status);
+    }
+    if (stickerStatus && !statusesToApply.includes(stickerStatus)) {
+      statusesToApply.push(stickerStatus);
+    }
 
-      if (apply) {
-        if (move.status === 'Guard') {
-          this.applyStatus(this.playerStatuses, 'Guard', 2);
-          soundManager.playSfx('status_guard');
-          this.spawnFloatingText(this.playerBaseX, this.playerBaseY - 125, 'GUARD +35% DEF', '#7ee38c');
-          note = { message: 'GUARD ACTIVE (+35% DEF FOR 2 HITS)!', tone: 'emerald' };
-        } else if (move.status === 'Jolt') {
-          this.enemy.attackChargeMs = Math.max(0, this.enemy.attackChargeMs - 1500);
-          this.applyStatus(this.enemy.statuses, 'Jolt', 1);
-          soundManager.playSfx('status_jolt');
-          this.spawnFloatingText(this.enemyBaseX, this.enemyBaseY - 148, 'JOLT -1.5s!', '#ffe04d');
-          note = { message: 'JOLTED! ENEMY BAR PUSHED BACK 1.5s!', tone: 'gold' };
-        } else {
-          this.applyStatus(this.enemy.statuses, move.status, 3);
-          const sfxMap: Record<string, 'status_burn' | 'status_soak' | 'status_mist'> = {
-            Burn: 'status_burn',
-            Soak: 'status_soak',
-            Mist: 'status_mist',
-          };
-          const sfx = sfxMap[move.status];
-          if (sfx) soundManager.playSfx(sfx);
-          note = {
-            message:
-              move.status === 'Burn'
-                ? `${this.enemy.name.toUpperCase()} IS BURNED!`
-                : move.status === 'Soak'
-                  ? `SOAKED! ENEMY SLOWED -20%!`
-                  : `MIST! ENEMY SLOWED -15%!`,
-            tone: move.status === 'Burn' ? 'gold' : move.status === 'Soak' ? 'cyan' : 'violet',
-          };
-        }
+    for (const st of statusesToApply) {
+      if (st === 'Guard') {
+        this.applyStatus(lead.statuses, 'Guard', 2);
+        soundManager.playSfx('status_guard');
+        this.spawnFloatingText(leadSlot.x, leadSlot.y - 125, 'GUARD +35% DEF', '#7ee38c');
+        note = { message: 'GUARD ACTIVE (+35% DEF FOR 2 HITS)!', tone: 'emerald' };
+      } else if (st === 'Jolt') {
+        target.attackChargeMs = Math.max(0, target.attackChargeMs - 1500);
+        this.applyStatus(target.statuses, 'Jolt', 1);
+        soundManager.playSfx('status_jolt');
+        this.spawnFloatingText(targetSlot.x, targetSlot.y - 148, 'JOLT -1.5s!', '#ffe04d');
+        note = { message: 'JOLTED! ENEMY BAR PUSHED BACK 1.5s!', tone: 'gold' };
+      } else {
+        this.applyStatus(target.statuses, st, 3);
+        const sfxMap: Record<string, 'status_burn' | 'status_soak' | 'status_mist'> = {
+          Burn: 'status_burn',
+          Soak: 'status_soak',
+          Mist: 'status_mist',
+        };
+        const sfx = sfxMap[st];
+        if (sfx) soundManager.playSfx(sfx);
+        note = {
+          message:
+            st === 'Burn'
+              ? `${target.name.toUpperCase()} IS BURNED!`
+              : st === 'Soak'
+                ? 'SOAKED! ENEMY SLOWED -20%!'
+                : 'MIST! ENEMY SLOWED -15%!',
+          tone: st === 'Burn' ? 'gold' : st === 'Soak' ? 'cyan' : 'violet',
+        };
       }
+
+      // Fire on_status_apply across all 3 squad members
+      const stAgg = evaluateTrigger('on_status_apply', this.getTraitContext(), {
+        appliedStatus: st,
+        targetStatuses: target.statuses.map((s) => s.type),
+      });
+      if (stAgg.bonusDamage > 0 && target.currentHp > 0) {
+        this.dealDamageToEnemy(target, stAgg.bonusDamage, 'Ember', false, 'neutral', false);
+      }
+      if (stAgg.bonusPoise > 0 && target.currentHp > 0) {
+        this.applyPoiseToEnemy(target, stAgg.bonusPoise, false, false);
+      }
+      this.applyAggregateToBattle(stAgg, true);
     }
 
     // Pushback / delay / stun flags
@@ -1399,24 +2963,23 @@ export class BattleScene extends Phaser.Scene {
     ];
     for (const [flag, ms] of pushbackMap) {
       if (flags.includes(flag) && move.status !== 'Jolt') {
-        this.enemy.attackChargeMs = Math.max(0, this.enemy.attackChargeMs - ms);
+        target.attackChargeMs = Math.max(0, target.attackChargeMs - ms);
         note = note ?? { message: `PUSHED ENEMY BACK ${(ms / 1000).toFixed(1)}s!`, tone: 'cyan' };
       }
     }
     if (flags.includes('slow_bar_10')) {
-      this.enemy.attackChargeMs = Math.max(0, this.enemy.attackChargeMs - this.enemy.attackIntervalMs * 0.1);
+      target.attackChargeMs = Math.max(0, target.attackChargeMs - target.attackIntervalMs * 0.1);
     }
     if (flags.includes('shake_enemy_bar')) {
-      this.enemy.attackChargeMs = Math.max(0, this.enemy.attackChargeMs - 900);
+      target.attackChargeMs = Math.max(0, target.attackChargeMs - 900);
     }
-
     if (flags.includes('stun_2000') || flags.includes('freeze_2000')) {
-      this.enemy.stunMs = Math.max(this.enemy.stunMs, 2000);
+      target.stunMs = Math.max(target.stunMs, 2000);
       note = { message: 'ENEMY FROZEN FOR 2.0s!', tone: 'cyan' };
     } else if (flags.includes('stun_1000')) {
-      this.enemy.stunMs = Math.max(this.enemy.stunMs, 1000);
+      target.stunMs = Math.max(target.stunMs, 1000);
     } else if (flags.includes('stun_500')) {
-      this.enemy.stunMs = Math.max(this.enemy.stunMs, 500);
+      target.stunMs = Math.max(target.stunMs, 500);
     }
 
     // Self buffs & heals
@@ -1432,50 +2995,44 @@ export class BattleScene extends Phaser.Scene {
       this.buffs.forceMaxSpeed = true;
       note = { message: 'POLARIS LOCK! MAX SPEED MULT NEXT!', tone: 'cyan' };
     }
-    if (flags.includes('self_def_up_10')) {
-      this.buffs.defUpTurns = 1;
-    }
-    if (flags.includes('self_spd_up_20')) {
-      this.buffs.spdUpTurns = 2;
-    }
-    if (flags.includes('absorb_20')) {
-      this.buffs.absorbRatio = Math.max(this.buffs.absorbRatio, 0.2);
-    }
-    if (flags.includes('halve_next_hit')) {
-      this.buffs.absorbRatio = Math.max(this.buffs.absorbRatio, 0.5);
-    }
-    if (flags.includes('reflect_25')) {
-      this.buffs.reflectRatio = Math.max(this.buffs.reflectRatio, 0.25);
-    }
+    if (flags.includes('self_def_up_10')) this.buffs.defUpTurns = 1;
+    if (flags.includes('self_spd_up_20')) this.buffs.spdUpTurns = 2;
+    if (flags.includes('absorb_20')) this.buffs.absorbRatio = Math.max(this.buffs.absorbRatio, 0.2);
+    if (flags.includes('halve_next_hit')) this.buffs.absorbRatio = Math.max(this.buffs.absorbRatio, 0.5);
+    if (flags.includes('reflect_25')) this.buffs.reflectRatio = Math.max(this.buffs.reflectRatio, 0.25);
     if (flags.includes('shield_10')) {
-      this.buffs.shieldHp += Math.max(4, Math.round(lead.maxHp * 0.1));
+      lead.shieldHp += Math.max(4, Math.round(lead.monster.maxHp * 0.1));
     }
     if (flags.includes('clean_evade_next') && typos === 0) {
       this.buffs.evadeNext = true;
       note = { message: 'PHANTOM STEP! NEXT HIT EVADED!', tone: 'violet' };
     }
 
-    // Heals
     let healAmount = 0;
-    if (flags.includes('heal_30')) healAmount += Math.round(lead.maxHp * 0.3);
-    if (flags.includes('heal_20')) healAmount += Math.round(lead.maxHp * 0.2);
-    if (flags.includes('heal_on_hit_25')) healAmount += Math.round(lead.maxHp * 0.25);
-    if (flags.includes('clean_heal_15') && typos === 0) healAmount += Math.round(lead.maxHp * 0.15);
-    if (flags.includes('lifesteal_25') && damageDealt > 0) healAmount += Math.max(1, Math.round(damageDealt * 0.25));
-
+    if (flags.includes('heal_30')) healAmount += Math.round(lead.monster.maxHp * 0.3);
+    if (flags.includes('heal_20')) healAmount += Math.round(lead.monster.maxHp * 0.2);
+    if (flags.includes('heal_on_hit_25')) healAmount += Math.round(lead.monster.maxHp * 0.25);
+    if (flags.includes('clean_heal_15') && typos === 0) {
+      healAmount += Math.round(lead.monster.maxHp * 0.15);
+    }
+    if (flags.includes('lifesteal_25') && damageDealt > 0) {
+      healAmount += Math.max(1, Math.round(damageDealt * 0.25));
+    }
     if (healAmount > 0) {
-      lead.currentHp = Math.min(lead.maxHp, lead.currentHp + healAmount);
-      this.spawnFloatingText(this.playerBaseX, this.playerBaseY - 125, `+${healAmount} HP`, '#5ef59b');
+      lead.monster.currentHp = Math.min(
+        getEffectiveMaxHp(lead.monster),
+        lead.monster.currentHp + healAmount
+      );
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 125, `+${healAmount} HP`, '#5ef59b');
       note = note ?? { message: `RESTORED +${healAmount} HP!`, tone: 'emerald' };
     }
 
-    // Cleanses & debuffs
     if (flags.includes('cleanse_all')) {
-      this.playerStatuses = this.playerStatuses.filter((s) => s.type === 'Guard');
+      lead.statuses = lead.statuses.filter((s) => s.type === 'Guard');
       note = { message: 'STATUSES CLEANSED!', tone: 'emerald' };
     } else if (flags.includes('clean_cleanse_1') && typos === 0) {
-      const idx = this.playerStatuses.findIndex((s) => s.type !== 'Guard');
-      if (idx >= 0) this.playerStatuses.splice(idx, 1);
+      const idx = lead.statuses.findIndex((s) => s.type !== 'Guard');
+      if (idx >= 0) lead.statuses.splice(idx, 1);
     }
     if (flags.includes('enemy_def_down_10')) {
       this.buffs.enemyDefMult = Math.max(0.7, this.buffs.enemyDefMult * 0.9);
@@ -1485,163 +3042,458 @@ export class BattleScene extends Phaser.Scene {
     }
     if (flags.includes('enemy_spd_down_10')) {
       this.buffs.enemySpdMult = Math.max(0.7, this.buffs.enemySpdMult * 0.9);
-      this.recomputeEnemyInterval();
+      this.recomputeEnemyIntervals();
     }
     if (flags.includes('enemy_spd_down_15')) {
       this.buffs.enemySpdMult = Math.max(0.65, this.buffs.enemySpdMult * 0.85);
-      this.recomputeEnemyInterval();
+      this.recomputeEnemyIntervals();
     }
     if (flags.includes('brief_blind')) {
-      this.applyStatus(this.enemy.statuses, 'Mist', 1);
+      this.applyStatus(target.statuses, 'Mist', 1);
     }
 
     return note;
   }
+
+  private checkAndHandleEnemyDefeats(): boolean {
+    let anyDefeatedNow = false;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const enemy = this.enemies[i];
+      const sprite = this.enemySprites[i];
+      if (enemy.currentHp <= 0 && sprite && sprite.active && sprite.alpha > 0.05) {
+        anyDefeatedNow = true;
+        const tween = this.enemyIdleTweens[i];
+        if (tween) {
+          tween.stop();
+          this.enemyIdleTweens[i] = null;
+        }
+        this.setSpritePose(sprite, 'hit');
+        const koSlot = this.enemySlots[i] ?? this.enemySlots[0];
+        this.vfx?.playKoFinishVfx(koSlot.x, koSlot.y - 76, enemy.element);
+        soundManager.playSfx('vfx_ko_finish', { gain: 0.95 });
+        this.tweens.add({
+          targets: sprite,
+          alpha: 0,
+          y: sprite.y + 22,
+          scaleX: sprite.scaleX * 0.72,
+          scaleY: sprite.scaleY * 1.18,
+          duration: 420,
+          ease: 'Quad.easeIn',
+        });
+
+        // Cancel parry if defeated enemy was the attacker
+        if (this.parry?.active && this.parry.attackerIndex === i) {
+          this.parry = null;
+          if (this.lockTarget?.kind === 'parry') this.lockTarget = null;
+          this.safeAudioHook('setBattleDucking', false);
+        }
+
+        // Fire on_enemy_defeat traits
+        const defeatAgg = evaluateTrigger('on_enemy_defeat', this.getTraitContext(), {});
+        this.applyAggregateToBattle(defeatAgg, false);
+      }
+    }
+
+    const livingIdx = this.enemies.findIndex((e) => e.currentHp > 0);
+    if (livingIdx < 0) {
+      // Multi-Monster Trainer / Scribe Master sequential Lexi-Prism send-out!
+      if (this.trainer && this.trainerQueue.length > 0) {
+        this.trainerDefeatedCount += 1;
+        this.sendOutNextTrainerMonster();
+        return true;
+      }
+      if (this.trainer) {
+        this.trainerDefeatedCount = this.trainerTotalParty;
+      }
+      const outcome = this.lastCaughtMonster ? 'caught' : 'won';
+      this.handleVictory(
+        outcome,
+        this.lastCaughtMonster,
+        this.lastCaughtPristine,
+        this.lastCaughtAddedTo
+      );
+      return true;
+    }
+
+    if (anyDefeatedNow) {
+      if (this.enemies[this.targetEnemyIndex]?.currentHp <= 0) {
+        this.targetEnemyIndex = livingIdx;
+        this.refreshCardBadgesForTarget();
+      }
+      this.recomputeEnemyIntervals();
+      this.redrawTerraArmor();
+      this.redrawTargetReticle();
+    }
+    return false;
+  }
+
+  private sendOutNextTrainerMonster(): void {
+    const nextSpec = this.trainerQueue.shift();
+    if (!nextSpec || !this.trainer) return;
+
+    const nextDef =
+      contentRegistry.getMonster(nextSpec.monsterId) ??
+      contentRegistry.getMonster('gk_010') ??
+      contentRegistry.listMonsters()[0];
+    saveStore.registerLexidexSeen(this.save, nextDef.id);
+
+    const isBossAce = this.trainer.rank === 'scribe_boss' && Boolean(nextSpec.isAce);
+    const nextLvl = Math.max(1, Math.min(30, nextSpec.level || this.initPayload.enemyLevel));
+    const nextEnemy = this.buildEnemyState(nextDef, nextLvl, 0, isBossAce, false);
+    this.enemies = [nextEnemy];
+    this.targetEnemyIndex = 0;
+
+    // Clean up old defeated sprite cleanly
+    const oldSprite = this.enemySprites[0];
+    if (oldSprite) {
+      this.tweens.killTweensOf(oldSprite);
+      oldSprite.destroy();
+    }
+    const oldTween = this.enemyIdleTweens[0];
+    if (oldTween) {
+      oldTween.stop();
+      this.enemyIdleTweens[0] = null;
+    }
+
+    const slot = this.enemySlots[0] ?? { x: 915, y: 520, scale: 3.0, depth: 11 };
+    const sizeMult = nextEnemy.isBoss ? 1.15 : 1.0;
+    const finalScale = slot.scale * sizeMult;
+    const texKey = ensureMonsterTexture(this, nextDef, false);
+
+    soundManager.playSfx('prism_throw_pop', { gain: 0.92 });
+    const burst = this.add
+      .circle(slot.x, slot.y - 56, 20, 0xffd754, 0.5)
+      .setStrokeStyle(4, 0xffffff, 0.98)
+      .setDepth(326);
+    this.tweens.add({
+      targets: burst,
+      scaleX: 3.2,
+      scaleY: 3.2,
+      alpha: 0,
+      duration: 300,
+      ease: 'Cubic.easeOut',
+      onComplete: () => burst.destroy(),
+    });
+
+    const newSprite = this.add
+      .sprite(slot.x, slot.y, texKey, this.resolveFrame(texKey, 'idle'))
+      .setOrigin(0.5, 58 / 64)
+      .setScale(0.2)
+      .setAlpha(0)
+      .setFlipX(false)
+      .setDepth(slot.depth)
+      .setInteractive({ useHandCursor: true });
+    newSprite.on('pointerdown', () => {
+      if (this.phase === 'active') this.selectTargetEnemy(0);
+    });
+    this.enemySprites = [newSprite];
+    this.enemyIdleTweens = [null];
+
+    this.tweens.add({
+      targets: newSprite,
+      scaleX: finalScale,
+      scaleY: finalScale,
+      alpha: 1,
+      duration: 340,
+      ease: 'Back.easeOut',
+      onComplete: () => this.startEnemyIdleTween(0),
+    });
+
+    soundManager.playCry(nextDef.id, nextDef.cryUrl);
+    this.hud?.showToast(
+      `${this.trainer.name.toUpperCase()} SENT OUT ${nextDef.name.toUpperCase()}!`,
+      'gold',
+      1750
+    );
+
+    // Mid-Battle Last-Ace Cut-In when Trainer/Scribe Master sends out their final Signature Ace!
+    if (nextSpec.isAce || this.trainerQueue.length === 0) {
+      this.cinematic?.triggerAceCutInIfNeeded(true);
+    }
+
+    this.dealAllCards();
+    this.syncSynergyCard();
+    this.recomputeEnemyIntervals();
+    this.redrawTerraArmor();
+    this.redrawTargetReticle();
+    this.syncHud();
+  }
+
+  // ==================== PARRY & ENEMY ATTACKS (WITH INK BLOT) ====================
 
   private resolveParrySuccess(): void {
     const parry = this.parry;
     if (!parry) return;
 
     const elapsedMs = Math.max(250, performance.now() - (parry.startedAt ?? performance.now()));
-    this.recordCompletedWord(parry.word, elapsedMs, [...this.currentTypoChars]);
+    this.recordCompletedWord(parry.word, elapsedMs, [...this.currentTypoChars], {
+      moveId: parry.move.id,
+      moveName: `PARRY (${parry.word.toUpperCase()})`,
+      element: 'Volt',
+      damage: 0,
+      isParry: true,
+    });
 
     const move = parry.move;
+    const attacker = this.enemies[parry.attackerIndex ?? 0] ?? this.getTargetEnemy();
+    const attackerSlot = this.enemySlots[attacker.slotIndex] ?? this.enemySlots[0];
+    const lead = this.getLeadMember();
+    const leadSlot = this.squadSlots[0];
+
     this.parry = null;
     this.lockTarget = null;
     this.currentTypoChars = [];
+    this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
     this.parriesLanded += 1;
+    this.safeAudioHook('setBattleDucking', false);
 
     const wasFull = this.flow >= 100;
     const flowGain = Math.max(20, Math.round(move.flowGain * 100));
     this.flow = clamp(this.flow + flowGain, 0, 100);
-    if (!wasFull && this.flow >= 100) {
-      soundManager.playSfx('flow_ready');
-    }
+    if (!wasFull && this.flow >= 100) soundManager.playSfx('flow_ready');
+    this.updateFlowShimmer();
 
-    soundManager.playParryClink();
-    this.spawnElementParticles(this.playerBaseX + 34, this.playerBaseY - 76, 'Volt', 16);
-    this.spawnFloatingText(this.playerBaseX, this.playerBaseY - 130, 'PARRIED!', '#ffe066');
+    // Base 2% Ink Blot cleanse on Perfect Parry + trait/relic/class bonuses
+    const parryAgg = evaluateTrigger('on_parry', this.getTraitContext(), {
+      word: parry.word,
+      typos: parry.typos,
+    });
+    const totalCleanse = DEFAULT_PARRY_CLEANSE_RATIO + parryAgg.cleanseBlotRatio;
+    const cleansed = cleanseInkBlot(lead.monster, totalCleanse);
+    lead.inkBlot.corruptedHp = cleansed.totalBlot;
+    // Prevent double-cleanse inside applyAggregateToBattle
+    parryAgg.cleanseBlotRatio = 0;
+
+    soundManager.playSfx('vfx_parry_deflect', { gain: 0.95 });
+    const parryStop = applyTieredCameraJuice(
+      this,
+      'parry',
+      this.save.settings.screenShake ?? 'subtle',
+      -1
+    );
+    this.hitStopMs = Math.max(this.hitStopMs, parryStop);
+    this.vfx?.playParryDeflectVfx(leadSlot.x + 42, leadSlot.y - 78, 0xffe066);
+    launchParryDeflectProjectile(this, leadSlot.x + 42, leadSlot.y - 78, attacker.element);
+    this.spawnElementParticles(leadSlot.x + 34, leadSlot.y - 76, 'Volt', 16);
+    this.spawnFloatingText(
+      leadSlot.x,
+      leadSlot.y - 130,
+      cleansed.delta > 0 ? `PARRIED! -${cleansed.delta} BLOT` : 'PARRIED!',
+      '#ffe066',
+      1.22
+    );
 
     // Parry stance bonus flags
     const flags = move.flags ?? [];
     if (flags.includes('pushback_500')) {
-      this.enemy.attackChargeMs = Math.max(0, this.enemy.attackChargeMs - 500);
+      attacker.attackChargeMs = Math.max(0, attacker.attackChargeMs - 500);
     }
     if (flags.includes('next_atk_up_10')) {
       this.buffs.nextAtkMult = Math.max(this.buffs.nextAtkMult, 1.1);
     }
     if (flags.includes('stun_1000')) {
-      this.enemy.stunMs = Math.max(this.enemy.stunMs, 1000);
+      attacker.stunMs = Math.max(attacker.stunMs, 1000);
     }
-    if (flags.includes('counter_spark_25')) {
-      const counterDmg = Math.max(3, Math.floor(this.enemy.maxHp * 0.08));
-      this.enemy.currentHp = Math.max(1, this.enemy.currentHp - counterDmg);
-      this.spawnFloatingText(this.enemyBaseX, this.enemyBaseY - 122, `COUNTER -${counterDmg}`, '#ffe052');
-      if (this.isCatchAvailable()) {
-        this.clearCaptureKeyCollision();
-      }
+    if (flags.includes('counter_spark_25') && attacker.currentHp > 0) {
+      const counterDmg = Math.max(3, Math.floor(attacker.maxHp * 0.08));
+      this.dealDamageToEnemy(attacker, counterDmg, 'Volt', false, 'neutral', false);
     }
+
+    // Trait/relic/class parry effects
+    if (parryAgg.counterPower > 0 && attacker.currentHp > 0) {
+      const counterDmg = Math.max(
+        4,
+        Math.round((parryAgg.counterPower * lead.atk) / Math.max(10, attacker.def))
+      );
+      this.dealDamageToEnemy(attacker, counterDmg, 'Volt', false, 'neutral', false);
+      this.spawnFloatingText(attackerSlot.x, attackerSlot.y - 142, `COUNTER -${counterDmg}`, '#ffe052');
+    }
+    if (parryAgg.parryPoiseCrack > 0 && attacker.currentHp > 0) {
+      this.applyPoiseToEnemy(attacker, parryAgg.parryPoiseCrack, false, false);
+    }
+    if (parryAgg.parryApplyStatus && attacker.currentHp > 0) {
+      this.applyStatus(attacker.statuses, parryAgg.parryApplyStatus, 2);
+    }
+
+    this.applyAggregateToBattle(parryAgg, true);
+    this.syncSynergyCard();
+
+    if (this.checkAndHandleEnemyDefeats()) return;
+    if (this.isCatchAvailable()) this.clearCaptureKeyCollision();
 
     this.hud?.showToast(`PERFECT PARRY! +${flowGain}% FLOW!`, 'gold', 1400);
     this.syncHud();
   }
 
   private resolveParryMiss(): void {
+    const attackerIdx = this.parry?.attackerIndex ?? 0;
+    const blotRisk = this.parry?.inkBlotRiskRatio ?? 0.15;
     const wasLockedOnParry = this.lockTarget?.kind === 'parry';
     this.parry = null;
     if (wasLockedOnParry) {
       this.lockTarget = null;
       this.currentTypoChars = [];
     }
+    this.safeAudioHook('setBattleDucking', false);
 
     soundManager.playParryMiss();
-    this.executeEnemyAttack();
+    this.executeEnemyAttack(attackerIdx, blotRisk);
   }
 
-  private executeEnemyAttack(): void {
-    const lead = this.getActivePartyMonster();
-    const playerStats = computeMonsterStats(this.playerDef.baseStats, lead.level, lead.pristineBond);
+  private executeEnemyAttack(attackerIdx: number, inkBlotRiskRatio: number): void {
+    const attacker = this.enemies[attackerIdx];
+    if (!attacker || attacker.currentHp <= 0 || attacker.poise.isStaggered) return;
 
-    this.playAttackLunge('enemy');
+    const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
+    const leadSlot = this.squadSlots[0];
+    const attackerSlot = this.enemySlots[attacker.slotIndex] ?? this.enemySlots[0];
+
+    this.playEnemyAttackLunge(attacker.slotIndex);
 
     if (this.buffs.evadeNext) {
       this.buffs.evadeNext = false;
-      this.spawnFloatingText(this.playerBaseX, this.playerBaseY - 125, 'EVADED!', '#c4adff');
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 125, 'EVADED!', '#c4adff');
       this.hud?.showToast('PHANTOM EVADE!', 'violet', 1200);
       this.syncHud();
       return;
     }
 
-    const attackMoves = this.enemy.moves.filter((m) => m.power > 0);
+    const attackMoves = attacker.moves.filter((m) => m.power > 0);
     const chosenMove =
-      attackMoves[Math.floor(Math.random() * attackMoves.length)] ?? this.enemy.moves[0];
+      attackMoves[Math.floor(Math.random() * attackMoves.length)] ?? attacker.moves[0];
 
-    const guardStatus = this.playerStatuses.find((s) => s.type === 'Guard');
-    const playerDef = Math.round(playerStats.def * (this.buffs.defUpTurns > 0 ? 1.1 : 1.0));
+    const guardStatus = lead.statuses.find((s) => s.type === 'Guard');
+    const playerDef = Math.round(lead.def * (this.buffs.defUpTurns > 0 ? 1.1 : 1.0));
     if (this.buffs.defUpTurns > 0) this.buffs.defUpTurns -= 1;
 
-    const enemyAtk = Math.max(1, Math.round(this.enemy.atk * this.buffs.enemyAtkMult));
+    const enemyAtk = Math.max(1, Math.round(attacker.atk * this.buffs.enemyAtkMult));
     const { damage: rawDamage } = calculateEnemyDamage({
-      enemyLevel: this.enemy.level,
+      enemyLevel: attacker.level,
       movePower: chosenMove?.power ?? 40,
-      moveElement: chosenMove?.element ?? this.enemy.element,
-      enemyElement: this.enemy.element,
+      moveElement: chosenMove?.element ?? attacker.element,
+      enemyElement: attacker.element,
       enemyAtk,
-      playerElement: this.playerDef.element,
+      playerElement: leadDef.element,
       playerDef,
       playerGuarded: Boolean(guardStatus),
-      isBoss: this.enemy.isBoss,
+      isBoss: attacker.isBoss,
     });
 
-    // Consume 1 Guard hit
     if (guardStatus) {
       guardStatus.remainingTicks -= 1;
       if (guardStatus.remainingTicks <= 0) {
-        this.playerStatuses = this.playerStatuses.filter((s) => s !== guardStatus);
+        lead.statuses = lead.statuses.filter((s) => s !== guardStatus);
       }
     }
 
-    let finalDamage = Math.max(1, Math.round(rawDamage * (1 - this.buffs.absorbRatio)));
+    // Evaluate on_take_damage traits & relics (damage reduction, Ink Blot resist, hit Aether, Rebirth Feather)
+    let prelimDmg = Math.max(1, Math.round(rawDamage * (1 - this.buffs.absorbRatio)));
     this.buffs.absorbRatio = 0;
 
-    if (this.buffs.shieldHp > 0) {
-      const absorbed = Math.min(this.buffs.shieldHp, finalDamage);
-      this.buffs.shieldHp -= absorbed;
+    const dmgAgg = evaluateTrigger('on_take_damage', this.getTraitContext(), {
+      incomingDamage: prelimDmg,
+      wouldBeLethal: prelimDmg >= lead.monster.currentHp + lead.shieldHp,
+      rebirthUsed: this.rebirthUsed,
+    });
+
+    if (dmgAgg.damageReductionRatio > 0) {
+      prelimDmg = Math.max(1, Math.round(prelimDmg * (1 - dmgAgg.damageReductionRatio)));
+    }
+
+    let finalDamage = prelimDmg;
+    if (lead.shieldHp > 0) {
+      const absorbed = Math.min(lead.shieldHp, finalDamage);
+      lead.shieldHp -= absorbed;
       finalDamage = Math.max(0, finalDamage - absorbed);
     }
 
-    // Reflect damage if player had reflect shield
     if (this.buffs.reflectRatio > 0 && rawDamage > 0) {
       const reflected = Math.max(1, Math.round(rawDamage * this.buffs.reflectRatio));
       this.buffs.reflectRatio = 0;
-      this.enemy.currentHp = Math.max(1, this.enemy.currentHp - reflected);
-      this.spawnFloatingText(this.enemyBaseX, this.enemyBaseY - 125, `REFLECT -${reflected}`, '#7ee38c');
-      if (this.isCatchAvailable()) {
-        this.clearCaptureKeyCollision();
+      this.dealDamageToEnemy(attacker, reflected, 'Terra', false, 'neutral', false);
+      this.spawnFloatingText(attackerSlot.x, attackerSlot.y - 125, `REFLECT -${reflected}`, '#7ee38c');
+    }
+
+    // Play enemy's bespoke move VFX across the stage toward our Lead!
+    if (chosenMove && this.vfx) {
+      const eRecipe = this.vfx.playMoveVfx({
+        scene: this,
+        fromX: attackerSlot.x - 28,
+        fromY: attackerSlot.y - 78,
+        toX: leadSlot.x,
+        toY: leadSlot.y - 78,
+        move: chosenMove,
+      });
+      soundManager.playSfx(eRecipe.sfx, { gain: 0.85 });
+      this.hitStopMs = Math.max(this.hitStopMs, eRecipe.hitStopMs);
+    } else {
+      soundManager.playElementHit(chosenMove?.element ?? attacker.element);
+      this.hitStopMs = Math.max(this.hitStopMs, HIT_STOP_MS);
+    }
+    this.playSquadHitReaction(this.activeSquadIndex);
+    this.spawnElementParticles(
+      leadSlot.x,
+      leadSlot.y - 82,
+      chosenMove?.element ?? attacker.element,
+      14
+    );
+    this.totalDamageTaken += finalDamage;
+
+    // Apply HP damage + Rebirth Feather check
+    if (finalDamage > 0) {
+      if (finalDamage >= lead.monster.currentHp && dmgAgg.preventLethalOnce && !this.rebirthUsed) {
+        this.rebirthUsed = true;
+        lead.monster.inkBlotHp = 0;
+        lead.inkBlot.corruptedHp = 0;
+        lead.monster.currentHp = Math.max(
+          1,
+          Math.round(lead.monster.maxHp * (dmgAgg.reviveHpRatio || 0.35))
+        );
+        this.spawnFloatingText(leadSlot.x, leadSlot.y - 135, '✦ REBIRTH FEATHER! ✦', '#ffe680');
+        this.hud?.showToast('REBIRTH FEATHER PREVENTED FATAL BLOW!', 'gold', 1550);
+      } else {
+        lead.monster.currentHp = Math.max(0, lead.monster.currentHp - finalDamage);
+        this.spawnFloatingText(leadSlot.x, leadSlot.y - 122, `-${finalDamage}`, '#ff7873');
       }
     }
 
-    soundManager.playElementHit(chosenMove?.element ?? this.enemy.element);
-    this.hitStopMs = HIT_STOP_MS;
-    this.playHitReaction('player', false);
-    this.spawnElementParticles(
-      this.playerBaseX,
-      this.playerBaseY - 82,
-      chosenMove?.element ?? this.enemy.element,
-      14
-    );
-
-    if (finalDamage > 0) {
-      lead.currentHp = Math.max(0, lead.currentHp - finalDamage);
-      this.spawnFloatingText(this.playerBaseX, this.playerBaseY - 122, `-${finalDamage}`, '#ff7873');
+    // Apply Ink Blot corruption on unparried heavy / Alpha / Boss hits (ZERO in Cozy Mode!)
+    const isHeavyStrike =
+      (chosenMove?.power ?? 0) >= 65 ||
+      chosenMove?.slot === 'Heavy Strike' ||
+      chosenMove?.slot === 'Finisher' ||
+      attacker.isAlpha ||
+      attacker.isBoss;
+    if (
+      !this.save.settings.cozyMode &&
+      isHeavyStrike &&
+      finalDamage > 0 &&
+      lead.monster.currentHp > 0
+    ) {
+      const blotRes = applyInkBlot(
+        lead.monster,
+        finalDamage,
+        inkBlotRiskRatio,
+        dmgAgg.inkBlotResistRatio
+      );
+      lead.inkBlot.corruptedHp = blotRes.totalBlot;
+      if (blotRes.delta > 0) {
+        this.spawnFloatingText(leadSlot.x, leadSlot.y - 150, `INK BLOT -${blotRes.delta}`, '#c48bff');
+      }
     }
 
-    // Small chance for enemy Elemental Skill to apply Burn
-    if (chosenMove?.status === 'Burn' && Math.random() < 0.35 && lead.currentHp > 0) {
-      this.applyStatus(this.playerStatuses, 'Burn', 2);
+    // Apply hit Aether gains from Mossy Carapace etc.
+    this.applyAggregateToBattle(dmgAgg, false);
+    this.syncSynergyCard();
+
+    if (chosenMove?.status === 'Burn' && Math.random() < 0.35 && lead.monster.currentHp > 0) {
+      this.applyStatus(lead.statuses, 'Burn', 2);
     }
 
-    if (lead.currentHp <= 0) {
+    if (this.checkAndHandleEnemyDefeats()) return;
+
+    if (lead.monster.currentHp <= 0) {
       this.handlePlayerMonsterFainted();
       return;
     }
@@ -1649,72 +3501,123 @@ export class BattleScene extends Phaser.Scene {
     this.syncHud();
   }
 
+  // ==================== SQUAD SWAP & TARGET SELECTION ====================
+
   private handlePlayerMonsterFainted(): void {
-    const nextLivingIdx = this.save.party.findIndex(
-      (m, idx) => idx !== this.activePartyIndex && m.currentHp > 0
+    const sprite = this.squadSprites[this.activeSquadIndex];
+    if (sprite) sprite.setAlpha(0.32);
+
+    const nextLivingIdx = this.squad.findIndex(
+      (m, idx) => idx !== this.activeSquadIndex && m.monster.currentHp > 0
     );
 
     if (nextLivingIdx >= 0) {
-      const prevName = this.playerDef.name.toUpperCase();
-      this.switchToPartyIndex(nextLivingIdx);
+      const prevName = this.getLeadMember().name.toUpperCase();
+      this.switchToSquadIndex(nextLivingIdx, false);
       this.hud?.showToast(
-        `${prevName} RESTS — GO ${this.playerDef.name.toUpperCase()}!`,
+        `${prevName} RESTS — GO ${this.getLeadMember().name.toUpperCase()}!`,
         'cyan',
-        1700
+        1650
       );
       return;
     }
 
-    // All party fainted -> Kid-Friendly Recovery at Scribe Dojo!
     this.handleDefeatRecovery();
   }
 
   private swapToNextPartyMonster(): void {
-    const livingIndices = this.save.party
+    const livingIndices = this.squad
       .map((m, idx) => ({ m, idx }))
-      .filter(({ m }) => m.currentHp > 0)
+      .filter(({ m }) => m.monster.currentHp > 0)
       .map(({ idx }) => idx);
 
     if (livingIndices.length <= 1) return;
-    const pos = livingIndices.indexOf(this.activePartyIndex);
+    const pos = livingIndices.indexOf(this.activeSquadIndex);
     const nextIdx = livingIndices[(pos + 1) % livingIndices.length];
-    this.switchToPartyIndex(nextIdx);
-    this.hud?.showToast(`SWAPPED TO ${this.playerDef.name.toUpperCase()}!`, 'cyan', 1300);
+    this.switchToSquadIndex(nextIdx, true);
+    this.hud?.showToast(`SWAPPED TO ${this.getLeadMember().name.toUpperCase()}!`, 'cyan', 1250);
   }
 
-  private switchToPartyIndex(nextIdx: number): void {
-    this.activePartyIndex = nextIdx;
-    const nextMon = this.getActivePartyMonster();
-    this.playerDef =
-      contentRegistry.getMonster(nextMon.monsterId) ??
-      contentRegistry.getMonster('gk_001') ??
-      contentRegistry.listMonsters()[0];
+  private trySwapToPartyIndex(partyIndex: number): void {
+    const squadIdx = this.squad.findIndex((s) => s.partyIndex === partyIndex);
+    if (squadIdx < 0 || squadIdx === this.activeSquadIndex) return;
+    if (this.squad[squadIdx].monster.currentHp <= 0) return;
+    this.switchToSquadIndex(squadIdx, true);
+    this.hud?.showToast(`SWAPPED TO ${this.getLeadMember().name.toUpperCase()}!`, 'cyan', 1250);
+  }
 
-    this.playerStatuses = [];
+  private switchToSquadIndex(nextIdx: number, voluntary: boolean): void {
+    this.activeSquadIndex = nextIdx;
     this.lockTarget = null;
     this.currentTypoChars = [];
     this.catchTyped = '';
 
-    // Swap player sprite texture cleanly
-    const texKey = ensureMonsterTexture(this, this.playerDef, nextMon.pristineBond);
-    if (this.playerSprite) {
-      this.playerSprite.setTexture(texKey, this.resolveFrame(texKey, 'idle'));
-      this.playerSprite.setFlipX(true);
-      this.playerSprite.x = this.playerBaseX - 56;
+    // Smoothly tween ALL squad sprites to their updated Lead/Support stage positions
+    for (let i = 0; i < this.squad.length; i++) {
+      const sprite = this.squadSprites[i];
+      if (!sprite || !sprite.active) continue;
+      const slot = this.getSquadVisualSlotFor(i);
+      sprite.setDepth(slot.depth);
+      const prevTween = this.squadIdleTweens[i];
+      if (prevTween) {
+        prevTween.stop();
+        this.squadIdleTweens[i] = null;
+      }
       this.tweens.add({
-        targets: this.playerSprite,
-        x: this.playerBaseX,
+        targets: sprite,
+        x: slot.x,
+        y: slot.y,
+        scaleX: slot.scale,
+        scaleY: slot.scale,
         duration: 240,
         ease: 'Back.easeOut',
-        onComplete: () => this.startPlayerIdleTween(),
+        onComplete: () => this.startSquadIdleTween(i),
       });
     }
 
+    if (voluntary) {
+      const swapAgg = evaluateTrigger('on_lead_swap', this.getTraitContext(), {
+        wordsSinceLastSwap: this.wordsSinceLastSwap,
+      });
+      if (swapAgg.triggeredSources.includes('rel_split_spacebar')) {
+        this.wordsSinceLastSwap = 0;
+      }
+      this.applyAggregateToBattle(swapAgg, false);
+    }
+
+    const leadDef = this.getLeadMonsterDef();
     soundManager.playSfx('ui_click');
-    soundManager.playCry(this.playerDef.id, this.playerDef.cryUrl);
+    soundManager.playCry(leadDef.id, leadDef.cryUrl);
     this.dealAllCards();
     this.syncHud();
   }
+
+  private cycleTargetEnemy(dir: 1 | -1): void {
+    const living = this.enemies
+      .map((e, idx) => ({ e, idx }))
+      .filter(({ e }) => e.currentHp > 0)
+      .map(({ idx }) => idx);
+    if (living.length <= 1) return;
+    const pos = living.indexOf(this.targetEnemyIndex);
+    const nextPos = (pos + dir + living.length) % living.length;
+    this.selectTargetEnemy(living[nextPos]);
+  }
+
+  private selectTargetEnemy(slotIndex: number): void {
+    const enemy = this.enemies[slotIndex];
+    if (!enemy || enemy.currentHp <= 0) return;
+    if (this.targetEnemyIndex === slotIndex) return;
+    this.targetEnemyIndex = slotIndex;
+    soundManager.playSfx('ui_click', { gain: 0.55 });
+    this.refreshCardBadgesForTarget();
+    this.redrawTargetReticle();
+    if (this.isCatchAvailable()) {
+      this.clearCaptureKeyCollision();
+    }
+    this.syncHud();
+  }
+
+  // ==================== STATUS EFFECTS ====================
 
   private applyStatus(
     list: ActiveStatus[],
@@ -1739,57 +3642,75 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private processStatusTick(): void {
-    // Enemy statuses
-    for (let i = this.enemy.statuses.length - 1; i >= 0; i--) {
-      const s = this.enemy.statuses[i];
-      if (s.type === 'Burn') {
-        const burnDmg = Math.max(1, Math.floor(this.enemy.maxHp * 0.05));
-        this.enemy.currentHp = Math.max(0, this.enemy.currentHp - burnDmg);
-        soundManager.playSfx('status_burn', { gain: 0.65 });
-        this.spawnElementParticles(this.enemyBaseX, this.enemyBaseY - 82, 'Ember', 8);
-        this.spawnFloatingText(this.enemyBaseX, this.enemyBaseY - 125, `BURN -${burnDmg}`, '#ff944d');
+    for (const enemy of this.enemies) {
+      if (enemy.currentHp <= 0) continue;
+      const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
+      for (let i = enemy.statuses.length - 1; i >= 0; i--) {
+        const s = enemy.statuses[i];
+        if (s.type === 'Burn') {
+          const burnDmg = Math.max(1, Math.floor(enemy.maxHp * 0.05));
+          enemy.currentHp = Math.max(0, enemy.currentHp - burnDmg);
+          soundManager.playSfx('status_burn', { gain: 0.65 });
+          this.spawnElementParticles(slot.x, slot.y - 82, 'Ember', 8);
+          this.spawnFloatingText(slot.x, slot.y - 125, `BURN -${burnDmg}`, '#ff944d');
+        }
+        s.remainingTicks -= 1;
+        if (s.remainingTicks <= 0) enemy.statuses.splice(i, 1);
       }
-      s.remainingTicks -= 1;
-      if (s.remainingTicks <= 0) {
-        this.enemy.statuses.splice(i, 1);
-      }
     }
 
-    if (this.enemy.currentHp <= 0) {
-      this.handleVictory('won');
-      return;
-    }
+    if (this.checkAndHandleEnemyDefeats()) return;
+    if (this.isCatchAvailable()) this.clearCaptureKeyCollision();
 
-    if (this.isCatchAvailable()) {
-      this.clearCaptureKeyCollision();
-    }
-
-    // Player Burn ticks (Guard decrements on enemy hit, not time)
-    const lead = this.getActivePartyMonster();
-    for (let i = this.playerStatuses.length - 1; i >= 0; i--) {
-      const s = this.playerStatuses[i];
+    const lead = this.getLeadMember();
+    const leadSlot = this.squadSlots[0];
+    for (let i = lead.statuses.length - 1; i >= 0; i--) {
+      const s = lead.statuses[i];
       if (s.type === 'Guard') continue;
       if (s.type === 'Burn') {
-        const burnDmg = Math.max(1, Math.floor(lead.maxHp * 0.05));
-        lead.currentHp = Math.max(1, lead.currentHp - burnDmg); // Kid-friendly: Burn won't silently KO player
-        this.spawnFloatingText(this.playerBaseX, this.playerBaseY - 125, `BURN -${burnDmg}`, '#ff944d');
+        const burnDmg = Math.max(1, Math.floor(lead.monster.maxHp * 0.05));
+        lead.monster.currentHp = Math.max(1, lead.monster.currentHp - burnDmg);
+        this.spawnFloatingText(leadSlot.x, leadSlot.y - 125, `BURN -${burnDmg}`, '#ff944d');
       }
       s.remainingTicks -= 1;
-      if (s.remainingTicks <= 0) {
-        this.playerStatuses.splice(i, 1);
-      }
+      if (s.remainingTicks <= 0) lead.statuses.splice(i, 1);
     }
   }
 
   // ==================== SOUL-BINDING CAPTURE ====================
 
+  private computeLiveCaptureChance(cap: CaptureState, timedOut = false): number {
+    const target = this.enemies[cap.targetEnemyIndex] ?? this.getTargetEnemy();
+    const hpRatio = target && target.maxHp > 0 ? target.currentHp / target.maxHp : 0.25;
+    const activeWord = cap.words[cap.currentWordIndex] ?? '';
+    const activeWordProgress =
+      activeWord.length > 0 ? Math.min(1, cap.typed.length / activeWord.length) : 0;
+    return computeCaptureChancePct({
+      catchMode: cap.catchMode,
+      enemyHpRatio: hpRatio,
+      enemyStaggered: Boolean(target?.poise.isStaggered),
+      wordsCompleted: cap.currentWordIndex,
+      perfectWordsCompleted: cap.perfectWordsCompleted,
+      totalTypos: cap.totalTypos,
+      activeWordProgress,
+      timedOut,
+    });
+  }
+
   private startSoulBindingCapture(): void {
+    if (this.initPayload.mode === 'boss') return;
+    const target = this.getTargetEnemy();
+    if (!target || target.isBoss || target.currentHp <= 0) return;
+
     this.phase = 'capture';
     this.parry = null;
     this.lockTarget = null;
     this.currentTypoChars = [];
     gameRuntime.setScreen('capture');
+    this.safeAudioHook('setBattleDucking', true);
+    this.safeAudioHook('setCaptureFilter', true);
 
+    const catchMode = normalizeCatchMode(this.save.settings.catchMode);
     const words = this.wordPuller.pullCaptureChant({
       packIds: this.getActivePackIds(),
       weakKeys: this.save.stats.weakKeys,
@@ -1798,23 +3719,47 @@ export class BattleScene extends Phaser.Scene {
     const totalChars = words[0].length + words[1].length + words[2].length;
     const charsPerSec = (clamp(this.getEffectiveWpm(), 10, 90) * 5) / 60;
     const baseSec = clamp((totalChars / charsPerSec) * 2.4 + 6.0, 9.5, 24.0);
-    const cozyMult = this.save.settings.cozyMode ? 1.6 : 1.0;
-    const durationMs = Math.round(baseSec * cozyMult * 1000);
+    const modeMult =
+      catchMode === 'hard' ? 0.9 : this.save.settings.cozyMode ? 1.6 : 1.0;
+    const ecoCapture = ensureSaveEconomy(this.save);
+    let gildedBonusMs = 0;
+    if (ecoCapture.activeBuffs.gildedPrismCharges > 0) {
+      gildedBonusMs = 1500;
+      ecoCapture.activeBuffs.gildedPrismCharges = Math.max(
+        0,
+        ecoCapture.activeBuffs.gildedPrismCharges - 1
+      );
+    }
+    const durationMs =
+      catchMode === 'relaxed' ? 0 : Math.round(baseSec * modeMult * 1000) + gildedBonusMs;
 
-    this.capture = {
+    const captureState: CaptureState = {
       active: true,
+      catchMode,
+      targetEnemyIndex: target.slotIndex,
       words,
       currentWordIndex: 0,
       typed: '',
       totalTypos: 0,
+      currentWordTypos: 0,
+      perfectWordsCompleted: 0,
+      currentChancePct: 0,
       ringDurationMs: durationMs,
       ringRemainingMs: durationMs,
       shakeMs: 0,
     };
+    captureState.currentChancePct = this.computeLiveCaptureChance(captureState, false);
+    this.capture = captureState;
     this.catchStartedAt = performance.now();
 
     soundManager.playBindingPulse(0);
-    this.hud?.showToast('SOUL-BINDING BEGUN! CHANT ALL 3 WORDS!', 'gold', 1500);
+    const toastMsg =
+      catchMode === 'relaxed'
+        ? `SOUL-BINDING ${target.name.toUpperCase()}! NO TIMER — CHANT ALL 3 WORDS!`
+        : catchMode === 'hard'
+          ? `HARD BIND: ${target.name.toUpperCase()}! 0 TYPOS & BEAT THE TIMER!`
+          : `SOUL-BINDING ${target.name.toUpperCase()}! PERFECT WORDS BOOST CATCH %!`;
+    this.hud?.showToast(toastMsg, catchMode === 'hard' ? 'crimson' : 'gold', 1700);
     this.syncHud();
   }
 
@@ -1822,13 +3767,31 @@ export class BattleScene extends Phaser.Scene {
     const cap = this.capture;
     if (!cap || !cap.active) return;
 
-    cap.ringRemainingMs = Math.max(0, cap.ringRemainingMs - dt);
-    if (cap.shakeMs > 0) {
-      cap.shakeMs = Math.max(0, cap.shakeMs - dt);
+    if (cap.shakeMs > 0) cap.shakeMs = Math.max(0, cap.shakeMs - dt);
+
+    // Relaxed mode has NO countdown timer!
+    if (cap.catchMode === 'relaxed') {
+      return;
     }
 
+    cap.ringRemainingMs = Math.max(0, cap.ringRemainingMs - dt);
+
     if (cap.ringRemainingMs <= 0) {
-      this.resolveCaptureFailed();
+      if (cap.catchMode === 'hard') {
+        this.resolveCaptureFailed('TIME UP! HARD MODE REQUIRES FINISHING IN TIME!');
+        return;
+      }
+      // Default 'chance' mode: timer expiry still rolls your accumulated % chance!
+      const finalChance = this.computeLiveCaptureChance(cap, true);
+      cap.currentChancePct = finalChance;
+      if (Math.random() * 100 < finalChance) {
+        this.resolveCaptureSuccess(finalChance, true);
+      } else {
+        const target = this.enemies[cap.targetEnemyIndex] ?? this.getTargetEnemy();
+        this.resolveCaptureFailed(
+          `${target?.name.toUpperCase() ?? 'WILD GLYPHKIN'} BROKE FREE! (${finalChance}% CHANCE)`
+        );
+      }
     }
   }
 
@@ -1854,24 +3817,56 @@ export class BattleScene extends Phaser.Scene {
         this.currentTypoChars = [];
         this.catchStartedAt = now;
 
+        if (cap.currentWordTypos === 0) {
+          cap.perfectWordsCompleted += 1;
+        }
+        cap.currentWordTypos = 0;
         cap.currentWordIndex += 1;
         cap.typed = '';
-        this.spawnElementParticles(this.enemyBaseX, this.enemyBaseY - 76, 'Volt', 16);
+        const slot = this.enemySlots[cap.targetEnemyIndex] ?? this.enemySlots[0];
+        this.spawnElementParticles(slot.x, slot.y - 76, 'Volt', 16);
+
+        cap.currentChancePct = this.computeLiveCaptureChance(cap, false);
 
         if (cap.currentWordIndex >= cap.words.length) {
-          this.resolveCaptureSuccess();
+          if (cap.catchMode === 'chance' && cap.totalTypos > 0) {
+            const finalChance = cap.currentChancePct;
+            if (Math.random() * 100 < finalChance) {
+              this.resolveCaptureSuccess(finalChance, false);
+            } else {
+              const target = this.enemies[cap.targetEnemyIndex] ?? this.getTargetEnemy();
+              this.resolveCaptureFailed(
+                `${target?.name.toUpperCase() ?? 'WILD GLYPHKIN'} BROKE FREE! (${finalChance}% CHANCE — PERFECTS BOOST ODDS!)`
+              );
+            }
+          } else {
+            this.resolveCaptureSuccess(100, false);
+          }
           return;
         }
         soundManager.playBindingPulse(cap.currentWordIndex);
+      } else {
+        cap.currentChancePct = this.computeLiveCaptureChance(cap, false);
       }
     } else {
-      // Typo shakes ring & subtracts 0.5s, NEVER wipes the word
       cap.totalTypos += 1;
+      cap.currentWordTypos += 1;
       this.totalTypos += 1;
       this.keystrokeCombo = 0;
       this.currentTypoChars.push(expected.toLowerCase());
       cap.shakeMs = 260;
-      cap.ringRemainingMs = Math.max(250, cap.ringRemainingMs - 500);
+
+      if (cap.catchMode === 'hard') {
+        soundManager.playBindingShake();
+        this.hud?.triggerCaptureShake();
+        this.resolveCaptureFailed('TYPO! HARD MODE REQUIRES A PERFECT 0-TYPO CHANT!');
+        return;
+      }
+
+      if (cap.catchMode === 'chance') {
+        cap.ringRemainingMs = Math.max(250, cap.ringRemainingMs - 350);
+      }
+      cap.currentChancePct = this.computeLiveCaptureChance(cap, false);
       soundManager.playBindingShake();
       this.hud?.triggerCaptureShake();
     }
@@ -1879,80 +3874,158 @@ export class BattleScene extends Phaser.Scene {
     this.syncHud();
   }
 
-  private resolveCaptureSuccess(): void {
+  private resolveCaptureSuccess(rolledChancePct = 100, caughtOnTimeout = false): void {
     const cap = this.capture;
-    const pristineBond = Boolean(cap && cap.totalTypos === 0);
+    const targetIdx = cap?.targetEnemyIndex ?? this.targetEnemyIndex;
+    const target = this.enemies[targetIdx] ?? this.getTargetEnemy();
+    const targetDef =
+      contentRegistry.getMonster(target.monsterId) ?? contentRegistry.listMonsters()[0];
+    const targetSlot = this.enemySlots[targetIdx] ?? this.enemySlots[0];
+    const targetSprite = this.enemySprites[targetIdx];
+
+    const pristineBond = Boolean(
+      cap && cap.totalTypos === 0 && !caughtOnTimeout && cap.currentWordIndex >= cap.words.length
+    );
     if (cap) cap.active = false;
     this.capture = null;
+    this.safeAudioHook('setBattleDucking', false);
+    this.safeAudioHook('setCaptureFilter', false);
 
     soundManager.playCaptureFanfare();
 
-    // Celebratory capture animation: enemy pops into happy pose & shrinks into glowing rune
-    if (this.enemySprite) {
-      this.setSpritePose(this.enemySprite, 'happy');
-      if (this.enemyIdleTween) this.enemyIdleTween.stop();
+    if (rolledChancePct < 100) {
+      this.hud?.showToast(
+        `${targetDef.name.toUpperCase()} CAUGHT ON ${rolledChancePct}% BIND CHANCE!`,
+        'emerald',
+        2000
+      );
+    }
+
+    if (targetSprite) {
+      this.setSpritePose(targetSprite, 'happy');
+      const tween = this.enemyIdleTweens[targetIdx];
+      if (tween) {
+        tween.stop();
+        this.enemyIdleTweens[targetIdx] = null;
+      }
       this.tweens.add({
-        targets: this.enemySprite,
+        targets: targetSprite,
         scaleX: 0.15,
         scaleY: 0.15,
-        y: this.enemyBaseY - 72,
-        alpha: 0.1,
-        duration: 520,
+        y: targetSlot.y - 72,
+        alpha: 0,
+        duration: 500,
         ease: 'Back.easeIn',
       });
     }
     this.spawnElementParticles(
-      this.enemyBaseX,
-      this.enemyBaseY - 76,
+      targetSlot.x,
+      targetSlot.y - 76,
       pristineBond ? 'Tide' : 'Volt',
-      30
+      28
     );
 
-    const caughtMonster = createPartyMonster(this.enemyDef, this.enemy.level, {
+    const caughtMonster = createPartyMonster(targetDef, target.level, {
       pristineBond,
-      caughtBiome: this.save.playerPosition.biome,
+      caughtBiome: this.biomeId,
     });
     const { addedTo, isNewDiscovery } = saveStore.registerLexidexCaught(this.save, caughtMonster);
 
+    let effectiveAddedTo: 'party' | 'box' = addedTo;
+    let rogueliteCaptureToast: string | null = null;
+    if (this.initPayload.returnScene === 'TrailMapScene' && this.save.activeRunSnapshot) {
+      if (this.save.activeRunSnapshot.squad.length < 3) {
+        const runCopy: PartyMonster = {
+          ...caughtMonster,
+          traitIds: [...(caughtMonster.traitIds ?? [])],
+          stickerByMoveId: { ...(caughtMonster.stickerByMoveId ?? {}) },
+          moves: [...caughtMonster.moves],
+        };
+        this.save.activeRunSnapshot.squad.push(runCopy);
+        this.save.activeRunSnapshot.updatedAt = Date.now();
+        effectiveAddedTo = 'party';
+        rogueliteCaptureToast = `${targetDef.name.toUpperCase()} JOINED YOUR RUN SQUAD!`;
+      } else {
+        effectiveAddedTo = 'box';
+        rogueliteCaptureToast = `${targetDef.name.toUpperCase()} SENT TO SOUL MEMENTOS — START NEXT RUN WITH IT!`;
+      }
+      void saveStore.save(this.save);
+    }
+
+    this.lastCaughtMonster = caughtMonster;
+    this.lastCaughtPristine = pristineBond;
+    this.lastCaughtAddedTo = effectiveAddedTo;
+
     emitMilestone('monster_caught', {
-      monsterId: this.enemyDef.id,
-      name: this.enemyDef.name,
-      level: this.enemy.level,
+      monsterId: targetDef.id,
+      name: targetDef.name,
+      level: target.level,
       pristineBond,
-      addedTo,
+      addedTo: effectiveAddedTo,
       isNewDiscovery,
     });
 
     if (pristineBond) {
       emitMilestone('pristine_bond', {
-        monsterId: this.enemyDef.id,
-        name: this.enemyDef.name,
-        level: this.enemy.level,
+        monsterId: targetDef.id,
+        name: targetDef.name,
+        level: target.level,
       });
     }
 
-    this.handleVictory('caught', caughtMonster, pristineBond, addedTo);
+    target.currentHp = 0;
+
+    // If other pack enemies still live, return to active combat! Otherwise win!
+    const nextLiving = this.enemies.findIndex((e) => e.currentHp > 0);
+    if (nextLiving >= 0) {
+      this.phase = 'active';
+      gameRuntime.setScreen('battle');
+      this.targetEnemyIndex = nextLiving;
+      this.hud?.showToast(
+        rogueliteCaptureToast
+          ? `${rogueliteCaptureToast} FINISH THE PACK!`
+          : `${targetDef.name.toUpperCase()} BOUND! FINISH THE PACK!`,
+        'gold',
+        1800
+      );
+      this.dealAllCards();
+      this.syncHud();
+      return;
+    }
+
+    if (rogueliteCaptureToast) {
+      this.hud?.showToast(rogueliteCaptureToast, 'gold', 2200);
+    }
+
+    this.handleVictory('caught', caughtMonster, pristineBond, effectiveAddedTo);
   }
 
-  private resolveCaptureFailed(): void {
+  private resolveCaptureFailed(reasonToast?: string): void {
+    const targetIdx = this.capture?.targetEnemyIndex ?? this.targetEnemyIndex;
+    const target = this.enemies[targetIdx] ?? this.getTargetEnemy();
     if (this.capture) this.capture.active = false;
     this.capture = null;
     this.currentTypoChars = [];
     this.phase = 'active';
     gameRuntime.setScreen('battle');
+    this.safeAudioHook('setBattleDucking', false);
+    this.safeAudioHook('setCaptureFilter', false);
 
-    // Gently nudge enemy HP slightly above 0 while keeping it close to catchable
-    const smallBounce = Math.max(2, Math.round(this.enemy.maxHp * 0.08));
-    this.enemy.currentHp = Math.min(this.enemy.maxHp, this.enemy.currentHp + smallBounce);
-    this.enemy.attackChargeMs = 0;
+    const smallBounce = Math.max(2, Math.round(target.maxHp * 0.08));
+    target.currentHp = Math.min(target.maxHp, target.currentHp + smallBounce);
+    target.attackChargeMs = 0;
 
     soundManager.playParryMiss();
-    this.hud?.showToast(`${this.enemy.name.toUpperCase()} BROKE FREE! TRY AGAIN!`, 'crimson', 1600);
+    this.hud?.showToast(
+      reasonToast || `${target.name.toUpperCase()} BROKE FREE! TRY AGAIN!`,
+      'crimson',
+      1900
+    );
     this.dealAllCards();
     this.syncHud();
   }
 
-  // ==================== VICTORY & KID-FRIENDLY RECOVERY ====================
+  // ==================== VICTORY, REWARDS & RETURN ROUTING ====================
 
   private handleVictory(
     outcome: 'won' | 'caught',
@@ -1966,32 +4039,25 @@ export class BattleScene extends Phaser.Scene {
     this.lockTarget = null;
     this.capture = null;
     gameRuntime.setScreen('battle');
+    this.safeAudioHook('setBattleDucking', false);
+    this.safeAudioHook('setFlowShimmer', false);
+    this.safeAudioHook('setCaptureFilter', false);
 
-    // Celebration poses
-    if (this.playerSprite) {
-      this.setSpritePose(this.playerSprite, 'happy');
+    // Celebration poses for all living squad members
+    for (let i = 0; i < this.squad.length; i++) {
+      const sprite = this.squadSprites[i];
+      if (!sprite || this.squad[i].monster.currentHp <= 0) continue;
+      this.setSpritePose(sprite, 'happy');
       this.tweens.add({
-        targets: this.playerSprite,
-        y: this.playerBaseY - 22,
+        targets: sprite,
+        y: sprite.y - 20,
         duration: 210,
         yoyo: true,
         repeat: 2,
         ease: 'Sine.easeOut',
       });
     }
-    if (outcome === 'won' && this.enemySprite) {
-      if (this.enemyIdleTween) this.enemyIdleTween.stop();
-      this.setSpritePose(this.enemySprite, 'hit');
-      this.tweens.add({
-        targets: this.enemySprite,
-        alpha: 0,
-        y: this.enemyBaseY + 24,
-        duration: 420,
-        ease: 'Quad.easeIn',
-      });
-    }
 
-    // Accuracy & streak stats
     const accuracyPct =
       this.totalKeystrokes > 0
         ? Math.round(((this.totalKeystrokes - this.totalTypos) / this.totalKeystrokes) * 100)
@@ -2017,88 +4083,247 @@ export class BattleScene extends Phaser.Scene {
       this.save.stats.accuracyStreak95 = 0;
     }
 
-    // XP & Evolution for active lead + shared XP for living party
-    const xpReward = computeBattleXpReward(
-      this.enemy.level,
-      this.enemy.isBoss,
-      outcome === 'caught'
+    const primaryEnemy = this.enemies[0];
+    const hasBoss = this.enemies.some((e) => e.isBoss);
+    const hasAlpha = this.enemies.some((e) => e.isAlpha);
+    const passiveMods = this.getPassiveMods();
+
+    // XP & Evolution across entire participating squad
+    const packXpScale = 1 + (this.enemies.length - 1) * 0.35;
+    const xpReward = Math.round(
+      computeBattleXpReward(primaryEnemy.level, hasBoss, outcome === 'caught') * packXpScale
     );
-    const lead = this.getActivePartyMonster();
-    const xpResult = awardBattleXp(lead, this.playerDef, xpReward, (id) =>
+    const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
+    const leadLevelBefore = lead.monster.level;
+    const xpBefore = lead.monster.xp;
+    const xpToNextBefore = xpForNextLevel(leadLevelBefore);
+    const xpResult = awardBattleXp(lead.monster, leadDef, xpReward, (id) =>
       contentRegistry.getMonster(id)
     );
+    const leadLevelAfter = lead.monster.level;
+    const xpAfter = lead.monster.xp;
+    const xpToNextAfter = xpForNextLevel(leadLevelAfter);
 
+    const leveledUpPartyIndices: number[] = [];
     if (xpResult.leveledUp) {
+      leveledUpPartyIndices.push(lead.partyIndex);
       soundManager.playSfx('level_up', { gain: 0.95 });
     }
     if (xpResult.evolvedTo) {
       const evolvedDef = contentRegistry.getMonster(xpResult.evolvedTo);
       if (evolvedDef) {
-        this.playerDef = evolvedDef;
+        // Sync evolved monster identity immediately so HUD & victory banners never revert to pre-evolution name
+        lead.monster.monsterId = evolvedDef.id;
+        lead.name = evolvedDef.name;
+        lead.element = evolvedDef.element;
         const prev = this.save.lexidex[evolvedDef.id];
         this.save.lexidex[evolvedDef.id] = {
           seen: true,
           caught: true,
-          pristine: Boolean(prev?.pristine || lead.pristineBond),
+          pristine: Boolean(prev?.pristine || lead.monster.pristineBond),
           caughtCount: (prev?.caughtCount ?? 0) + 1,
         };
       }
     }
 
-    const shareXp = Math.round(xpReward * 0.35);
-    for (let i = 0; i < this.save.party.length; i++) {
-      if (i === this.activePartyIndex) continue;
-      const ally = this.save.party[i];
-      if (ally.currentHp <= 0) continue;
-      const allyDef = contentRegistry.getMonster(ally.monsterId);
+    const shareXp = Math.round(xpReward * 0.5);
+    for (const member of this.squad) {
+      if (member.partyIndex === lead.partyIndex) continue;
+      if (member.monster.currentHp <= 0 && !this.save.settings.cozyMode) continue;
+      const allyDef = contentRegistry.getMonster(member.monster.monsterId);
       if (allyDef) {
-        awardBattleXp(ally, allyDef, shareXp, (id) => contentRegistry.getMonster(id));
+        const allyRes = awardBattleXp(member.monster, allyDef, shareXp, (id) =>
+          contentRegistry.getMonster(id)
+        );
+        if (allyRes.leveledUp) leveledUpPartyIndices.push(member.partyIndex);
       }
     }
 
-    // Kid-friendly Wild Win recovery: heal living party 50% MaxHP
-    for (const member of this.save.party) {
-      if (member.currentHp > 0) {
-        member.currentHp = Math.min(member.maxHp, member.currentHp + Math.ceil(member.maxHp * 0.5));
+    // Ink Drops, Ink Shards & Worthiness XP rewards
+    const baseDrops = hasBoss
+      ? 75 + primaryEnemy.level * 4
+      : hasAlpha
+        ? 48 + primaryEnemy.level * 3
+        : 22 + this.enemies.length * 8 + primaryEnemy.level * 2;
+    const staggerDropBonus =
+      this.staggersTriggered > 0 ? 1 + passiveMods.dropBonusRatio : 1.0;
+    const inkDropsGained = Math.round(baseDrops * passiveMods.inkDropsMult * staggerDropBonus);
+    const inkShardsGained = hasBoss ? 25 : hasAlpha ? 12 : 4;
+    this.save.inkShards = (this.save.inkShards ?? 0) + inkShardsGained;
+
+    // Copper Nibs Standalone Campaign Faucet (with +25% Clean-Cadence Typing Bonus & Lexidex Stipends)
+    const ecoReward = ensureSaveEconomy(this.save);
+    const actIndex = BIOME_METADATA[this.biomeId]?.actIndex ?? 1;
+    const nibsBreakdown = computeBattleNibsPayout({
+      enemyLevel: primaryEnemy.level,
+      actIndex,
+      isTrainer: Boolean(this.trainer && !hasBoss),
+      isBoss: hasBoss || this.trainer?.rank === 'scribe_boss',
+      isAlpha: hasAlpha,
+      accuracyPct,
+      maxCleanStreak: this.maxCleanStreak,
+      newSpeciesCaught: outcome === 'caught',
+      pristineBond,
+      equippedCharmId: ecoReward.equippedCharmId,
+    });
+    grantCopperNibs(this.save, nibsBreakdown.totalNibs);
+
+    const baseWorthiness = hasBoss ? 40 : hasAlpha ? 24 : 12;
+    const upgWorthBonus = 1 + (this.save.sanctuaryUpgrades?.upg_worthiness_boost ?? 0) * 0.2;
+    const worthinessXpGained = Math.round(
+      baseWorthiness * passiveMods.worthinessXpMult * upgWorthBonus
+    );
+    for (const member of this.squad) {
+      const mDef = contentRegistry.getMonster(member.monster.monsterId);
+      const wRes = saveStore.awardWorthinessXp(
+        this.save,
+        member.monster.monsterId,
+        worthinessXpGained,
+        mDef?.archetypeTags ?? []
+      );
+      member.monster.worthinessRank = wRes.progress.rank;
+      if (wRes.rankedUp) {
+        emitMilestone('worthiness_rank_up', {
+          speciesId: member.monster.monsterId,
+          rank: wRes.progress.rank,
+        });
       }
     }
 
-    // Milestones
+    // Post-battle healing rules applied ONLY to the active mode's squad (keeping Roguelite & Overworld separated)
+    const isRoguelite = this.isRogueliteBattle();
+    const postBattleSquad = isRoguelite
+      ? this.save.activeRunSnapshot!.squad
+      : this.save.party;
+    for (const member of postBattleSquad) {
+      if (this.save.settings.cozyMode) {
+        member.inkBlotHp = 0;
+        if (member.currentHp <= 0) {
+          member.currentHp = Math.ceil(member.maxHp * 0.5);
+        } else if (!isRoguelite) {
+          member.currentHp = Math.min(member.maxHp, member.currentHp + Math.ceil(member.maxHp * 0.5));
+        }
+      } else if (member.currentHp > 0) {
+        const healRatio = isRoguelite
+          ? passiveMods.postBattleHealRatio
+          : 0.5 + passiveMods.postBattleHealRatio;
+        if (healRatio > 0) {
+          member.currentHp = Math.min(
+            getEffectiveMaxHp(member),
+            member.currentHp + Math.ceil(member.maxHp * healRatio)
+          );
+        }
+      }
+    }
+
+    // Touch activeRunSnapshot timestamp only for Roguelite battles (TrailMapScene accumulates stats & preserves squad)
+    if (isRoguelite && this.save.activeRunSnapshot) {
+      this.save.activeRunSnapshot.updatedAt = Date.now();
+    }
+
     emitMilestone('battle_won', {
       outcome,
-      enemyId: this.enemy.monsterId,
-      enemyName: this.enemy.name,
-      enemyLevel: this.enemy.level,
+      enemyId: primaryEnemy.monsterId,
+      enemyName: primaryEnemy.name,
+      enemyLevel: primaryEnemy.level,
       xpGained: xpReward,
+      copperNibsEarned: nibsBreakdown.totalNibs,
+      nibsBreakdown,
+      inkDropsGained,
+      inkShardsGained,
+      staggersTriggered: this.staggersTriggered,
+      synergiesCast: this.synergiesCast,
       accuracyPct,
       avgWpm,
       rollingWpm: this.save.stats.rollingWpm,
     });
 
-    if (this.enemy.isBoss) {
-      if (this.save.playerPosition.biome === 'HomeRowMeadows' || this.enemy.monsterId === 'gk_106') {
+    if (hasBoss || this.trainer?.rank === 'scribe_boss') {
+      if (this.biomeId === 'HomeRowMeadows' || primaryEnemy.monsterId === 'gk_106') {
         this.save.flags.homeRowSeal = true;
       }
+      this.save.flags.biomeSeals = {
+        ...(this.save.flags.biomeSeals ?? {}),
+        [this.biomeId]: true,
+      };
+      const sealRes = saveStore.recordEarnedSeal(this.save, {
+        biome: this.biomeId,
+        sealName: this.trainer?.sealName ?? `${this.biomeId} Seal`,
+        sealGlyph: this.trainer?.sealGlyph ?? '★',
+        bestWpm: Math.round(this.peakWpm || avgWpm),
+        accuracy: accuracyPct,
+        squadIds: this.squad.map((m) => m.monster.monsterId),
+      });
       emitMilestone('boss_defeated', {
-        bossId: this.enemy.monsterId,
-        bossName: this.enemy.name,
-        level: this.enemy.level,
+        bossId: primaryEnemy.monsterId,
+        bossName: primaryEnemy.name,
+        biomeId: this.biomeId,
+        level: primaryEnemy.level,
         homeRowSeal: this.save.flags.homeRowSeal,
+      });
+      emitMilestone('seal_earned', {
+        biomeId: this.biomeId,
+        sealName: sealRes.record.sealName,
+        trainerId: this.trainer?.id,
+        isFirstEarn: sealRes.isNewSeal,
+        bestWpm: sealRes.record.bestWpm,
+        accuracy: sealRes.record.accuracy,
+        squadIds: sealRes.record.squadIds,
+      });
+    }
+
+    if (this.trainer) {
+      saveStore.recordTrainerDefeated(this.save, this.trainer.id);
+      emitMilestone('trainer_defeated', {
+        trainerId: this.trainer.id,
+        trainerName: this.trainer.name,
+        rank: this.trainer.rank,
+        biomeId: this.biomeId,
+        accuracyPct,
+        avgWpm,
       });
     }
 
     void saveStore.save(this.save);
 
+    const battleDurationSec = Math.max(
+      1,
+      Math.round((performance.now() - this.battleStartedAtMs) / 1000)
+    );
+    const battleGrade = computeBattleGrade({
+      outcome,
+      accuracyPct,
+      avgWpm,
+      baselineWpm: this.save.stats.rollingWpm,
+      parriesLanded: this.parriesLanded,
+      staggersTriggered: this.staggersTriggered,
+      synergiesCast: this.synergiesCast,
+      pristineBond,
+      totalTypos: this.totalTypos,
+    });
+    const damageByMove = Array.from(this.damageByMoveMap.values()).sort(
+      (a, b) => b.totalDamage - a.totalDamage
+    );
+
     this.finalResult = {
       outcome,
-      enemyId: this.enemy.monsterId,
-      enemyName: this.enemy.name,
-      enemyLevel: this.enemy.level,
-      isBoss: this.enemy.isBoss,
+      enemyId: primaryEnemy.monsterId,
+      enemyName: primaryEnemy.name,
+      enemyLevel: primaryEnemy.level,
+      enemyIds: this.enemies.map((e) => e.monsterId),
+      isBoss: hasBoss,
+      isAlpha: hasAlpha,
       caughtMonster,
       pristineBond,
       xpGained: xpReward,
-      leveledUp: xpResult.leveledUp,
+      copperNibsEarned: nibsBreakdown.totalNibs,
+      nibsBreakdown,
+      inkDropsGained,
+      inkShardsGained,
+      worthinessXpGained,
+      leveledUp: leveledUpPartyIndices.length > 0,
+      leveledUpPartyIndices,
       newLevel: xpResult.leveledUp ? xpResult.newLevel : undefined,
       evolvedFrom: xpResult.evolvedFrom,
       evolvedTo: xpResult.evolvedTo,
@@ -2109,31 +4334,96 @@ export class BattleScene extends Phaser.Scene {
       peakWpm: Math.round(this.peakWpm || avgWpm),
       avgWpm,
       parriesLanded: this.parriesLanded,
+      staggersTriggered: this.staggersTriggered,
+      synergiesCast: this.synergiesCast,
+      battleDurationSec,
+      totalDamageDealt: this.totalDamageDealt,
+      totalDamageTaken: this.totalDamageTaken,
+      maxCleanStreak: this.maxCleanStreak,
+      cleanWordsCount: this.cleanWordsInBattle,
+      grade: battleGrade,
+      wordTimeline: this.wordTimeline.slice(0, 40),
+      damageByMove,
+      battleWeakKeys: this.buildBattleWeakKeys(),
+      leadMonsterId: lead.monster.monsterId,
+      leadMonsterName: contentRegistry.getMonster(lead.monster.monsterId)?.name ?? lead.name,
+      leadLevelBefore,
+      leadLevelAfter,
+      xpBefore,
+      xpAfter,
+      xpToNextBefore,
+      xpToNextAfter,
+      nodeId: this.initPayload.nodeId,
+      returnScene: this.initPayload.returnScene,
+      sealEarnedBiome:
+        hasBoss || this.trainer?.rank === 'scribe_boss' ? this.biomeId : undefined,
     };
 
-    // Compose celebratory summary banner
-    const extras: string[] = [`+${xpReward} XP`, `${accuracyPct}% ACC`, `${avgWpm} WPM`];
+    const extras: string[] = [
+      `+${xpReward} XP`,
+      `+${nibsBreakdown.totalNibs} NIBS`,
+      `+${inkDropsGained} DROPS`,
+      `${accuracyPct}% ACC`,
+      `${avgWpm} WPM`,
+    ];
+    if (this.staggersTriggered > 0) extras.push(`${this.staggersTriggered} STAGGER`);
     if (xpResult.leveledUp) extras.push(`LV. ${xpResult.newLevel}!`);
     if (xpResult.evolvedTo) {
       const evoName = contentRegistry.getMonster(xpResult.evolvedTo)?.name ?? xpResult.evolvedTo;
       extras.push(`EVOLVED TO ${evoName.toUpperCase()}!`);
     }
     if (outcome === 'caught') {
-      extras.push(addedTo === 'party' ? 'JOINED PARTY!' : 'SENT TO BOX!');
+      if (isRoguelite) {
+        extras.push(addedTo === 'party' ? 'JOINED RUN SQUAD!' : 'SENT TO SOUL MEMENTOS!');
+      } else {
+        extras.push(addedTo === 'party' ? 'JOINED SQUAD!' : 'SENT TO BOX!');
+      }
     }
-    if (this.enemy.isBoss) {
-      extras.push('HOME-ROW SEAL EARNED!');
+
+    if (this.trainer && this.cinematic) {
+      this.outroRunning = true;
+      this.endBanner = null;
+      this.syncHud();
+      const biomeMeta = BIOME_METADATA[this.biomeId];
+      const unlockedPerk =
+        this.trainer.rank === 'scribe_boss'
+          ? `Biome Shortcut Monolith & Sanctuary Rank Unlocked (${biomeMeta?.name ?? this.biomeId})`
+          : undefined;
+      const playerPresetId = this.save.playerAppearance?.presetId || 'boy_cobalt';
+      const playerDisplayName =
+        this.save.playerAppearance?.playerName || this.save.playerName || 'Explorer';
+      const playerSlot = this.squadSlots[0] ?? { x: 390, y: 515 };
+      void this.cinematic
+        .runVictoryOutro({
+          biome: this.biomeId,
+          squadIds: this.squad.map((m) => m.monster.monsterId),
+          playerPresetId,
+          playerName: playerDisplayName,
+          playerStagePos: { x: playerSlot.x, y: playerSlot.y },
+          peakWpm: Math.round(this.peakWpm || avgWpm),
+          accuracyPct,
+          parriesLanded: this.parriesLanded,
+          screenShake: this.save.settings.screenShake ?? 'subtle',
+          unlockedPerkText: unlockedPerk,
+        })
+        .then(() => {
+          this.outroRunning = false;
+          this.finishExitBattle();
+        });
+      return;
     }
 
     this.endBanner = {
       title:
         outcome === 'caught'
           ? pristineBond
-            ? `✦ PRISTINE BOND! ${this.enemy.name.toUpperCase()} CAUGHT!`
-            : `${this.enemy.name.toUpperCase()} BOUND!`
-          : this.enemy.isBoss
-            ? `★ SCRIBE MASTER DEFEATED!`
-            : `VICTORY!`,
+            ? `✦ PRISTINE BOND! ${primaryEnemy.name.toUpperCase()} CAUGHT!`
+            : `${primaryEnemy.name.toUpperCase()} BOUND!`
+          : hasBoss
+            ? '★ SCRIBE MASTER DEFEATED!'
+            : hasAlpha
+              ? '◆ ALPHA CHAMPION DEFEATED!'
+              : 'VICTORY!',
       subtitle: extras.join('  •  '),
       tone: outcome === 'caught' ? (pristineBond ? 'pristine' : 'capture') : 'victory',
     };
@@ -2141,9 +4431,7 @@ export class BattleScene extends Phaser.Scene {
     this.endReadyAt = performance.now() + 550;
     this.syncHud();
 
-    this.exitTimer = this.time.delayedCall(2600, () => {
-      this.finishExitToOverworld();
-    });
+    this.exitTimer = this.time.delayedCall(2500, () => this.finishExitBattle());
   }
 
   private handleDefeatRecovery(): void {
@@ -2153,6 +4441,9 @@ export class BattleScene extends Phaser.Scene {
     this.lockTarget = null;
     this.capture = null;
     gameRuntime.setScreen('battle');
+    this.safeAudioHook('setBattleDucking', false);
+    this.safeAudioHook('setFlowShimmer', false);
+    this.safeAudioHook('setCaptureFilter', false);
 
     const accuracyPct =
       this.totalKeystrokes > 0
@@ -2165,26 +4456,42 @@ export class BattleScene extends Phaser.Scene {
 
     this.save.stats.battlesFought += 1;
 
-    // Kid-Friendly Recovery: heal ALL party 100% MaxHP and return safely to Scribe Dojo
-    for (const member of this.save.party) {
-      member.currentHp = member.maxHp;
+    if (!this.isRogueliteBattle()) {
+      for (const member of this.save.party) {
+        member.inkBlotHp = 0;
+        member.currentHp = member.maxHp;
+      }
+      this.save.playerPosition = {
+        biome: this.save.playerPosition.biome,
+        x: 885,
+        y: 720,
+      };
     }
-    this.save.playerPosition = {
-      biome: this.save.playerPosition.biome,
-      x: 420,
-      y: 430,
-    };
 
     soundManager.playSfx('dojo_heal');
     void saveStore.save(this.save);
 
+    const primaryEnemy = this.enemies[0];
+    const lead = this.getLeadMember();
+    const battleDurationSec = Math.max(
+      1,
+      Math.round((performance.now() - this.battleStartedAtMs) / 1000)
+    );
+    const damageByMove = Array.from(this.damageByMoveMap.values()).sort(
+      (a, b) => b.totalDamage - a.totalDamage
+    );
     this.finalResult = {
       outcome: 'lost',
-      enemyId: this.enemy.monsterId,
-      enemyName: this.enemy.name,
-      enemyLevel: this.enemy.level,
-      isBoss: this.enemy.isBoss,
+      enemyId: primaryEnemy.monsterId,
+      enemyName: primaryEnemy.name,
+      enemyLevel: primaryEnemy.level,
+      enemyIds: this.enemies.map((e) => e.monsterId),
+      isBoss: primaryEnemy.isBoss,
+      isAlpha: primaryEnemy.isAlpha,
       xpGained: 0,
+      inkDropsGained: 0,
+      inkShardsGained: 5,
+      worthinessXpGained: 6,
       leveledUp: false,
       wordsTyped: this.wordsTyped,
       totalKeystrokes: this.totalKeystrokes,
@@ -2193,29 +4500,62 @@ export class BattleScene extends Phaser.Scene {
       peakWpm: Math.round(this.peakWpm || avgWpm),
       avgWpm,
       parriesLanded: this.parriesLanded,
+      staggersTriggered: this.staggersTriggered,
+      synergiesCast: this.synergiesCast,
+      battleDurationSec,
+      totalDamageDealt: this.totalDamageDealt,
+      totalDamageTaken: this.totalDamageTaken,
+      maxCleanStreak: this.maxCleanStreak,
+      cleanWordsCount: this.cleanWordsInBattle,
+      grade: 'C',
+      wordTimeline: this.wordTimeline.slice(0, 40),
+      damageByMove,
+      battleWeakKeys: this.buildBattleWeakKeys(),
+      leadMonsterId: lead.monster.monsterId,
+      leadMonsterName: lead.name,
+      leadLevelBefore: lead.monster.level,
+      leadLevelAfter: lead.monster.level,
+      xpBefore: lead.monster.xp,
+      xpAfter: lead.monster.xp,
+      xpToNextBefore: xpForNextLevel(lead.monster.level),
+      xpToNextAfter: xpForNextLevel(lead.monster.level),
+      nodeId: this.initPayload.nodeId,
+      returnScene: this.initPayload.returnScene,
     };
 
     this.endBanner = {
-      title: 'BACK TO THE SCRIBE DOJO',
-      subtitle: 'Your Glyphkin rested up — 100% HP restored for the next adventure!',
+      title:
+        this.initPayload.returnScene === 'TrailMapScene'
+          ? 'EXPEDITION RETURN TO SANCTUARY'
+          : 'BACK TO THE SCRIBE DOJO',
+      subtitle: 'Your Glyphkin rested up — 100% HP & Ink restored for the next adventure!',
       tone: 'recovery',
     };
 
     this.endReadyAt = performance.now() + 550;
     this.syncHud();
 
-    this.exitTimer = this.time.delayedCall(2500, () => {
-      this.finishExitToOverworld();
-    });
+    this.exitTimer = this.time.delayedCall(2500, () => this.finishExitBattle());
   }
 
-  private finishExitToOverworld(): void {
+  private finishExitBattle(): void {
     if (this.exited) return;
     this.exited = true;
 
     if (this.exitTimer) {
       this.exitTimer.remove(false);
       this.exitTimer = null;
+    }
+
+    if (
+      this.initPayload.returnScene === 'TrailMapScene' &&
+      this.scene.manager.keys['TrailMapScene']
+    ) {
+      this.scene.start('TrailMapScene', {
+        battleResult: this.finalResult,
+        nodeId: this.initPayload.nodeId,
+      });
+      return;
     }
 
     if (this.scene.manager.keys['OverworldScene']) {
@@ -2226,117 +4566,241 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  // ==================== VISUAL JUICE HELPERS ====================
+  // ==================== ZERO-GC POOLED PHASER FX ====================
 
-  private playAttackLunge(attacker: 'player' | 'enemy'): void {
-    const sprite = attacker === 'player' ? this.playerSprite : this.enemySprite;
-    const baseX = attacker === 'player' ? this.playerBaseX : this.enemyBaseX;
-    const dir = attacker === 'player' ? 1 : -1;
+  private playSquadAttackLunge(squadIdx: number): void {
+    const sprite = this.squadSprites[squadIdx];
+    const slot = this.getSquadVisualSlotFor(squadIdx);
     if (!sprite || !sprite.active) return;
 
     this.setSpritePose(sprite, 'attack');
     this.tweens.add({
       targets: sprite,
-      x: baseX + dir * 74,
-      duration: 110,
+      x: slot.x + 74,
+      scaleX: slot.scale * 1.15,
+      scaleY: slot.scale * 0.88,
+      duration: 105,
       ease: 'Back.easeOut',
       yoyo: true,
-      hold: 45,
+      hold: 48,
       onComplete: () => {
         if (sprite.active && this.phase === 'active') {
-          sprite.x = baseX;
+          sprite.x = slot.x;
+          sprite.setScale(slot.scale);
           this.setSpritePose(sprite, 'idle');
         }
       },
     });
   }
 
-  private playHitReaction(target: 'player' | 'enemy', heavy: boolean): void {
-    const sprite = target === 'player' ? this.playerSprite : this.enemySprite;
-    const baseX = target === 'player' ? this.playerBaseX : this.enemyBaseX;
-    const recoilDir = target === 'player' ? -1 : 1;
+  private playEnemyAttackLunge(enemyIdx: number): void {
+    const sprite = this.enemySprites[enemyIdx];
+    const slot = this.enemySlots[enemyIdx] ?? this.enemySlots[0];
+    if (!sprite || !sprite.active) return;
+
+    this.setSpritePose(sprite, 'attack');
+    this.tweens.add({
+      targets: sprite,
+      x: slot.x - 74,
+      scaleX: slot.scale * 1.15,
+      scaleY: slot.scale * 0.88,
+      duration: 105,
+      ease: 'Back.easeOut',
+      yoyo: true,
+      hold: 48,
+      onComplete: () => {
+        if (sprite.active && this.phase === 'active') {
+          sprite.x = slot.x;
+          sprite.setScale(slot.scale);
+          this.setSpritePose(sprite, 'idle');
+        }
+      },
+    });
+  }
+
+  private playSquadHitReaction(squadIdx: number): void {
+    const sprite = this.squadSprites[squadIdx];
+    const slot = this.getSquadVisualSlotFor(squadIdx);
     if (!sprite || !sprite.active) return;
 
     this.setSpritePose(sprite, 'hit');
     sprite.setTintFill(0xffffff);
-    this.cameras.main.shake(heavy ? 150 : 100, heavy ? 0.0085 : 0.0045);
-
     this.time.delayedCall(95, () => {
       if (sprite.active) sprite.clearTint();
     });
-
     this.tweens.add({
       targets: sprite,
-      x: baseX + recoilDir * (heavy ? 28 : 18),
-      duration: 80,
+      x: slot.x - 24,
+      scaleX: slot.scale * 0.86,
+      scaleY: slot.scale * 1.14,
+      duration: 85,
       yoyo: true,
       ease: 'Quad.easeOut',
       onComplete: () => {
         if (sprite.active && this.phase === 'active') {
-          sprite.x = baseX;
+          sprite.x = slot.x;
+          sprite.setScale(slot.scale);
           this.setSpritePose(sprite, 'idle');
         }
       },
+    });
+  }
+
+  private playEnemyHitReaction(enemyIdx: number, heavy: boolean): void {
+    const sprite = this.enemySprites[enemyIdx];
+    const slot = this.enemySlots[enemyIdx] ?? this.enemySlots[0];
+    if (!sprite || !sprite.active) return;
+
+    this.setSpritePose(sprite, 'hit');
+    sprite.setTintFill(0xffffff);
+    this.time.delayedCall(heavy ? 110 : 88, () => {
+      if (sprite.active) sprite.clearTint();
+    });
+    this.tweens.add({
+      targets: sprite,
+      x: slot.x + (heavy ? 30 : 18),
+      scaleX: slot.scale * (heavy ? 0.82 : 0.9),
+      scaleY: slot.scale * (heavy ? 1.18 : 1.1),
+      duration: heavy ? 95 : 80,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (sprite.active && this.phase === 'active') {
+          sprite.x = slot.x;
+          sprite.setScale(slot.scale);
+          this.setSpritePose(sprite, 'idle');
+        }
+      },
+    });
+  }
+
+  private spawnPooledParticle(
+    x: number,
+    y: number,
+    color: number,
+    size: number,
+    dx: number,
+    dy: number,
+    duration: number
+  ): void {
+    if (this.particlePool.length === 0) return;
+    const p = this.particlePool[this.particleCursor];
+    this.particleCursor = (this.particleCursor + 1) % this.particlePool.length;
+    this.tweens.killTweensOf(p);
+    p.setPosition(x, y)
+      .setSize(size, size)
+      .setFillStyle(color, 1)
+      .setAlpha(1)
+      .setScale(1)
+      .setAngle(45)
+      .setVisible(true);
+    this.tweens.add({
+      targets: p,
+      x: x + dx,
+      y: y + dy,
+      alpha: 0,
+      scale: 0.22,
+      angle: Phaser.Math.Between(-90, 90),
+      duration,
+      ease: 'Cubic.easeOut',
+      onComplete: () => p.setVisible(false),
     });
   }
 
   private spawnElementParticles(
     x: number,
     y: number,
-    element: ElementType | 'Universal' | 'Neutral',
+    element: ElementType | 'Universal' | 'Neutral' | 'Wild',
     count: number
   ): void {
     const palette = ELEMENT_PARTICLE_COLORS[element] ?? ELEMENT_PARTICLE_COLORS.Neutral;
-    for (let i = 0; i < count; i++) {
+    const capped = Math.min(count, 24);
+    for (let i = 0; i < capped; i++) {
       const color = palette[i % palette.length];
       const size = Phaser.Math.Between(6, 12);
-      const particle = this.add.rectangle(x, y, size, size, color, 1).setDepth(16);
       const angle = Phaser.Math.FloatBetween(0, Math.PI * 2);
-      const dist = Phaser.Math.Between(36, 118);
-      this.tweens.add({
-        targets: particle,
-        x: x + Math.cos(angle) * dist,
-        y: y + Math.sin(angle) * dist - 14,
-        alpha: 0,
-        scale: 0.25,
-        angle: Phaser.Math.Between(-90, 90),
-        duration: Phaser.Math.Between(280, 520),
-        ease: 'Cubic.easeOut',
-        onComplete: () => particle.destroy(),
-      });
+      const dist = Phaser.Math.Between(34, 112);
+      this.spawnPooledParticle(
+        x,
+        y,
+        color,
+        size,
+        Math.cos(angle) * dist,
+        Math.sin(angle) * dist - 14,
+        Phaser.Math.Between(260, 480)
+      );
     }
   }
 
-  private spawnFloatingText(x: number, y: number, label: string, color: string): void {
-    const txt = this.add
-      .text(x + Phaser.Math.Between(-18, 18), y, label, {
-        fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-        fontSize: '28px',
-        fontStyle: 'bold',
-        color,
-        stroke: '#11161f',
-        strokeThickness: 6,
-      })
-      .setOrigin(0.5)
-      .setScale(0.7)
-      .setDepth(18);
+  private spawnFloatingText(
+    x: number,
+    y: number,
+    label: string,
+    color: string,
+    popScale = 1.0
+  ): void {
+    if (this.floatingTextPool.length === 0) return;
+    const txt = this.floatingTextPool[this.floatingTextCursor];
+    this.floatingTextCursor = (this.floatingTextCursor + 1) % this.floatingTextPool.length;
+    this.tweens.killTweensOf(txt);
+    const startX = x + Phaser.Math.Between(-18, 18);
+    const driftX = Phaser.Math.Between(-14, 14);
+    txt
+      .setPosition(startX, y)
+      .setText(label)
+      .setColor(color)
+      .setAlpha(1)
+      .setScale(0.55 * popScale)
+      .setVisible(true);
 
     this.tweens.add({
       targets: txt,
-      y: y - 54,
-      scale: 1.08,
-      duration: 200,
+      x: startX + driftX * 0.5,
+      y: y - 46 * Math.min(1.25, popScale),
+      scale: 1.18 * popScale,
+      duration: 185,
       ease: 'Back.easeOut',
       onComplete: () => {
         this.tweens.add({
           targets: txt,
+          x: startX + driftX,
           y: y - 82,
+          scale: 0.92 * popScale,
           alpha: 0,
-          duration: 560,
+          duration: 500,
           ease: 'Quad.easeIn',
-          onComplete: () => txt.destroy(),
+          onComplete: () => txt.setVisible(false),
         });
       },
+    });
+  }
+
+  private spawnAetherOrb(fromX: number, fromY: number, element: AetherElement): void {
+    if (this.aetherOrbPool.length === 0) return;
+    const orb = this.aetherOrbPool[this.aetherOrbCursor];
+    this.aetherOrbCursor = (this.aetherOrbCursor + 1) % this.aetherOrbPool.length;
+    this.tweens.killTweensOf(orb);
+
+    const w = this.scale.width || 1280;
+    const targetX = w * 0.5 + Phaser.Math.Between(-64, 64);
+    const targetY = 38;
+
+    orb
+      .setPosition(fromX, fromY)
+      .setFillStyle(AETHER_ORB_HEX[element], 1)
+      .setAlpha(1)
+      .setScale(1.1)
+      .setVisible(true);
+
+    this.tweens.add({
+      targets: orb,
+      x: targetX,
+      y: targetY,
+      scale: 0.45,
+      alpha: 0.25,
+      duration: 420,
+      ease: 'Quad.easeInOut',
+      onComplete: () => orb.setVisible(false),
     });
   }
 
@@ -2346,58 +4810,153 @@ export class BattleScene extends Phaser.Scene {
     const labels: string[] = [];
     if (this.buffs.atkUpTurns > 0) labels.push(`ATK +25% (${this.buffs.atkUpTurns})`);
     if (this.buffs.nextAtkMult > 1.0) labels.push(`NEXT ${this.buffs.nextAtkMult.toFixed(1)}×`);
-    if (this.buffs.forceMaxSpeed) labels.push('MAX SPD NEXT');
+    if (this.buffs.forceMaxSpeed) labels.push('MAX SPD');
     if (this.buffs.evadeNext) labels.push('EVADE');
     if (this.buffs.absorbRatio > 0) labels.push(`ABSORB ${Math.round(this.buffs.absorbRatio * 100)}%`);
-    if (this.buffs.shieldHp > 0) labels.push(`SHIELD ${this.buffs.shieldHp}`);
     return labels;
+  }
+
+  private buildActiveBadges(): BattleHudBadgeIcon[] {
+    const out: BattleHudBadgeIcon[] = [];
+    const clsId = this.getActiveScribeClassId();
+    const cls = clsId ? contentRegistry.getScribeClass(clsId) : undefined;
+    if (cls) {
+      out.push({
+        id: cls.id,
+        label: `${cls.name}: ${cls.passiveDescription}`,
+        short: `★ ${cls.name.split(' ')[0]}`,
+        kind: 'class',
+      });
+    }
+    const traits = collectSquadTraits(
+      this.squad.map((s) => s.monster),
+      true
+    );
+    const seen = new Set<string>();
+    for (const t of traits) {
+      if (seen.has(t.trait.id) || out.length >= 8) continue;
+      seen.add(t.trait.id);
+      out.push({
+        id: t.trait.id,
+        label: `${t.trait.name}: ${t.trait.description}`,
+        short: `◆ ${t.trait.name.slice(0, 10)}`,
+        kind: 'trait',
+      });
+    }
+    const relics = collectRelics(this.getActiveRelicIds());
+    for (const r of relics) {
+      if (out.length >= 8) break;
+      out.push({
+        id: r.id,
+        label: `${r.name}: ${r.description}`,
+        short: `⌨ ${r.name.slice(0, 10)}`,
+        kind: 'relic',
+      });
+    }
+    return out;
   }
 
   private syncHud(): void {
     if (!this.hud) return;
-    const lead = this.getActivePartyMonster();
-    const livingPartyCount = this.save.party.filter((m) => m.currentHp > 0).length;
+
+    const lead = this.getLeadMember();
+    const livingPartyCount = this.squad.filter((m) => m.monster.currentHp > 0).length;
+    const squadHud: BattleHudSquadMember[] = this.squad.map((m, idx) => ({
+      partyIndex: m.partyIndex,
+      name: m.name,
+      level: m.monster.level,
+      element: m.element,
+      currentHp: m.monster.currentHp,
+      maxHp: m.monster.maxHp,
+      inkBlotHp: m.monster.inkBlotHp ?? 0,
+      shieldHp: m.shieldHp,
+      pristineBond: m.monster.pristineBond,
+      isLead: idx === this.activeSquadIndex,
+      statuses: m.statuses,
+    }));
+
+    const enemiesHud: BattleHudEnemyState[] = this.enemies.map((e) => {
+      const chargeRatio =
+        e.attackIntervalMs > 0 ? clamp(e.attackChargeMs / e.attackIntervalMs, 0, 1) : 0;
+      const remMs = Math.max(0, e.attackIntervalMs - e.attackChargeMs);
+      return {
+        slotIndex: e.slotIndex,
+        name: e.name,
+        level: e.level,
+        element: e.element,
+        currentHp: e.currentHp,
+        maxHp: e.maxHp,
+        isBoss: e.isBoss,
+        isAlpha: Boolean(e.isAlpha),
+        terraShielded: e.terraShielded,
+        chargeRatio,
+        nextStrikeSec: remMs / 1000,
+        intentTargetName: lead.name,
+        stunMs: e.stunMs,
+        statuses: e.statuses,
+        poise: e.poise,
+        isTargeted: e.slotIndex === this.targetEnemyIndex,
+        catchThresholdRatio: this.getCatchThresholdFor(e),
+      };
+    });
+
+    const livingEnemies = enemiesHud.filter((e) => e.currentHp > 0);
+    const nonStaggered = livingEnemies.filter((e) => !e.poise.isStaggered);
+    const soonest = [...nonStaggered].sort((a, b) => a.nextStrikeSec - b.nextStrikeSec)[0];
+    const targetHud = enemiesHud[this.targetEnemyIndex] ?? enemiesHud[0];
 
     const state: BattleHudRenderState = {
       phase: this.phase,
       player: {
-        name: lead.nickname ?? this.playerDef.name,
-        level: lead.level,
-        element: this.playerDef.element,
-        currentHp: lead.currentHp,
-        maxHp: lead.maxHp,
+        name: lead.name,
+        level: lead.monster.level,
+        element: lead.element,
+        currentHp: lead.monster.currentHp,
+        maxHp: lead.monster.maxHp,
+        inkBlotHp: lead.monster.inkBlotHp ?? 0,
+        shieldHp: lead.shieldHp,
         flow: this.flow,
-        pristineBond: lead.pristineBond,
-        statuses: this.playerStatuses,
+        pristineBond: lead.monster.pristineBond,
+        statuses: lead.statuses,
         buffLabels: this.buildBuffLabels(),
         livingPartyCount,
-        activePartyIndex: this.activePartyIndex,
-        totalPartyCount: this.save.party.length,
+        activePartyIndex: this.activeSquadIndex,
+        totalPartyCount: this.squad.length,
+        squad: squadHud,
+        activeBadges: this.buildActiveBadges(),
       },
-      enemy: {
-        name: this.enemy.name,
-        level: this.enemy.level,
-        element: this.enemy.element,
-        currentHp: this.enemy.currentHp,
-        maxHp: this.enemy.maxHp,
-        isBoss: this.enemy.isBoss,
-        terraShielded: this.enemy.terraShielded,
-        chargeRatio:
-          this.enemy.attackIntervalMs > 0
-            ? clamp(this.enemy.attackChargeMs / this.enemy.attackIntervalMs, 0, 1)
-            : 0,
-        stunMs: this.enemy.stunMs,
-        statuses: this.enemy.statuses,
+      enemy: targetHud,
+      enemies: enemiesHud,
+      aetherPool: this.aetherPool,
+      intent: {
+        nextStrikeSec: soonest?.nextStrikeSec ?? 0,
+        attackerName: soonest?.name ?? targetHud.name,
+        targetName: lead.name,
+        allStaggered: livingEnemies.length > 0 && nonStaggered.length === 0,
       },
       cards: this.cards,
+      synergyTitle: this.synergyTitle,
+      synergyPartnerName: this.synergyPartnerName,
       parry: this.parry,
       catchAvailable: this.isCatchAvailable(),
       catchTyped: this.catchTyped,
+      catchTargetName: targetHud?.name,
       capture: this.capture,
       cozyMode: this.save.settings.cozyMode,
       rollingWpm: this.save.stats.rollingWpm,
       cleanStreak: this.cleanWordStreak,
       anyTargetLocked: this.lockTarget !== null,
+      enemyPartyPips: this.trainer
+        ? {
+            total: Math.max(1, this.trainerTotalParty),
+            remaining: Math.max(
+              0,
+              this.enemies.filter((e) => e.currentHp > 0).length + this.trainerQueue.length
+            ),
+            trainerName: this.trainer.name,
+            trainerTitle: this.trainer.title,
+          }
+        : null,
       bannerMessage: this.endBanner,
     };
 
@@ -2405,25 +4964,53 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private buildSnapshotSlice() {
-    const lead = this.getActivePartyMonster();
+    const lead = this.getLeadMember();
+    const target = this.getTargetEnemy();
     return {
       screen: (this.phase === 'capture' ? 'capture' : 'battle') as 'battle' | 'capture',
+      biome: this.biomeId,
       activeMonster: {
-        id: lead.monsterId,
-        name: lead.nickname ?? this.playerDef.name,
-        level: lead.level,
-        hp: lead.currentHp,
-        maxHp: lead.maxHp,
-        pristineBond: lead.pristineBond,
+        id: lead.monster.monsterId,
+        name: lead.name,
+        level: lead.monster.level,
+        hp: lead.monster.currentHp,
+        maxHp: lead.monster.maxHp,
+        inkBlotHp: lead.monster.inkBlotHp ?? 0,
+        pristineBond: lead.monster.pristineBond,
       },
+      squad: this.squad.map((m, idx) => ({
+        id: m.monster.monsterId,
+        name: m.name,
+        level: m.monster.level,
+        hp: m.monster.currentHp,
+        maxHp: m.monster.maxHp,
+        inkBlotHp: m.monster.inkBlotHp ?? 0,
+        pristineBond: m.monster.pristineBond,
+        isLead: idx === this.activeSquadIndex,
+      })),
       enemyMonster: {
-        id: this.enemy.monsterId,
-        name: this.enemy.name,
-        level: this.enemy.level,
-        hp: this.enemy.currentHp,
-        maxHp: this.enemy.maxHp,
-        isBoss: this.enemy.isBoss,
+        id: target.monsterId,
+        name: target.name,
+        level: target.level,
+        hp: target.currentHp,
+        maxHp: target.maxHp,
+        isBoss: target.isBoss,
+        poiseCurrent: target.poise.currentPips,
+        poiseMax: target.poise.maxPips,
+        isStaggered: target.poise.isStaggered,
       },
+      enemies: this.enemies.map((e) => ({
+        id: e.monsterId,
+        name: e.name,
+        level: e.level,
+        hp: e.currentHp,
+        maxHp: e.maxHp,
+        isBoss: e.isBoss,
+        poiseCurrent: e.poise.currentPips,
+        poiseMax: e.poise.maxPips,
+        isStaggered: e.poise.isStaggered,
+      })),
+      aetherPool: cloneAetherPool(this.aetherPool),
       flow: Math.round(this.flow),
       visibleMoveWords: this.cards.map((c) => c.word),
       activeParryWord: this.parry?.active ? this.parry.word : null,
@@ -2433,6 +5020,10 @@ export class BattleScene extends Phaser.Scene {
 
   private cleanup(): void {
     window.removeEventListener('keydown', this.handleKeyDown);
+    this.safeAudioHook('setBattleDucking', false);
+    this.safeAudioHook('setFlowShimmer', false);
+    this.safeAudioHook('setCaptureFilter', false);
+
     if (this.unsubPacing) {
       this.unsubPacing();
       this.unsubPacing = null;
@@ -2445,14 +5036,24 @@ export class BattleScene extends Phaser.Scene {
       this.exitTimer.remove(false);
       this.exitTimer = null;
     }
-    if (this.playerIdleTween) {
-      this.playerIdleTween.stop();
-      this.playerIdleTween = null;
+    for (const tw of this.squadIdleTweens) {
+      tw?.stop();
     }
-    if (this.enemyIdleTween) {
-      this.enemyIdleTween.stop();
-      this.enemyIdleTween = null;
+    this.squadIdleTweens = [];
+    for (const tw of this.enemyIdleTweens) {
+      tw?.stop();
     }
+    this.enemyIdleTweens = [];
+
+    this.particlePool = [];
+    this.floatingTextPool = [];
+    this.aetherOrbPool = [];
+
+    this.vfx?.destroy();
+    this.vfx = null;
+    this.cinematic?.destroy();
+    this.cinematic = null;
+
     gameRuntime.setBattleSnapshotProvider(null);
     if (this.hud) {
       this.hud.destroy();

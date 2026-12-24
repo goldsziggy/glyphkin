@@ -5,9 +5,14 @@ node_modules/
 # Build outputs (run `pnpm run build:zip` to produce dist/glyphkin.zip)
 dist/
 
-# Raw uncompiled ElevenLabs source renders & temp recordings
+# Raw uncompiled ElevenLabs source renders & temp QA recordings/dumps
 assets-raw/
 docs/qa/raw-video/
+docs/qa/raw-v2-video/
+docs/qa/map-audit-before/
+docs/qa/map-audit-after/
+docs/qa/*.mp4
+docs/qa/*.webm
 
 # Local environment & secrets
 .env

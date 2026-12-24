@@ -99,7 +99,7 @@
   },
   "meta": {
     "app": "glyphkin-build-sprites",
-    "version": "1.0",
+    "version": "2.0",
     "image": "gk_022.webp",
     "format": "RGBA8888",
     "size": {

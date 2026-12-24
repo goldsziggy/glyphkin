@@ -2,42 +2,101 @@ import Phaser from 'phaser';
 import type {
   BattleInitPayload,
   BattleResult,
+  BiomeId,
+  CharacterDirection,
   PlayerSaveData,
+  ZoneBuildingMarker,
+  ZoneInfoSnapshot,
 } from '../types';
+import { ensureSaveEconomy, isCalmBellActive } from '../economy/economyEngine';
+import { openTownStoreModal } from '../ui/TownStoreModal';
 import { contentRegistry } from '../data/registry';
-import { BIOME_WORD_PACK_MAP } from '../data/biomes';
+import { BIOME_ORDER, BIOME_WORD_PACK_MAP } from '../data/biomes';
 import { createNewSave, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
 import { ensureMonsterTexture, getMonsterTextureKey } from '../art/fallbackGuard';
+import {
+  getCharacterTextureKey,
+  loadCharacterAtlasLive,
+  playCharacterAnim,
+  queueCharacterAtlas,
+} from '../art/lpcCharacter';
+import { openTravelersMirrorModal } from '../ui/TrainerSelectView';
+import {
+  MAP_CLEARANCES,
+  MOVEMENT_SPEEDS,
+  SPRITE_ORIGIN_X,
+  SPRITE_ORIGIN_Y,
+  WORLD_SPRITE_SCALES,
+} from '../world/mapMetrics';
+import {
+  getNavGrid,
+  isAnkleBoxWalkable,
+  isOutsideExclusionZones,
+  resolveChamferedMove,
+  sanitizePatrolAnchor,
+  type ExclusionZone,
+  type NavPoint,
+} from '../world/pathfinding';
+import { assetStreamer } from '../art/assetStreamer';
+import {
+  LivingWorldPlugin,
+  queueLivingWorldAtlas,
+  type LivingEntitySample,
+} from '../art/livingWorldPlugin';
 import { emitMilestone } from '../api/hostBus';
 import {
-  BOSS_GATE_POINT,
-  BOSS_LEVEL,
-  BOSS_MONSTER_ID,
-  BRIDGE_RECT,
-  CREEK_CENTERLINE,
-  DIRT_TRAILS,
-  DOJO_CENTER,
-  DOJO_INTERACT_POINT,
-  KEYCAP_STONES,
-  MEADOW_FENCES,
-  MEADOW_FLOWERS,
-  MEADOW_ROCKS,
-  MEADOW_TALL_GRASS,
-  MEADOW_TREES,
-  SIGNPOST_POS,
-  WORLD_H,
-  WORLD_W,
-  canChallengeBoss,
-  getBossGateProgress,
-  isOnHardPath,
-  isPositionBlocked,
-  pickRoamingSpawns,
-  resolveMovement,
+  ALL_OVERWORLD_MAPS,
+  ALL_WORLD_TOWNS,
+  DOJO_INTERIOR_KEY,
+  DOJO_INTERIOR_POINTS,
+  GYM_INTERIOR_KEY,
+  GYM_INTERIOR_POINTS,
+  INTERIOR_H,
+  INTERIOR_W,
+  REGION_H,
+  REGION_W,
+  WORLD_REGIONS,
+  WORLD_REGION_MAP_PATH,
+  WORLD_TOWN_CONNECTIONS,
+  WORLD_TOWN_ORDER,
+  getEarnedSealCount,
+  getLocalWildSpeciesIds,
+  getNextMythicalId,
+  getOverworldMapConfig,
+  getRegionUnlockRequirement,
+  hasRegionSeal,
+  isGymUnlocked,
+  isRegionUnlocked,
+  isTownMap,
+  isWildernessRouteMap,
+  pickRegionWildSpawns,
+  type GymAcolyteConfig,
+  type OverworldMapId,
+  type OverworldNpcConfig,
   type Point2D,
-  type RoamingSpawnSpec,
-} from '../world/meadowMap';
+  type RegionConfig,
+  type RegionRoamingSpec,
+  type RouteExitConfig,
+  type TownMapId,
+} from '../world/worldRegions';
+import {
+  isMapPointWalkable,
+  snapToNearestWalkable,
+} from '../world/walkability';
+import {
+  STORY_BEATS,
+  getActiveStoryBeatsForMap,
+  getCurrentQuestObjective,
+  getRivalStarterId,
+  getVisitedMaps,
+  markMapVisited,
+  markStoryBeatCompleted,
+  type StoryBeatDef,
+  type StoryDialogueLine,
+  type StorySpeakerRole,
+} from '../story/storyData';
 import {
   ensureOverlayStyles,
   openDojoDialog,
@@ -49,26 +108,146 @@ import {
 
 export interface OverworldInitData {
   battleResult?: BattleResult;
+  roamingUid?: string;
   defeatedRoamingUid?: string;
+  targetBiome?: BiomeId;
+  targetMapId?: OverworldMapId;
 }
 
+type OverworldViewMode = 'exterior' | 'gym' | 'dojo';
+
+type NpcSpriteVariant =
+  | 'guide'
+  | 'trainer'
+  | 'sage'
+  | 'acolyte'
+  | 'master'
+  | 'rival'
+  | 'villain'
+  | 'merchant';
+
+type NpcMicroRole = 'merchant' | 'healer' | 'keysmith' | 'guard' | 'trainer' | 'citizen';
+
+type InteractTarget =
+  | { kind: 'dojo_door'; prompt: string }
+  | { kind: 'market_door'; prompt: string }
+  | { kind: 'gym_door'; prompt: string }
+  | { kind: 'route_exit'; exit: RouteExitConfig; prompt: string }
+  | { kind: 'exterior_npc'; npc: OverworldNpcConfig; prompt: string }
+  | { kind: 'story_beat'; beat: StoryBeatDef; prompt: string }
+  | { kind: 'mythical_altar'; prompt: string }
+  | { kind: 'gym_exit'; prompt: string }
+  | { kind: 'gym_acolyte'; acolyte: GymAcolyteConfig; prompt: string }
+  | { kind: 'gym_master'; prompt: string }
+  | { kind: 'dojo_exit'; prompt: string }
+  | { kind: 'dojo_fountain'; prompt: string }
+  | { kind: 'dojo_mirror'; prompt: string }
+  | { kind: 'dojo_console'; prompt: string }
+  | { kind: 'dojo_lore'; prompt: string }
+  | null;
+
 interface RoamingEntity {
-  spec: RoamingSpawnSpec;
+  spec: RegionRoamingSpec;
   sprite: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Ellipse;
   labelBg: Phaser.GameObjects.Graphics;
   labelText: Phaser.GameObjects.Text;
   alertGroup: Phaser.GameObjects.Container;
+  homeX: number;
+  homeY: number;
   x: number;
   y: number;
+  wanderDir: number;
+  wanderPhase: number;
   alerted: boolean;
   alertCooldownMs: number;
   hopPhase: number;
   facingLeft: boolean;
 }
 
+interface NpcEntity {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  sprite: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Ellipse;
+  labelBg: Phaser.GameObjects.Graphics;
+  labelText: Phaser.GameObjects.Text;
+  badgeText?: Phaser.GameObjects.Text;
+  microFx?: Phaser.GameObjects.Text;
+  lpcCharId: string;
+  dir: CharacterDirection;
+  defaultDir: CharacterDirection;
+  hasLpc: boolean;
+  microRole: NpcMicroRole;
+  phase: number;
+}
+
+interface StoryActorEntity {
+  beat: StoryBeatDef;
+  x: number;
+  y: number;
+  sprite: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Ellipse;
+  labelBg: Phaser.GameObjects.Graphics;
+  labelText: Phaser.GameObjects.Text;
+  alertGroup: Phaser.GameObjects.Container;
+  lpcCharId: string;
+  dir: CharacterDirection;
+  hasLpc: boolean;
+  phase: number;
+}
+
+interface SprintDustPuff {
+  ellipse: Phaser.GameObjects.Ellipse;
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  ageMs: number;
+  durMs: number;
+}
+
+interface PortalBeacon {
+  x: number;
+  y: number;
+  ring: Phaser.GameObjects.Arc;
+  innerRing: Phaser.GameObjects.Arc;
+  labelBg: Phaser.GameObjects.Rectangle;
+  labelText: Phaser.GameObjects.Text;
+  baseRadius: number;
+  phase: number;
+}
+
+interface PendingBattleContext {
+  view: OverworldViewMode;
+  mapId: OverworldMapId;
+  biomeId: BiomeId;
+  x: number;
+  y: number;
+  exteriorReturnPos: Point2D;
+  trainerId?: string;
+  isGymMaster?: boolean;
+  isMythicalAltar?: boolean;
+  isStoryBattle?: boolean;
+}
+
+interface PendingStoryBeatContext {
+  beatId: string;
+  mapId: OverworldMapId;
+  x: number;
+  y: number;
+}
+
+const NAMEPLATE_PROXIMITY_PX = 180;
 const RESPAWN_COOLDOWN_MS = 25000;
 const defeatedCooldowns = new Map<string, number>();
+const defeatedTrainerIds = new Set<string>();
+let mythicalAltarCursor = 0;
+let pendingBattleContext: PendingBattleContext | null = null;
+let pendingStoryBeat: PendingStoryBeatContext | null = null;
 
 function escapeHtml(s: string): string {
   return s
@@ -83,6 +262,12 @@ function hpColor(ratio: number): string {
   if (ratio > 0.5) return '#42c95c';
   if (ratio > 0.25) return '#f7b538';
   return '#e54b4b';
+}
+
+function hexToNumber(hex: string): number {
+  const cleaned = hex.replace('#', '');
+  const parsed = Number.parseInt(cleaned, 16);
+  return Number.isNaN(parsed) ? 0x65c957 : parsed;
 }
 
 function ensureOverworldStyles(): void {
@@ -104,17 +289,112 @@ function ensureOverworldStyles(): void {
       top: 14px;
       left: 14px;
       display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 7px;
+      pointer-events: auto;
+      max-width: min(560px, 58vw);
+    }
+    .gk-ow-topleft-row {
+      display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
     }
-    .gk-biome-pill {
-      padding: 8px 16px;
-      font-size: 16px;
+    .gk-quest-pill {
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: 0.02em;
+      color: #f6ebd2;
+      background: #172230 !important;
+      border-color: var(--gk-brass-mid) !important;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+    }
+    .gk-quest-pill:hover {
+      border-color: var(--gk-brass-light) !important;
+      filter: brightness(1.06);
+    }
+    .gk-quest-ch {
+      color: #ffd754;
       font-weight: 800;
-      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+    .gk-story-dialog-box {
+      width: min(680px, 94vw);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      background: #1b2a3c !important;
+      border-style: solid !important;
+      border-width: 24px !important;
+      border-image: url('./assets/ui/tray_frame.webp') 52 / 24px stretch !important;
+      border-radius: 18px !important;
+      box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
+    }
+    .gk-story-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .gk-story-speaker-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .gk-role-pill {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      text-transform: uppercase;
+    }
+    .gk-story-counter {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--gk-brass-light);
+      padding: 3px 9px;
+      border-radius: 4px;
+      background: #111923;
+      border: 1px solid #3c4f67;
+    }
+    .gk-story-body {
+      background: #111a25;
+      border: 2px solid #3b4f68;
+      border-radius: 7px;
+      padding: 15px 17px;
+      font-size: 15px;
+      line-height: 1.6;
+      color: #f7f1e1;
+      min-height: 76px;
+    }
+    .gk-biome-pill {
+      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.07em;
       color: var(--gk-ivory);
       text-shadow: 0 2px 0 var(--gk-charcoal);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .gk-biome-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1px solid #12171f;
+      flex-shrink: 0;
     }
     .gk-seal-pill {
       padding: 7px 12px;
@@ -124,6 +404,10 @@ function ensureOverworldStyles(): void {
       color: #ffe382;
       border-color: #ffd454 !important;
       background: linear-gradient(180deg, #5e4214 0%, #3d2a0b 100%) !important;
+      cursor: pointer;
+    }
+    .gk-seal-pill:hover {
+      filter: brightness(1.08);
     }
     .gk-ow-topright {
       position: absolute;
@@ -132,7 +416,7 @@ function ensureOverworldStyles(): void {
       padding: 7px 11px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       pointer-events: auto;
     }
     .gk-party-strip {
@@ -148,8 +432,8 @@ function ensureOverworldStyles(): void {
       width: 44px;
     }
     .gk-party-slot-frame {
-      width: 42px;
-      height: 42px;
+      width: 40px;
+      height: 40px;
       border-radius: 5px;
       background: #141c27;
       border: 2px solid #556a84;
@@ -163,13 +447,13 @@ function ensureOverworldStyles(): void {
       border-color: var(--gk-brass-light);
     }
     .gk-party-slot-frame img {
-      width: 38px;
-      height: 38px;
+      width: 36px;
+      height: 36px;
       image-rendering: pixelated;
       object-fit: contain;
     }
     .gk-mini-hp-bg {
-      width: 42px;
+      width: 40px;
       height: 5px;
       background: #0e141c;
       border: 1px solid #394a60;
@@ -181,7 +465,7 @@ function ensureOverworldStyles(): void {
     }
     .gk-hud-divider {
       width: 2px;
-      height: 44px;
+      height: 40px;
       background: rgba(184, 138, 74, 0.45);
       border-radius: 1px;
     }
@@ -203,35 +487,19 @@ function ensureOverworldStyles(): void {
       position: absolute;
       bottom: 14px;
       left: 14px;
-      padding: 8px 14px;
+      padding: 8px 13px;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.06em;
-    }
-    .gk-key-cluster {
-      display: inline-flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-    }
-    .gk-key-row {
-      display: inline-flex;
-      gap: 2px;
-    }
-    .gk-keycap-xs {
-      min-width: 19px;
-      height: 18px;
-      padding: 0 4px;
-      font-size: 10px;
-      border-bottom-width: 3px;
+      letter-spacing: 0.05em;
+      color: var(--gk-ivory);
     }
     .gk-ow-prompt {
       position: absolute;
-      bottom: 18px;
+      bottom: 58px;
       left: 50%;
       transform: translateX(-50%);
       padding: 8px 16px;
@@ -247,9 +515,66 @@ function ensureOverworldStyles(): void {
       pointer-events: auto;
       cursor: pointer;
     }
+    .gk-nibs-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #3c2b12 0%, #241a0b 100%);
+      border: 2px solid #f7b538;
+      color: #ffe89e;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      box-shadow: inset 0 1px 0 rgba(255, 232, 158, 0.25);
+      white-space: nowrap;
+    }
+    .gk-nibs-unit {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: #f7c768;
+    }
+    .gk-zone-toast {
+      position: absolute;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #f7f1e1;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      box-shadow: 0 8px 22px rgba(6, 10, 16, 0.58);
+      max-width: min(440px, 84vw);
+    }
+    .gk-zone-toast.safe-city {
+      border-color: #38e88c !important;
+      background: linear-gradient(180deg, #163326 0%, #10241b 100%) !important;
+      color: #d6ffe8;
+    }
+    .gk-zone-toast.wild-zone {
+      border-color: #f7b538 !important;
+      background: linear-gradient(180deg, #362512 0%, #24180b 100%) !important;
+      color: #ffe8b8;
+    }
+    .gk-zone-tag {
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
     .gk-ow-toast {
       position: absolute;
-      top: 76px;
+      top: 74px;
       left: 50%;
       transform: translateX(-50%);
       padding: 9px 16px;
@@ -258,8 +583,163 @@ function ensureOverworldStyles(): void {
       color: #fff4d1;
       border-color: var(--gk-amber) !important;
       display: none;
-      max-width: min(560px, 90vw);
+      max-width: min(580px, 90vw);
       text-align: center;
+    }
+    /* Interactive Pokémon Town Map Modal (Direction C Carved Walnut Frame) */
+    .gk-worldmap-shell {
+      width: min(1040px, 96vw);
+      max-height: min(700px, 94vh);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 16px 16px;
+      gap: 12px;
+      overflow: hidden;
+      background: #1b2a3c !important;
+      border-style: solid !important;
+      border-width: 24px !important;
+      border-image: url('./assets/ui/tray_frame.webp') 52 / 24px stretch !important;
+      border-radius: 18px !important;
+      box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
+    }
+    .gk-worldmap-grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 14px;
+      align-items: stretch;
+      min-height: 0;
+    }
+    @media (max-width: 820px) {
+      .gk-worldmap-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .gk-worldmap-canvas {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #141d29;
+      border: 3px solid var(--gk-brass-mid);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 2px #10161f;
+    }
+    .gk-worldmap-canvas img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      image-rendering: auto;
+    }
+    .gk-worldmap-routes {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .gk-map-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      min-width: 30px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 14px;
+      border: 2px solid #f5efe0;
+      background: #1e2a3a;
+      color: #f5efe0;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      box-shadow: 0 3px 0 #0e141c;
+      transition: transform 100ms ease, border-color 100ms ease;
+      white-space: nowrap;
+    }
+    .gk-map-pin.outpost {
+      height: 23px;
+      padding: 0 7px;
+      border-radius: 12px;
+      font-size: 9.5px;
+      background: #172736;
+      border-color: #93c4e6;
+      color: #dff1ff;
+    }
+    .gk-map-pin:hover {
+      transform: translate(-50%, -50%) scale(1.08);
+      z-index: 6;
+    }
+    .gk-map-pin.selected {
+      border-color: #2ee877;
+      box-shadow: 0 0 0 3px rgba(46, 232, 119, 0.45), 0 3px 0 #0e141c;
+      z-index: 5;
+    }
+    .gk-map-pin.current {
+      border-color: #ffd754;
+      background: #2b4a33;
+      z-index: 4;
+    }
+    .gk-map-pin.locked {
+      background: #1a1f28;
+      border-color: #5e6d80;
+      color: #96a7bc;
+    }
+    .gk-habitat-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .gk-habitat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 6px 3px 4px;
+      border-radius: 5px;
+      background: #192434;
+      border: 1px solid #3c5069;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #dce8f7;
+    }
+    .gk-habitat-chip.caught {
+      border-color: #46b877;
+      background: #162e24;
+      color: #c8f7da;
+    }
+    .gk-habitat-chip img {
+      width: 24px;
+      height: 24px;
+      image-rendering: pixelated;
+      object-fit: contain;
+    }
+    .gk-worldmap-inspector {
+      background: #17212e;
+      border: 2px solid #485b73;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .gk-dialog-box {
+      width: min(640px, 94vw);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: #1b2a3c !important;
+      border-style: solid !important;
+      border-width: 24px !important;
+      border-image: url('./assets/ui/tray_frame.webp') 52 / 24px stretch !important;
+      border-radius: 18px !important;
+      box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
     }
   `;
   document.head.appendChild(style);
@@ -269,31 +749,54 @@ export class OverworldScene extends Phaser.Scene {
   private initData: OverworldInitData = {};
   private save!: PlayerSaveData;
 
+  private currentMapId: OverworldMapId = 'HomeRowMeadows';
+  private currentBiome: BiomeId = 'HomeRowMeadows';
+  private viewMode: OverworldViewMode = 'exterior';
+  private exteriorReturnPos: Point2D = { x: 885, y: 720 };
+
+  // World layers & dynamic objects rebuilt on every map/interior switch
+  private worldContainer!: Phaser.GameObjects.Container;
+  private mapImage: Phaser.GameObjects.Image | null = null;
+  private mapFallbackRect: Phaser.GameObjects.Rectangle | null = null;
+  private portalBeacons: PortalBeacon[] = [];
+  private marketStallObjects: Phaser.GameObjects.GameObject[] = [];
+  private roamingEntities: RoamingEntity[] = [];
+  private npcEntities: NpcEntity[] = [];
+  private storyEntities: StoryActorEntity[] = [];
+  private gymMasterAceSprite: Phaser.GameObjects.Sprite | null = null;
+  private gymMasterAceShadow: Phaser.GameObjects.Ellipse | null = null;
+  private mythicalPreviewSprite: Phaser.GameObjects.Sprite | null = null;
+  private sprintDustPool: SprintDustPuff[] = [];
+  private sprintDustCursor = 0;
+  private sprintDustTimerMs = 0;
+
+  // Player & partner follower
   private playerSprite!: Phaser.GameObjects.Sprite;
   private playerShadow!: Phaser.GameObjects.Ellipse;
-  private playerX = 420;
-  private playerY = 430;
+  private playerX = 885;
+  private playerY = 720;
   private playerDir: 'down' | 'up' | 'left' | 'right' = 'down';
+  private playerPresetId = 'boy_cobalt';
+  private playerLpcReady = false;
+  private clickPath: NavPoint[] = [];
+  private clickMarker: Phaser.GameObjects.Arc | null = null;
+  private followerPath: NavPoint[] = [];
+  private patrolExclusionZones: ExclusionZone[] = [];
   private walkAnimTimer = 0;
   private walkFrame = 0;
   private footstepTimer = 0;
-  private lastSavedPosX = 420;
-  private lastSavedPosY = 430;
+  private lastSavedPosX = 885;
+  private lastSavedPosY = 720;
 
   private followerSprite!: Phaser.GameObjects.Sprite;
   private followerShadow!: Phaser.GameObjects.Ellipse;
   private trailPoints: Point2D[] = [];
-  private followerX = 384;
-  private followerY = 430;
+  private followerX = 850;
+  private followerY = 720;
   private followerFacingLeft = true;
   private pristineSparkleTimer = 0;
 
-  private roamingEntities: RoamingEntity[] = [];
-  private creekShimmerGfx!: Phaser.GameObjects.Graphics;
-  private chimneyPuffs: Array<{ circle: Phaser.GameObjects.Arc; vx: number; vy: number; age: number; maxAge: number }> = [];
-  private gateDynamicGfx!: Phaser.GameObjects.Graphics;
-  private gateStatusText!: Phaser.GameObjects.Text;
-
+  // Input & overlays
   private pressedKeys = new Set<string>();
   private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
   private keyupHandler: ((e: KeyboardEvent) => void) | null = null;
@@ -303,13 +806,24 @@ export class OverworldScene extends Phaser.Scene {
   private promptEl: HTMLDivElement | null = null;
   private toastEl: HTMLDivElement | null = null;
   private toastTimeout: number | null = null;
+  private zoneToastEl: HTMLDivElement | null = null;
+  private zoneToastTimeout: number | null = null;
 
   private activeOverlay: OverlayHandle | null = null;
   private pauseMenuOpen = false;
-  private transitioningToBattle = false;
-  private spawnGraceMs = 1100;
-  private nearbyContext: 'dojo' | 'boss_gate' | null = null;
+  private transitioning = false;
+  private healChoreographyActive = false;
+  private spawnGraceMs = 950;
+  private exitGraceMs = 900;
+  private nearbyTarget: InteractTarget = null;
   private unsubContent: (() => void) | null = null;
+  private unsubAppearance: (() => void) | null = null;
+  private livingWorld: LivingWorldPlugin | null = null;
+  private livingSamples: LivingEntitySample[] = [];
+  private prevLivingPlayerX = 885;
+  private prevLivingPlayerY = 720;
+  private prevLivingFollowerX = 850;
+  private prevLivingFollowerY = 720;
   private cleanedUp = false;
 
   constructor() {
@@ -321,53 +835,32 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // Load optional world textures silently if not already preloaded by BootScene
-    if (!this.hasValidTexture('home_row_tiles')) {
-      this.load.image('home_row_tiles', './assets/world/home_row_tiles.webp');
+    // Ensure Region 1 map is available if BootScene didn't run (e.g. direct dev scene launch)
+    const homeMap = WORLD_REGIONS.HomeRowMeadows;
+    if (!this.hasValidTexture(homeMap.mapTextureKey)) {
+      this.load.image(homeMap.mapTextureKey, homeMap.mapImagePath);
     }
-    if (!this.hasValidTexture('scribe_dojo')) {
-      this.load.image('scribe_dojo', './assets/world/scribe_dojo.webp');
-    }
-
-    // Ensure compiled atlases for active party & Home-Row Meadow wilds are queued if not preloaded yet
-    const neededIds = new Set<string>(['gk_001', 'gk_004', 'gk_007', BOSS_MONSTER_ID]);
-    for (const entry of contentRegistry.getBiomeSpawns('HomeRowMeadows')) {
-      neededIds.add(entry.monsterId);
-    }
-    const save = gameRuntime.save ?? saveStore.getCachedSave();
-    if (save) {
-      for (const m of save.party) {
-        neededIds.add(m.monsterId);
-      }
-    }
-
-    for (const id of neededIds) {
-      const def = contentRegistry.getMonster(id);
-      if (!def?.mvp) continue;
-      if (!this.hasValidTexture(id)) {
-        this.load.atlas(id, `./assets/monsters/${id}.webp`, `./assets/monsters/${id}.json`);
-      }
-      const pristineKey = getMonsterTextureKey(id, true);
-      if (!this.hasValidTexture(pristineKey)) {
-        this.load.atlas(
-          pristineKey,
-          `./assets/monsters/${id}_pristine.webp`,
-          `./assets/monsters/${id}_pristine.json`
-        );
-      }
-    }
+    queueLivingWorldAtlas(this);
+    const preset =
+      (gameRuntime.save ?? saveStore.getCachedSave())?.playerAppearance?.presetId ?? 'boy_cobalt';
+    queueCharacterAtlas(this, preset);
+    queueCharacterAtlas(this, 'npc_scribe_mentor');
+    queueCharacterAtlas(this, 'boss_trainer_homerow');
   }
 
   create(): void {
     this.cleanedUp = false;
-    this.transitioningToBattle = false;
+    this.transitioning = false;
+    this.healChoreographyActive = false;
     this.pauseMenuOpen = false;
     this.activeOverlay = null;
-    this.nearbyContext = null;
-    this.spawnGraceMs = this.initData.battleResult ? 1400 : 800;
+    this.nearbyTarget = null;
+    this.spawnGraceMs = this.initData.battleResult ? 1300 : 850;
+    this.exitGraceMs = 1000;
 
     gameRuntime.setScreen('overworld');
     ensureOverworldStyles();
+    this.cameras.main.setRoundPixels(true);
 
     // Resolve active player save safely
     const existing = gameRuntime.save ?? saveStore.getCachedSave();
@@ -378,87 +871,223 @@ export class OverworldScene extends Phaser.Scene {
       this.save = createNewSave(starter);
       gameRuntime.setSave(this.save);
     }
+    ensureSaveEconomy(this.save);
+
+    if (!this.save.flags.biomeSeals) {
+      this.save.flags.biomeSeals = {};
+    }
+    if (this.save.flags.homeRowSeal) {
+      this.save.flags.biomeSeals.HomeRowMeadows = true;
+    }
 
     soundManager.setMuted(this.save.settings.muted);
     soundManager.setVolume(this.save.settings.masterVolume);
-    void soundManager.playMusic('home_row_meadows');
 
-    // Process incoming battle result before spawning entities so position & gate state are up to date
-    let homeRowSealJustEarned = false;
+    // Determine initial mapId & biome (restoring saved route/town state)
+    const savedBiome: BiomeId =
+      this.save.playerPosition?.biome && WORLD_REGIONS[this.save.playerPosition.biome]
+        ? this.save.playerPosition.biome
+        : 'HomeRowMeadows';
+    const savedFlagMap = (this.save.flags as unknown as Record<string, unknown>).currentMapId;
+    const restoredMapId: OverworldMapId =
+      this.initData.targetMapId && this.initData.targetMapId in ALL_OVERWORLD_MAPS
+        ? this.initData.targetMapId
+        : this.initData.targetBiome && WORLD_REGIONS[this.initData.targetBiome]
+          ? this.initData.targetBiome
+          : typeof savedFlagMap === 'string' && savedFlagMap in ALL_OVERWORLD_MAPS
+            ? (savedFlagMap as OverworldMapId)
+            : savedBiome;
+
+    this.currentMapId = restoredMapId;
+    const initialCfg = getOverworldMapConfig(this.currentMapId);
+    this.currentBiome = initialCfg.biomeId;
+    this.viewMode = 'exterior';
+    this.exteriorReturnPos = {
+      x: Phaser.Math.Clamp(
+        this.save.playerPosition?.x ?? initialCfg.spawnPoint.x,
+        24,
+        REGION_W - 24
+      ),
+      y: Phaser.Math.Clamp(
+        this.save.playerPosition?.y ?? initialCfg.spawnPoint.y,
+        24,
+        REGION_H - 24
+      ),
+    };
+    this.playerX = this.exteriorReturnPos.x;
+    this.playerY = this.exteriorReturnPos.y;
+
+    // Process incoming battle result
     const battleResult = this.initData.battleResult;
+    const prevContext = pendingBattleContext;
+    pendingBattleContext = null;
+    const prevStoryBeat = pendingStoryBeat;
+    pendingStoryBeat = null;
+
+    let sealJustEarned: { biomeId: BiomeId; sealName: string } | null = null;
+    let homeRowSealJustEarned = false;
+    let completedStoryBeat: StoryBeatDef | null = null;
+
     if (battleResult) {
-      if (
-        this.initData.defeatedRoamingUid &&
-        (battleResult.outcome === 'won' || battleResult.outcome === 'caught')
-      ) {
-        defeatedCooldowns.set(this.initData.defeatedRoamingUid, Date.now() + RESPAWN_COOLDOWN_MS);
+      const roamingUid = this.initData.roamingUid ?? this.initData.defeatedRoamingUid;
+      if (roamingUid && (battleResult.outcome === 'won' || battleResult.outcome === 'caught')) {
+        defeatedCooldowns.set(roamingUid, Date.now() + RESPAWN_COOLDOWN_MS);
+      }
+
+      if (prevStoryBeat) {
+        this.currentMapId = prevStoryBeat.mapId;
+        this.currentBiome = getOverworldMapConfig(prevStoryBeat.mapId).biomeId;
+        this.exteriorReturnPos = { x: prevStoryBeat.x, y: prevStoryBeat.y };
+      } else if (prevContext) {
+        this.currentMapId = prevContext.mapId;
+        this.currentBiome = prevContext.biomeId;
+        this.exteriorReturnPos = { ...prevContext.exteriorReturnPos };
       }
 
       if (battleResult.outcome === 'lost') {
-        for (const member of this.save.party) {
-          member.currentHp = member.maxHp;
-        }
+        // Classic Pokémon blackout-to-Center loop: heal 100% HP & cleanse Ink Blot inside local Town Dojo!
+        this.healPartyFully();
+        const localTownBiome = getOverworldMapConfig(this.currentMapId).biomeId;
+        const townRegion = WORLD_REGIONS[localTownBiome];
+        this.currentMapId = localTownBiome;
+        this.currentBiome = localTownBiome;
+        this.viewMode = 'dojo';
+        this.playerX = DOJO_INTERIOR_POINTS.blackoutSpawn.x;
+        this.playerY = DOJO_INTERIOR_POINTS.blackoutSpawn.y;
+        this.playerDir = 'up';
+        this.exteriorReturnPos = townRegion.dojoDoor
+          ? { x: townRegion.dojoDoor.x, y: townRegion.dojoDoor.y + 58 }
+          : { ...townRegion.spawnPoint };
         this.save.playerPosition = {
-          biome: 'HomeRowMeadows',
-          x: 420,
-          y: 430,
+          biome: this.currentBiome,
+          x: Math.round(this.exteriorReturnPos.x),
+          y: Math.round(this.exteriorReturnPos.y),
         };
-      }
+        (this.save.flags as unknown as Record<string, unknown>).currentMapId = this.currentMapId;
+      } else {
+        if (prevStoryBeat) {
+          this.viewMode = 'exterior';
+          this.playerX = prevStoryBeat.x;
+          this.playerY = prevStoryBeat.y;
+        } else if (prevContext) {
+          this.viewMode = prevContext.view;
+          this.playerX = prevContext.x;
+          this.playerY = prevContext.y;
+        }
 
-      if (
-        battleResult.isBoss &&
-        (battleResult.outcome === 'won' || battleResult.outcome === 'caught')
-      ) {
-        if (!this.save.flags.homeRowSeal) {
-          this.save.flags.homeRowSeal = true;
-          homeRowSealJustEarned = true;
-          emitMilestone('boss_defeated', {
-            enemyId: battleResult.enemyId,
-            enemyName: battleResult.enemyName,
-            enemyLevel: battleResult.enemyLevel,
-            homeRowSeal: true,
-          });
+        const wonBattle =
+          battleResult.outcome === 'won' || battleResult.outcome === 'caught';
+
+        if (prevStoryBeat && wonBattle) {
+          const foundBeat = STORY_BEATS.find((b) => b.id === prevStoryBeat.beatId) ?? null;
+          if (foundBeat) {
+            markStoryBeatCompleted(this.save, foundBeat.id);
+            completedStoryBeat = foundBeat;
+          }
+        }
+
+        if (prevContext?.trainerId && wonBattle) {
+          defeatedTrainerIds.add(prevContext.trainerId);
+        }
+
+        const isStoryBeatBattle = Boolean(prevStoryBeat || prevContext?.isStoryBattle);
+        const defeatedGymMaster =
+          !isStoryBeatBattle &&
+          (prevContext?.isGymMaster || battleResult.isBoss) &&
+          wonBattle;
+
+        if (defeatedGymMaster) {
+          const region = WORLD_REGIONS[this.currentBiome];
+          const alreadyHadSeal = hasRegionSeal(this.save, this.currentBiome);
+          this.save.flags.biomeSeals[this.currentBiome] = true;
+          if (this.currentBiome === 'HomeRowMeadows') {
+            this.save.flags.homeRowSeal = true;
+          }
+          if (!alreadyHadSeal) {
+            sealJustEarned = { biomeId: this.currentBiome, sealName: region.sealName };
+            homeRowSealJustEarned = this.currentBiome === 'HomeRowMeadows';
+            void soundManager.playSfx('act_fanfare', { gain: 0.95 });
+            emitMilestone('boss_defeated', {
+              biomeId: this.currentBiome,
+              sealName: region.sealName,
+              enemyId: battleResult.enemyId,
+              enemyName: battleResult.enemyName,
+              enemyLevel: battleResult.enemyLevel,
+              earnedSeals: getEarnedSealCount(this.save),
+            });
+          }
         }
       }
 
       void saveStore.save(this.save);
     }
 
-    // Initialize player position cleanly
-    this.playerX = Phaser.Math.Clamp(this.save.playerPosition?.x ?? 420, 48, WORLD_W - 48);
-    this.playerY = Phaser.Math.Clamp(this.save.playerPosition?.y ?? 430, 48, WORLD_H - 48);
-    if (isPositionBlocked(this.playerX, this.playerY, 14)) {
-      this.playerX = 420;
-      this.playerY = 430;
-    }
+    markMapVisited(this.save, this.currentMapId);
+    (this.save.flags as unknown as Record<string, unknown>).currentMapId = this.currentMapId;
+
     this.lastSavedPosX = this.playerX;
     this.lastSavedPosY = this.playerY;
 
-    // Build textures & lush 16-bit Home-Row Meadows world
+    // Generate crisp pixel spritesheets for player, NPC archetypes & split-prop market stalls
     this.ensurePlayerSpriteSheet();
-    this.buildMeadowGround();
-    this.buildStaticWorldProps();
-    this.buildDojoCottage();
-    this.buildBossGate();
+    this.ensureNpcSpriteSheets();
+    this.ensureMarketStallTextures();
+
+    this.worldContainer = this.add.container(0, 0);
     this.buildPlayerAndFollower();
-    this.refreshRoamingSpawns();
-
-    // Camera setup with pixel rounding
-    this.cameras.main.setBounds(0, 0, WORLD_W, WORLD_H);
-    this.cameras.main.setRoundPixels(true);
-    this.cameras.main.startFollow(this.playerSprite, true, 0.14, 0.14);
-
-    // Mount HUD & keyboard handlers
+    this.initSprintDustPool();
     this.mountHud();
     this.installInputListeners();
 
+    // Render active view immediately & stream required region/interior assets cleanly
+    this.renderCurrentView();
+    this.playMusicForCurrentView();
+    void this.ensureAssetsForCurrentView();
+
     this.unsubContent = gameRuntime.onContentUpdated(() => {
       if (this.cleanedUp) return;
-      this.refreshRoamingSpawns();
+      if (this.viewMode === 'exterior') {
+        this.rebuildRoamingSpawns();
+      }
       this.refreshFollowerTexture();
       this.refreshHud();
-      this.updateBossGateVisuals();
       this.showToast('World content updated live!');
+    });
+
+    this.unsubAppearance = gameRuntime.onAppearanceChanged((appearance) => {
+      if (this.cleanedUp) return;
+      this.applyPlayerLpcAppearance(appearance.presetId);
+      this.refreshHud();
+    });
+
+    // Click / Tap-to-Walk using 2D NavGrid A* pathfinding (coexists cleanly with WASD/Arrows)
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.activeOverlay || this.pauseMenuOpen || this.transitioning || this.healChoreographyActive) return;
+      if (pointer.rightButtonDown()) return;
+      const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+
+      // Direct click on a City's Scribe Market Stall opens TownStoreModal cleanly
+      if (this.viewMode === 'exterior') {
+        const mapCfg = getOverworldMapConfig(this.currentMapId);
+        if (
+          mapCfg.marketDoor &&
+          Math.abs(wp.x - mapCfg.marketDoor.x) <= 62 &&
+          wp.y >= mapCfg.marketDoor.y - 72 &&
+          wp.y <= mapCfg.marketDoor.y + 22
+        ) {
+          this.clickPath = [];
+          this.openMarketStoreModal(mapCfg);
+          return;
+        }
+      }
+
+      const walkMapId = this.getActiveWalkMapId();
+      const path = getNavGrid(walkMapId).findPath(this.playerX, this.playerY, wp.x, wp.y);
+      if (path.length > 0) {
+        this.clickPath = path;
+        const dest = path[path.length - 1];
+        this.showClickMoveMarker(dest.x, dest.y);
+      }
     });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
@@ -466,17 +1095,68 @@ export class OverworldScene extends Phaser.Scene {
 
     // Show post-battle summary if returning from combat
     if (battleResult) {
+      this.setHudVisible(false);
       this.activeOverlay = openPostBattleSummary({
         result: battleResult,
         homeRowSealJustEarned,
         onDismiss: () => {
           this.activeOverlay = null;
+          this.setHudVisible(true);
           this.refreshHud();
           this.refreshFollowerTexture();
-          this.updateBossGateVisuals();
+          if (this.viewMode === 'gym') {
+            this.renderCurrentView();
+          } else if (this.viewMode === 'exterior') {
+            this.rebuildStoryActors();
+          }
+
+          if (completedStoryBeat?.battle?.victoryDialogue?.length) {
+            this.openStoryDialogueModal(completedStoryBeat.battle.victoryDialogue, () => {
+              this.rebuildStoryActors();
+              this.refreshHud();
+              this.checkAutoEnterStoryBeats();
+            });
+            return;
+          }
+
+          if (sealJustEarned) {
+            const total = getEarnedSealCount(this.save);
+            this.showToast(
+              `★ Earned the ${sealJustEarned.sealName}! (${total}/6 Gym Seals — check [M] World Map for newly unlocked routes!)`,
+              5200
+            );
+          } else if (battleResult.outcome === 'lost') {
+            const dojoLabel =
+              WORLD_REGIONS[this.currentBiome].dojoDoor?.label ??
+              `${WORLD_REGIONS[this.currentBiome].townName} Dojo`;
+            this.showToast(
+              `Restored at ${dojoLabel} — 100% HP & Ink Blot cleansed!`,
+              3800
+            );
+          } else {
+            this.checkAutoEnterStoryBeats();
+          }
         },
       });
+    } else {
+      // Auto-trigger chapter opening / coronation beats on fresh map entry
+      this.time.delayedCall(220, () => {
+        if (!this.cleanedUp) {
+          this.checkAutoEnterStoryBeats();
+        }
+      });
     }
+  }
+
+  private getActiveWalkMapId(): string {
+    if (this.viewMode === 'gym') return 'gym_interior';
+    if (this.viewMode === 'dojo') return 'dojo_interior';
+    return this.currentMapId;
+  }
+
+  private isRouteExitUnlocked(exit: RouteExitConfig): boolean {
+    if (this.save.settings?.veteranMode) return true;
+    return getEarnedSealCount(this.save) >= exit.requiredSeals;
   }
 
   private hasValidTexture(key: string): boolean {
@@ -491,11 +1171,67 @@ export class OverworldScene extends Phaser.Scene {
     return undefined;
   }
 
+  private healPartyFully(): void {
+    for (const member of this.save.party) {
+      member.currentHp = member.maxHp;
+      member.inkBlotHp = 0;
+    }
+    void saveStore.save(this.save);
+  }
+
+  private async ensureAssetsForCurrentView(): Promise<void> {
+    const mapAtCall = this.currentMapId;
+    const cfgAtCall = getOverworldMapConfig(mapAtCall);
+    const biomeAtCall = cfgAtCall.biomeId;
+    const viewAtCall = this.viewMode;
+
+    const tasks: Array<Promise<void>> = [
+      assetStreamer.ensureWorldMapLoaded(this, mapAtCall),
+      assetStreamer.ensureBiomeLoaded(this, biomeAtCall),
+    ];
+    if (viewAtCall === 'gym' || viewAtCall === 'dojo') {
+      tasks.push(assetStreamer.ensureOverworldInteriorsLoaded(this));
+    }
+
+    // Ensure active party atlases are loaded
+    const partyIds = this.save.party.map((m) => m.monsterId);
+    if (partyIds.length > 0) {
+      tasks.push(assetStreamer.ensureMonsterAtlasesLoaded(this, partyIds));
+    }
+
+    await Promise.all(tasks);
+    if (this.cleanedUp) return;
+
+    // Refresh map image & sprites if still on the same view
+    if (this.currentMapId === mapAtCall && this.viewMode === viewAtCall) {
+      this.applyActiveMapTexture();
+      this.refreshFollowerTexture();
+      if (this.viewMode === 'exterior') {
+        this.rebuildRoamingSpawns();
+        this.refreshMythicalPreviewSprite();
+      } else if (this.viewMode === 'gym') {
+        this.refreshGymMasterAceTexture();
+      }
+    }
+
+    // Silently prefetch interiors & adjacent connected maps/biomes in the background
+    void assetStreamer.ensureOverworldInteriorsLoaded(this);
+    for (const exit of cfgAtCall.routeExits) {
+      if (this.isRouteExitUnlocked(exit)) {
+        void assetStreamer.ensureWorldMapLoaded(this, exit.targetMapId);
+        assetStreamer.prefetchBiomeInBackground(this, exit.targetBiome);
+      }
+    }
+  }
+
+  // ============================================================================
+  // Crisp Pixel Character & NPC Sprite Sheets
+  // ============================================================================
+
   private ensurePlayerSpriteSheet(): void {
     const key = 'gk_scribe_player';
     if (this.textures.exists(key)) return;
 
-    // 4 rows (down, up, left, right) x 3 columns (idle, stepL, stepR) of 32x32 pixel art
     const frameW = 32;
     const frameH = 32;
     const canvas = document.createElement('canvas');
@@ -518,7 +1254,6 @@ export class OverworldScene extends Phaser.Scene {
         const leftLegOff = col === 1 ? -1 : col === 2 ? 1 : 0;
         const rightLegOff = col === 1 ? 1 : col === 2 ? -1 : 0;
 
-        // Outline silhouette helper colors
         const outline = '#181e27';
         const capMain = '#377dc4';
         const capLight = '#5da4e8';
@@ -531,17 +1266,14 @@ export class OverworldScene extends Phaser.Scene {
         const pants = '#2c3d52';
         const shoe = '#3e2b20';
 
-        // Boots & legs
         px(ox, oy, 11, 25 + leftLegOff, 4, 4, outline);
         px(ox, oy, 12, 26 + leftLegOff, 2, 2, shoe);
         px(ox, oy, 17, 25 + rightLegOff, 4, 4, outline);
         px(ox, oy, 18, 26 + rightLegOff, 2, 2, shoe);
 
-        // Pants
         px(ox, oy, 11, 22 + bob, 10, 4, outline);
         px(ox, oy, 12, 23 + bob, 8, 2, pants);
 
-        // Backpack (visible from up, left, right)
         if (dir === 'up') {
           px(ox, oy, 10, 14 + bob, 12, 9, outline);
           px(ox, oy, 11, 15 + bob, 10, 7, pack);
@@ -554,17 +1286,14 @@ export class OverworldScene extends Phaser.Scene {
           px(ox, oy, 9, 15 + bob, 3, 6, pack);
         }
 
-        // Torso / tunic
         px(ox, oy, 10, 14 + bob, 12, 9, outline);
         px(ox, oy, 11, 15 + bob, 10, 7, tunic);
-        // Collar / strap highlight
         px(ox, oy, 14, 15 + bob, 4, 2, '#d9eefc');
         if (dir === 'down') {
           px(ox, oy, 11, 16 + bob, 2, 5, pack);
           px(ox, oy, 19, 16 + bob, 2, 5, pack);
         }
 
-        // Arms
         const armSwingL = col === 1 ? 1 : col === 2 ? -1 : 0;
         const armSwingR = -armSwingL;
         px(ox, oy, 8, 15 + bob + armSwingL, 3, 6, outline);
@@ -572,12 +1301,10 @@ export class OverworldScene extends Phaser.Scene {
         px(ox, oy, 21, 15 + bob + armSwingR, 3, 6, outline);
         px(ox, oy, 22, 16 + bob + armSwingR, 1, 4, skin);
 
-        // Head
         px(ox, oy, 9, 5 + bob, 14, 10, outline);
         px(ox, oy, 10, 6 + bob, 12, 8, dir === 'up' ? hair : skin);
 
         if (dir === 'down') {
-          // Eyes & hair tufts
           px(ox, oy, 10, 6 + bob, 12, 2, hair);
           px(ox, oy, 12, 10 + bob, 2, 2, '#181e27');
           px(ox, oy, 18, 10 + bob, 2, 2, '#181e27');
@@ -589,11 +1316,9 @@ export class OverworldScene extends Phaser.Scene {
           px(ox, oy, 19, 10 + bob, 2, 2, '#181e27');
         }
 
-        // Scribe adventurer blue cap
         px(ox, oy, 8, 3 + bob, 16, 5, outline);
         px(ox, oy, 9, 4 + bob, 14, 3, capMain);
         px(ox, oy, 11, 4 + bob, 9, 1, capLight);
-        // Visor direction
         if (dir === 'down') {
           px(ox, oy, 9, 7 + bob, 14, 2, capDark);
         } else if (dir === 'left') {
@@ -616,670 +1341,528 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
+  private ensureNpcSpriteSheets(): void {
+    const palettes: Record<
+      NpcSpriteVariant,
+      {
+        hat: string;
+        hatLight: string;
+        tunic: string;
+        trim: string;
+        hair: string;
+        crown?: boolean;
+        spikyHair?: boolean;
+        visor?: boolean;
+      }
+    > = {
+      guide: { hat: '#2c8c58', hatLight: '#58c986', tunic: '#266b46', trim: '#f2e4ba', hair: '#4a2e1d' },
+      trainer: { hat: '#c44237', hatLight: '#f07167', tunic: '#9c2f27', trim: '#ffd754', hair: '#2c221d' },
+      sage: { hat: '#5c469c', hatLight: '#977ee6', tunic: '#3e2d6e', trim: '#e2b878', hair: '#d8dee8' },
+      acolyte: { hat: '#b8681f', hatLight: '#f0a24b', tunic: '#7a2520', trim: '#ffd754', hair: '#38251a' },
+      master: {
+        hat: '#d49a2a',
+        hatLight: '#ffe57a',
+        tunic: '#4a1b5c',
+        trim: '#ffd754',
+        hair: '#221c29',
+        crown: true,
+      },
+      rival: {
+        hat: '#a31c24',
+        hatLight: '#ff5252',
+        tunic: '#c72c35',
+        trim: '#ffd754',
+        hair: '#2e1a1a',
+        spikyHair: true,
+      },
+      villain: {
+        hat: '#2c1442',
+        hatLight: '#6e3ba3',
+        tunic: '#3b1c54',
+        trim: '#d6336c',
+        hair: '#1a1124',
+        visor: true,
+      },
+      merchant: {
+        hat: '#b8741e',
+        hatLight: '#f7b538',
+        tunic: '#7c4b1a',
+        trim: '#ffe285',
+        hair: '#3b2416',
+      },
+    };
+
+    (Object.keys(palettes) as NpcSpriteVariant[]).forEach((variant) => {
+      const key = `gk_npc_${variant}`;
+      if (this.textures.exists(key)) return;
+
+      const pal = palettes[variant];
+      const canvas = document.createElement('canvas');
+      canvas.width = 32;
+      canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const px = (x: number, y: number, w: number, h: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, h);
+      };
+
+      const outline = '#161b24';
+      const skin = '#f5c79e';
+
+      // Boots & legs
+      px(11, 25, 4, 4, outline);
+      px(12, 26, 2, 2, variant === 'villain' ? '#241433' : '#3c2a1f');
+      px(17, 25, 4, 4, outline);
+      px(18, 26, 2, 2, variant === 'villain' ? '#241433' : '#3c2a1f');
+      px(11, 22, 10, 4, outline);
+      px(12, 23, 8, 2, variant === 'villain' ? '#1c1429' : '#2a3545');
+
+      // Tunic / Jacket / Syndicate Coat
+      px(9, 14, 14, 9, outline);
+      px(10, 15, 12, 7, pal.tunic);
+      if (variant === 'rival') {
+        // Crimson/gold athletic jacket with gold collar, zipper & shoulder stripes
+        px(10, 15, 12, 2, '#ffd754');
+        px(15, 15, 2, 7, '#ffd754');
+        px(10, 20, 12, 2, '#8a1a21');
+      } else if (variant === 'villain') {
+        // Dark-violet Team Redact coat with crimson emblem & high collar
+        px(10, 15, 12, 2, '#5e2c8a');
+        px(14, 17, 4, 4, pal.trim);
+        px(15, 18, 2, 2, '#1a1124');
+      } else {
+        px(14, 15, 4, 7, pal.trim);
+      }
+
+      // Arms
+      px(7, 15, 3, 6, outline);
+      px(8, 16, 1, 4, variant === 'villain' ? '#5e2c8a' : variant === 'rival' ? '#c72c35' : skin);
+      px(22, 15, 3, 6, outline);
+      px(23, 16, 1, 4, variant === 'villain' ? '#5e2c8a' : variant === 'rival' ? '#c72c35' : skin);
+
+      // Head & eyes / visor
+      px(9, 6, 14, 9, outline);
+      px(10, 7, 12, 7, skin);
+      px(10, 7, 12, 2, pal.hair);
+      if (pal.visor) {
+        // Glowing Team Redact tactical visor across eyes
+        px(10, 9, 12, 3, outline);
+        px(11, 10, 10, 2, '#ff3366');
+        px(12, 10, 4, 1, '#ff99b8');
+      } else {
+        px(12, 10, 2, 2, outline);
+        px(18, 10, 2, 2, outline);
+      }
+
+      // Hair / Hat / Crown / Hood
+      if (pal.spikyHair) {
+        // Crisp spiky Rival hair silhouette (no hat)
+        px(8, 4, 16, 4, outline);
+        px(9, 5, 14, 3, pal.hair);
+        px(9, 2, 3, 3, outline);
+        px(10, 3, 2, 2, '#4f2222');
+        px(14, 1, 4, 4, outline);
+        px(15, 2, 2, 3, '#6b2828');
+        px(20, 2, 3, 3, outline);
+        px(20, 3, 2, 2, '#4f2222');
+        px(8, 7, 2, 3, pal.hair);
+        px(22, 7, 2, 3, pal.hair);
+      } else if (pal.crown) {
+        px(9, 2, 14, 5, outline);
+        px(10, 4, 12, 2, pal.hat);
+        px(10, 2, 2, 2, pal.hatLight);
+        px(15, 2, 2, 2, pal.hatLight);
+        px(20, 2, 2, 2, pal.hatLight);
+      } else {
+        px(8, 3, 16, 5, outline);
+        px(9, 4, 14, 3, pal.hat);
+        px(11, 4, 9, 1, pal.hatLight);
+      }
+
+      this.textures.addCanvas(key, canvas);
+    });
+  }
+
   /**
-   * Renders the sunlit 16-bit meadow ground, dirt trails, keycap stepping stones,
-   * creek bed, bridge base, tall grass, and wildflowers onto a cached 1600x1040 texture.
+   * Builds crisp pixel-craft Split-Prop Y-Sorted Market Stall textures once:
+   * - `gk_market_counter` (depth = stallY): grounded oak counter with potions, coin jars & cloaks
+   * - `gk_market_awning` (depth = stallY + 34): striped amber canopy eaves so Trainer head tucks behind!
    */
-  private buildMeadowGround(): void {
-    const texKey = 'gk_meadow_ground_baked';
-    if (this.textures.exists(texKey)) {
-      this.textures.remove(texKey);
+  private ensureMarketStallTextures(): void {
+    if (!this.textures.exists('gk_market_counter')) {
+      const c = document.createElement('canvas');
+      c.width = 96;
+      c.height = 36;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const px = (x: number, y: number, w: number, h: number, col: string) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, w, h);
+        };
+        // Ground contact shadow + walnut frame
+        px(4, 30, 88, 5, 'rgba(13,21,32,0.42)');
+        px(6, 12, 84, 21, '#1c1512');
+        // Oak plank front apron
+        px(8, 18, 80, 13, '#7a4b25');
+        px(8, 22, 80, 2, '#5e3718');
+        px(8, 27, 80, 2, '#5e3718');
+        px(24, 18, 2, 13, '#4c2b12');
+        px(48, 18, 2, 13, '#4c2b12');
+        px(72, 18, 2, 13, '#4c2b12');
+        // Brass rivet trim & top tabletop
+        px(6, 11, 84, 7, '#1c1512');
+        px(8, 12, 80, 5, '#b87d44');
+        px(8, 12, 80, 2, '#dba363');
+        // Goods on counter: emerald tea jar, gold coin pouch, azure prism box, folded cape
+        px(13, 5, 9, 8, '#1c1512');
+        px(14, 6, 7, 6, '#38e88c');
+        px(16, 4, 3, 2, '#e2b878');
+        px(28, 6, 10, 7, '#1c1512');
+        px(29, 7, 8, 5, '#f7b538');
+        px(31, 8, 4, 2, '#fff2b2');
+        px(54, 5, 11, 8, '#1c1512');
+        px(55, 6, 9, 6, '#4cc3ff');
+        px(57, 7, 5, 2, '#d8f6ff');
+        px(71, 6, 12, 7, '#1c1512');
+        px(72, 7, 10, 5, '#c9492c');
+        px(72, 9, 10, 2, '#ffd754');
+      }
+      this.textures.addCanvas('gk_market_counter', c);
     }
 
-    const canvas = document.createElement('canvas');
-    canvas.width = WORLD_W;
-    canvas.height = WORLD_H;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!this.textures.exists('gk_market_awning')) {
+      const c = document.createElement('canvas');
+      c.width = 112;
+      c.height = 72;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const px = (x: number, y: number, w: number, h: number, col: string) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, w, h);
+        };
+        // Wooden canopy posts (left & right corners down to base)
+        px(10, 24, 6, 44, '#1c1512');
+        px(11, 25, 4, 42, '#6b3f1d');
+        px(96, 24, 6, 44, '#1c1512');
+        px(97, 25, 4, 42, '#6b3f1d');
 
-    // 1. Base warm sunlit meadow grass
-    ctx.fillStyle = '#75ae41';
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-    // Subtle sunlit meadow dappling (deterministic pseudo-random so map stays cohesive)
-    let seed = 1337;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-
-    // Blend subtle home_row_tiles.webp texture if present
-    if (this.hasValidTexture('home_row_tiles')) {
-      const src = this.textures.get('home_row_tiles').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
-      if (src && (src as HTMLImageElement).width > 0) {
-        ctx.save();
-        ctx.globalAlpha = 0.22;
-        const tileW = Math.min(256, (src as HTMLImageElement).width || 128);
-        const tileH = Math.min(256, (src as HTMLImageElement).height || 128);
-        for (let y = 0; y < WORLD_H; y += tileH) {
-          for (let x = 0; x < WORLD_W; x += tileW) {
-            ctx.drawImage(src, 0, 0, tileW, tileH, x, y, tileW, tileH);
-          }
+        // Striped amber & cream canvas awning roof
+        px(4, 6, 104, 24, '#1c1512');
+        for (let i = 0; i < 10; i++) {
+          const sx = 6 + i * 10;
+          const isAmber = i % 2 === 0;
+          px(sx, 8, 10, 15, isAmber ? '#f7b538' : '#fff0c7');
+          px(sx, 8, 10, 3, isAmber ? '#ffd76e' : '#ffffff');
+          // Scalloped bottom valance
+          px(sx, 23, 10, 5, isAmber ? '#cf8a1d' : '#dec894');
+          px(sx + 1, 28, 8, 2, '#1c1512');
         }
-        ctx.restore();
+        // Hanging Brass Coin / Bag Crest Plaque centered on awning eaves
+        px(44, 2, 24, 15, '#1c1512');
+        px(46, 4, 20, 11, '#4c2c12');
+        px(47, 5, 18, 9, '#2b1a0c');
+        // Embossed gold Coin Nib emblem
+        px(52, 6, 8, 7, '#f7b538');
+        px(54, 7, 4, 5, '#fff3ba');
+        px(55, 8, 2, 3, '#cf8a1d');
       }
-    }
-
-    // Dappled warm grass patches
-    for (let i = 0; i < 180; i++) {
-      const gx = Math.floor(rand() * WORLD_W);
-      const gy = Math.floor(rand() * WORLD_H);
-      const r = 18 + Math.floor(rand() * 44);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(136, 194, 76, 0.36)' : 'rgba(92, 146, 48, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(gx, gy, r, r * 0.65, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Crisp 16-bit pixel grass blades
-    for (let i = 0; i < 620; i++) {
-      const bx = Math.floor(rand() * (WORLD_W - 12)) + 6;
-      const by = Math.floor(rand() * (WORLD_H - 12)) + 6;
-      ctx.fillStyle = i % 3 === 0 ? '#5c9132' : '#90c756';
-      ctx.fillRect(bx, by, 3, 2);
-      ctx.fillRect(bx + 2, by - 2, 2, 3);
-      ctx.fillRect(bx + 5, by, 2, 2);
-    }
-
-    // 2. Sunlit sandy dirt trails (outer border -> core path -> sunlit highlights)
-    const strokeTrail = (width: number, color: string) => {
-      ctx.strokeStyle = color;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (const trail of DIRT_TRAILS) {
-        if (trail.points.length < 2) continue;
-        ctx.lineWidth = trail.width + width;
-        ctx.beginPath();
-        ctx.moveTo(trail.points[0].x, trail.points[0].y);
-        for (let i = 1; i < trail.points.length; i++) {
-          ctx.lineTo(trail.points[i].x, trail.points[i].y);
-        }
-        ctx.stroke();
-      }
-    };
-    strokeTrail(10, '#628d38'); // Soft mossy shoulder
-    strokeTrail(4, '#b58d53');  // Earthen trail edge
-    strokeTrail(-2, '#d7b77e'); // Warm sunlit sandy path
-    strokeTrail(-18, '#e3c794'); // Center sunlit highlight
-
-    // Dojo porch yard clearing & Boss Gate stone plaza
-    ctx.fillStyle = '#d7b77e';
-    ctx.beginPath();
-    ctx.ellipse(355, 405, 88, 52, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#c4baa6';
-    ctx.beginPath();
-    ctx.ellipse(BOSS_GATE_POINT.x, BOSS_GATE_POINT.y + 8, 96, 54, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#6f6b63';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // 3. Tall grass patches
-    for (const patch of MEADOW_TALL_GRASS) {
-      ctx.fillStyle = 'rgba(63, 114, 34, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(
-        patch.x + patch.w / 2,
-        patch.y + patch.h / 2,
-        patch.w * 0.54,
-        patch.h * 0.54,
-        0,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-      for (let gx = patch.x + 6; gx < patch.x + patch.w - 6; gx += 12) {
-        for (let gy = patch.y + 6; gy < patch.y + patch.h - 6; gy += 12) {
-          const ox = gx + ((gy * 7) % 5);
-          ctx.fillStyle = '#386c22';
-          ctx.fillRect(ox, gy + 2, 8, 8);
-          ctx.fillStyle = '#539432';
-          ctx.fillRect(ox + 1, gy, 2, 8);
-          ctx.fillRect(ox + 4, gy - 2, 2, 10);
-          ctx.fillRect(ox + 7, gy + 1, 2, 7);
-          ctx.fillStyle = '#84c24c';
-          ctx.fillRect(ox + 4, gy - 2, 2, 3);
-        }
-      }
-    }
-
-    // 4. Sparkling Blue Creek winding north-to-south
-    const strokeCreek = (width: number, color: string) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(CREEK_CENTERLINE[0].x, CREEK_CENTERLINE[0].y);
-      for (let i = 1; i < CREEK_CENTERLINE.length; i++) {
-        const prev = CREEK_CENTERLINE[i - 1];
-        const cur = CREEK_CENTERLINE[i];
-        const mx = (prev.x + cur.x) / 2;
-        const my = (prev.y + cur.y) / 2;
-        ctx.quadraticCurveTo(prev.x, prev.y, mx, my);
-      }
-      const last = CREEK_CENTERLINE[CREEK_CENTERLINE.length - 1];
-      ctx.lineTo(last.x, last.y);
-      ctx.stroke();
-    };
-    strokeCreek(132, '#5e8836'); // Lush mossy riverbank
-    strokeCreek(118, '#a48054'); // Warm muddy embankment
-    strokeCreek(102, '#3a88b8'); // Deep water edge
-    strokeCreek(84, '#56b1de');  // Sparkling cerulean water
-    strokeCreek(48, '#77ccf0');  // Shallow sunlit current
-
-    // Submerged creek pebbles
-    for (let i = 0; i < 42; i++) {
-      const t = i / 41;
-      const idx = Math.min(CREEK_CENTERLINE.length - 2, Math.floor(t * (CREEK_CENTERLINE.length - 1)));
-      const localT = t * (CREEK_CENTERLINE.length - 1) - idx;
-      const p0 = CREEK_CENTERLINE[idx];
-      const p1 = CREEK_CENTERLINE[idx + 1];
-      const cx = p0.x + (p1.x - p0.x) * localT + (rand() - 0.5) * 64;
-      const cy = p0.y + (p1.y - p0.y) * localT;
-      ctx.fillStyle = 'rgba(30, 82, 118, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 5 + rand() * 5, 3 + rand() * 3, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 5. Embedded Carved Stone Keycap Stepping Stones (A S D F & J K L ;)
-    for (const stone of KEYCAP_STONES) {
-      ctx.save();
-      ctx.translate(stone.x, stone.y);
-      ctx.rotate(stone.angle ?? 0);
-
-      // Ground shadow
-      ctx.fillStyle = 'rgba(28, 36, 24, 0.36)';
-      ctx.fillRect(-25, -18, 52, 42);
-
-      // Outer 1px dark charcoal outline
-      ctx.fillStyle = '#242b33';
-      ctx.fillRect(-26, -22, 52, 44);
-
-      // Lower beveled stone wall
-      ctx.fillStyle = '#737d87';
-      ctx.fillRect(-24, -20, 48, 40);
-
-      // Raised stone keycap top face
-      ctx.fillStyle = '#b4bcc2';
-      ctx.fillRect(-22, -20, 44, 33);
-
-      // Top highlight rim
-      ctx.fillStyle = '#d4dadf';
-      ctx.fillRect(-20, -18, 40, 4);
-
-      // Engraved letter rune
-      ctx.fillStyle = '#2d3740';
-      ctx.font = 'bold 21px "Cascadia Mono", Consolas, monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(stone.label, 0, -2);
-      ctx.restore();
-    }
-
-    // 6. Wooden Plank Bridge spanning the creek at x:800..940, y:450..560
-    ctx.save();
-    // Water shadow beneath bridge
-    ctx.fillStyle = 'rgba(18, 44, 66, 0.42)';
-    ctx.fillRect(BRIDGE_RECT.x + 4, BRIDGE_RECT.y + 12, BRIDGE_RECT.w - 4, BRIDGE_RECT.h + 4);
-
-    // Bridge side beams
-    ctx.fillStyle = '#221a14';
-    ctx.fillRect(BRIDGE_RECT.x - 2, BRIDGE_RECT.y - 2, BRIDGE_RECT.w + 4, BRIDGE_RECT.h + 4);
-    ctx.fillStyle = '#7b4e27';
-    ctx.fillRect(BRIDGE_RECT.x, BRIDGE_RECT.y, BRIDGE_RECT.w, BRIDGE_RECT.h);
-
-    // Individual timber planks
-    const plankW = 14;
-    for (let px = BRIDGE_RECT.x + 2; px < BRIDGE_RECT.x + BRIDGE_RECT.w - 2; px += plankW) {
-      ctx.fillStyle = (Math.floor(px / plankW) % 2 === 0) ? '#b8824c' : '#aa7541';
-      ctx.fillRect(px, BRIDGE_RECT.y + 6, plankW - 2, BRIDGE_RECT.h - 12);
-      // Nail heads
-      ctx.fillStyle = '#472c16';
-      ctx.fillRect(px + 4, BRIDGE_RECT.y + 11, 2, 2);
-      ctx.fillRect(px + 4, BRIDGE_RECT.y + BRIDGE_RECT.h - 14, 2, 2);
-    }
-
-    // Bridge wooden rail beams & posts
-    const drawRail = (ry: number) => {
-      ctx.fillStyle = '#241a12';
-      ctx.fillRect(BRIDGE_RECT.x - 2, ry - 4, BRIDGE_RECT.w + 4, 12);
-      ctx.fillStyle = '#9e6938';
-      ctx.fillRect(BRIDGE_RECT.x, ry - 2, BRIDGE_RECT.w, 8);
-      ctx.fillStyle = '#c8925b';
-      ctx.fillRect(BRIDGE_RECT.x, ry - 2, BRIDGE_RECT.w, 3);
-      for (const postX of [BRIDGE_RECT.x + 4, BRIDGE_RECT.x + 48, BRIDGE_RECT.x + 92, BRIDGE_RECT.x + BRIDGE_RECT.w - 14]) {
-        ctx.fillStyle = '#241a12';
-        ctx.fillRect(postX - 1, ry - 12, 12, 20);
-        ctx.fillStyle = '#8b592c';
-        ctx.fillRect(postX + 1, ry - 10, 8, 16);
-        ctx.fillStyle = '#d19a62';
-        ctx.fillRect(postX + 1, ry - 10, 8, 4);
-      }
-    };
-    drawRail(BRIDGE_RECT.y + 3);
-    drawRail(BRIDGE_RECT.y + BRIDGE_RECT.h - 7);
-    ctx.restore();
-
-    // 7. Wildflower clusters
-    const flowerPalettes = [
-      ['#e8524a', '#ffd54f', '#ffffff'],
-      ['#ffffff', '#ffd54f', '#ff9b54'],
-      ['#b078f0', '#e5d4ff', '#ffe066'],
-    ];
-    for (const fl of MEADOW_FLOWERS) {
-      const cols = flowerPalettes[fl.variant % flowerPalettes.length];
-      for (let i = 0; i < 5; i++) {
-        const fx = fl.x + ((i * 13) % 24) - 12;
-        const fy = fl.y + ((i * 19) % 18) - 9;
-        ctx.fillStyle = '#427828';
-        ctx.fillRect(fx, fy + 2, 3, 4);
-        ctx.fillStyle = cols[i % cols.length];
-        ctx.fillRect(fx - 1, fy - 1, 5, 4);
-        ctx.fillStyle = '#ffd54f';
-        ctx.fillRect(fx + 1, fy, 2, 2);
-      }
-    }
-
-    this.textures.addCanvas(texKey, canvas);
-    this.add.image(0, 0, texKey).setOrigin(0, 0).setDepth(0);
-
-    // Dynamic creek water sparkle overlay
-    this.creekShimmerGfx = this.add.graphics().setDepth(2);
-  }
-
-  private buildStaticWorldProps(): void {
-    // Wooden picket fences
-    for (const fence of MEADOW_FENCES) {
-      const g = this.add.graphics().setDepth(fence.y + fence.h);
-      // Drop shadow
-      g.fillStyle(0x182114, 0.3);
-      g.fillRect(fence.x + 2, fence.y + 12, fence.w, 12);
-      // Horizontal rails
-      g.fillStyle(0x241a12, 1);
-      g.fillRect(fence.x, fence.y - 2, fence.w, 8);
-      g.fillRect(fence.x, fence.y + 9, fence.w, 7);
-      g.fillStyle(0xa8713e, 1);
-      g.fillRect(fence.x + 1, fence.y, fence.w - 2, 4);
-      g.fillRect(fence.x + 1, fence.y + 11, fence.w - 2, 3);
-      // Fence posts
-      for (let px = fence.x; px <= fence.x + fence.w - 10; px += 22) {
-        g.fillStyle(0x241a12, 1);
-        g.fillRect(px, fence.y - 10, 12, 30);
-        g.fillStyle(0x8f5b2d, 1);
-        g.fillRect(px + 2, fence.y - 8, 8, 26);
-        g.fillStyle(0xc9925c, 1);
-        g.fillRect(px + 2, fence.y - 8, 8, 4);
-      }
-    }
-
-    // Crossroads wooden signpost
-    const sg = this.add.graphics().setDepth(SIGNPOST_POS.y + 12);
-    sg.fillStyle(0x182114, 0.32);
-    sg.fillEllipse(SIGNPOST_POS.x, SIGNPOST_POS.y + 10, 28, 10);
-    // Post
-    sg.fillStyle(0x241a12, 1);
-    sg.fillRect(SIGNPOST_POS.x - 5, SIGNPOST_POS.y - 34, 10, 44);
-    sg.fillStyle(0x8e5c30, 1);
-    sg.fillRect(SIGNPOST_POS.x - 3, SIGNPOST_POS.y - 32, 6, 40);
-    // Right-pointing arrow plank (Bridge / East Trail)
-    sg.fillStyle(0x241a12, 1);
-    sg.fillRect(SIGNPOST_POS.x - 12, SIGNPOST_POS.y - 32, 34, 11);
-    sg.fillStyle(0xb9824c, 1);
-    sg.fillRect(SIGNPOST_POS.x - 10, SIGNPOST_POS.y - 30, 30, 7);
-    // Left-pointing arrow plank (Dojo / West Clearing)
-    sg.fillStyle(0x241a12, 1);
-    sg.fillRect(SIGNPOST_POS.x - 22, SIGNPOST_POS.y - 19, 32, 11);
-    sg.fillStyle(0xa6703c, 1);
-    sg.fillRect(SIGNPOST_POS.x - 20, SIGNPOST_POS.y - 17, 28, 7);
-
-    // Mossy boulder clusters
-    for (const rock of MEADOW_ROCKS) {
-      const g = this.add.graphics().setDepth(rock.y + 8);
-      g.fillStyle(0x182114, 0.32);
-      g.fillEllipse(rock.x + 2, rock.y + 10, 56, 20);
-      // Main boulder
-      g.fillStyle(0x262f38, 1);
-      g.fillRoundedRect(rock.x - 24, rock.y - 16, 48, 28, 10);
-      g.fillStyle(0x7c8791, 1);
-      g.fillRoundedRect(rock.x - 22, rock.y - 14, 44, 24, 9);
-      g.fillStyle(0xa5b0b8, 1);
-      g.fillRoundedRect(rock.x - 18, rock.y - 12, 30, 11, 6);
-      // Moss cap
-      g.fillStyle(0x5da13d, 1);
-      g.fillEllipse(rock.x - 6, rock.y - 11, 22, 8);
-      g.fillStyle(0x88c754, 1);
-      g.fillEllipse(rock.x - 8, rock.y - 13, 14, 5);
-    }
-
-    // Lush 16-bit sunlit trees (depth-sorted by trunk base Y)
-    for (const tree of MEADOW_TREES) {
-      const g = this.add.graphics().setDepth(tree.y + 16);
-      const big = tree.variant === 0;
-      const r = big ? 44 : 38;
-
-      // Canopy shadow on grass
-      g.fillStyle(0x1b2b14, 0.32);
-      g.fillEllipse(tree.x + 4, tree.y + 12, r * 1.9, 26);
-
-      // Trunk
-      g.fillStyle(0x241a12, 1);
-      g.fillRect(tree.x - 12, tree.y - 24, 24, 38);
-      g.fillStyle(0x784a27, 1);
-      g.fillRect(tree.x - 10, tree.y - 22, 20, 34);
-      g.fillStyle(0x9a6338, 1);
-      g.fillRect(tree.x - 8, tree.y - 22, 7, 32);
-
-      // Layered leafy canopy with 1px dark outline
-      g.fillStyle(0x1f3619, 1);
-      g.fillCircle(tree.x, tree.y - 46, r + 3);
-      g.fillCircle(tree.x - r * 0.48, tree.y - 34, r * 0.72 + 3);
-      g.fillCircle(tree.x + r * 0.48, tree.y - 34, r * 0.72 + 3);
-
-      // Shaded lower canopy
-      g.fillStyle(0x3b7429, 1);
-      g.fillCircle(tree.x, tree.y - 46, r);
-      g.fillCircle(tree.x - r * 0.48, tree.y - 34, r * 0.72);
-      g.fillCircle(tree.x + r * 0.48, tree.y - 34, r * 0.72);
-
-      // Mid sunlit foliage
-      g.fillStyle(0x5a9e39, 1);
-      g.fillCircle(tree.x - 3, tree.y - 52, r * 0.85);
-      g.fillCircle(tree.x - r * 0.42, tree.y - 42, r * 0.56);
-      g.fillCircle(tree.x + r * 0.36, tree.y - 44, r * 0.54);
-
-      // Warm golden-green top highlight clusters
-      g.fillStyle(0x88c952, 1);
-      g.fillCircle(tree.x - 8, tree.y - 62, r * 0.46);
-      g.fillCircle(tree.x + 12, tree.y - 56, r * 0.34);
+      this.textures.addCanvas('gk_market_awning', c);
     }
   }
 
-  private buildDojoCottage(): void {
-    const cx = DOJO_CENTER.x;
-    const cy = DOJO_CENTER.y;
-
-    // Soft ground shadow under cottage
-    const shadow = this.add.graphics().setDepth(4);
-    shadow.fillStyle(0x1b2416, 0.32);
-    shadow.fillEllipse(cx + 6, cy + 88, 286, 76);
-
-    if (this.hasValidTexture('scribe_dojo')) {
-      const img = this.add.image(cx, cy, 'scribe_dojo').setOrigin(0.5, 0.5).setDepth(cy + 85);
-      const maxW = 290;
-      const maxH = 250;
-      const scale = Math.min(maxW / img.width, maxH / img.height);
-      img.setScale(scale);
-    } else {
-      // Crisp 16-bit pixel-art Scribe Dojo cottage matching Mockup 02
-      const g = this.add.graphics().setDepth(cy + 85);
-
-      // Base stone foundation & timber walls
-      g.fillStyle(0x211a16, 1);
-      g.fillRect(cx - 116, cy - 30, 232, 118);
-      g.fillStyle(0xd8c39e, 1); // Warm stucco wall
-      g.fillRect(cx - 112, cy - 26, 224, 108);
-      g.fillStyle(0x8f8a82, 1); // Stone base
-      g.fillRect(cx - 112, cy + 56, 224, 26);
-
-      // Timber framing beams
-      g.fillStyle(0x6b4324, 1);
-      g.fillRect(cx - 112, cy - 26, 12, 108);
-      g.fillRect(cx + 100, cy - 26, 12, 108);
-      g.fillRect(cx - 10, cy - 26, 12, 108);
-      g.fillRect(cx - 112, cy + 50, 224, 8);
-
-      // Left window & flower box
-      g.fillStyle(0x211a16, 1);
-      g.fillRect(cx - 88, cy + 2, 46, 38);
-      g.fillStyle(0x52341c, 1);
-      g.fillRect(cx - 84, cy + 6, 38, 30);
-      g.fillStyle(0xffd98a, 1); // Warm hearth glow inside window
-      g.fillRect(cx - 78, cy + 10, 12, 22);
-      g.fillRect(cx - 62, cy + 10, 12, 22);
-      // Flower planter box
-      g.fillStyle(0x7c4c27, 1);
-      g.fillRect(cx - 94, cy + 40, 58, 14);
-      g.fillStyle(0x4b8f2f, 1);
-      g.fillRect(cx - 90, cy + 36, 50, 6);
-      g.fillStyle(0xe8524a, 1);
-      g.fillRect(cx - 84, cy + 34, 6, 5);
-      g.fillStyle(0xffd54f, 1);
-      g.fillRect(cx - 66, cy + 34, 6, 5);
-      g.fillStyle(0xffffff, 1);
-      g.fillRect(cx - 50, cy + 34, 6, 5);
-
-      // Wooden front porch, door & steps toward (350, 390)
-      g.fillStyle(0x211a16, 1);
-      g.fillRect(cx + 22, cy - 2, 52, 74);
-      g.fillStyle(0x8b562b, 1);
-      g.fillRect(cx + 26, cy + 2, 44, 66);
-      g.fillStyle(0xe2b878, 1); // Brass door handle
-      g.fillCircle(cx + 62, cy + 36, 3);
-
-      // Hanging quill plaque sign above door
-      g.fillStyle(0x211a16, 1);
-      g.fillRect(cx + 20, cy - 28, 56, 22);
-      g.fillStyle(0xc89a64, 1);
-      g.fillRect(cx + 23, cy - 25, 50, 16);
-      g.fillStyle(0xf5efe0, 1);
-      g.fillRect(cx + 34, cy - 19, 28, 4);
-
-      // Porch steps
-      g.fillStyle(0x211a16, 1);
-      g.fillRect(cx + 20, cy + 72, 92, 34);
-      g.fillStyle(0xb67f48, 1);
-      g.fillRect(cx + 24, cy + 75, 84, 9);
-      g.fillStyle(0xa36e3b, 1);
-      g.fillRect(cx + 24, cy + 86, 84, 9);
-      g.fillStyle(0x926032, 1);
-      g.fillRect(cx + 24, cy + 96, 84, 7);
-
-      // Stone chimney
-      g.fillStyle(0x211a16, 1);
-      g.fillRect(cx - 26, cy - 126, 34, 54);
-      g.fillStyle(0x8d959e, 1);
-      g.fillRect(cx - 22, cy - 122, 26, 46);
-      g.fillStyle(0xb0b8c0, 1);
-      g.fillRect(cx - 24, cy - 124, 30, 8);
-
-      // Terracotta shingled pitched roof
-      g.fillStyle(0x211a16, 1);
-      g.fillTriangle(cx - 134, cy - 22, cx + 134, cy - 22, cx, cy - 116);
-      g.fillStyle(0xc45335, 1);
-      g.fillTriangle(cx - 126, cy - 26, cx + 126, cy - 26, cx, cy - 110);
-      // Shingle rows highlight
-      g.fillStyle(0xdc6e4b, 1);
-      g.fillTriangle(cx - 108, cy - 38, cx + 82, cy - 38, cx, cy - 104);
-      g.fillStyle(0xa33e24, 1);
-      for (let ry = cy - 92; ry <= cy - 34; ry += 14) {
-        const halfSpan = ((ry - (cy - 110)) / 84) * 116;
-        g.fillRect(cx - halfSpan, ry, halfSpan * 2, 3);
-      }
-    }
-
-    // Subtle "SCRIBE DOJO" wooden sign tag
-    this.add
-      .text(cx + 42, cy + 104, 'SCRIBE DOJO', {
-        fontFamily: 'Trebuchet MS, sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#fff2cf',
-        backgroundColor: '#243040',
-        padding: { x: 6, y: 2 },
-      })
-      .setOrigin(0.5)
-      .setDepth(cy + 92);
-
-    // Gentle animated chimney smoke puffs
-    this.chimneyPuffs = [];
-    for (let i = 0; i < 4; i++) {
-      const circle = this.add
-        .circle(cx - 8, cy - 126 - i * 16, 6 + i * 2, 0xf3f1ea, 0.45)
-        .setDepth(cy + 95);
-      this.chimneyPuffs.push({
-        circle,
-        vx: 8 + i * 2,
-        vy: -16 - i * 2,
-        age: i * 0.75,
-        maxAge: 3.0,
+  /** Pre-allocates 8 Sprint Dust-Puff ellipses recycled in-place (ZERO mid-frame GC) */
+  private initSprintDustPool(): void {
+    this.destroySprintDustPool();
+    for (let i = 0; i < 8; i++) {
+      const ellipse = this.add
+        .ellipse(-999, -999, 10, 6, 0xe8d9b8, 0)
+        .setVisible(false)
+        .setDepth(10);
+      this.sprintDustPool.push({
+        ellipse,
+        active: false,
+        x: -999,
+        y: -999,
+        vx: 0,
+        vy: 0,
+        ageMs: 0,
+        durMs: 320,
       });
     }
+    this.sprintDustCursor = 0;
+    this.sprintDustTimerMs = 0;
   }
 
-  private buildBossGate(): void {
-    const gx = BOSS_GATE_POINT.x;
-    const gy = BOSS_GATE_POINT.y;
-
-    const g = this.add.graphics().setDepth(gy - 10);
-
-    // Grand stone rune archway
-    // Left pillar
-    g.fillStyle(0x1c222b, 1);
-    g.fillRect(gx - 92, gy - 92, 40, 82);
-    g.fillStyle(0x7d8794, 1);
-    g.fillRect(gx - 88, gy - 88, 32, 74);
-    g.fillStyle(0xa7b2bf, 1);
-    g.fillRect(gx - 86, gy - 86, 12, 70);
-
-    // Right pillar
-    g.fillStyle(0x1c222b, 1);
-    g.fillRect(gx + 52, gy - 92, 40, 82);
-    g.fillStyle(0x7d8794, 1);
-    g.fillRect(gx + 56, gy - 88, 32, 74);
-    g.fillStyle(0xa7b2bf, 1);
-    g.fillRect(gx + 58, gy - 86, 12, 70);
-
-    // Top lintel & brass crest
-    g.fillStyle(0x1c222b, 1);
-    g.fillRect(gx - 102, gy - 124, 204, 38);
-    g.fillStyle(0x6d7785, 1);
-    g.fillRect(gx - 98, gy - 120, 196, 30);
-    g.fillStyle(0xb88a4a, 1);
-    g.fillRect(gx - 82, gy - 114, 164, 18);
-    g.fillStyle(0x202b3a, 1);
-    g.fillRect(gx - 78, gy - 111, 156, 12);
-
-    this.add
-      .text(gx, gy - 105, 'SCRIBE MASTER GATE', {
-        fontFamily: 'Cascadia Mono, Consolas, monospace',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#ffe399',
-      })
-      .setOrigin(0.5)
-      .setDepth(gy - 5);
-
-    this.gateDynamicGfx = this.add.graphics().setDepth(gy - 4);
-    this.gateStatusText = this.add
-      .text(gx, gy - 44, '', {
-        fontFamily: 'Trebuchet MS, sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#12171f',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5)
-      .setDepth(gy);
-
-    this.updateBossGateVisuals();
+  private destroySprintDustPool(): void {
+    for (let i = 0; i < this.sprintDustPool.length; i++) {
+      this.sprintDustPool[i].ellipse.destroy();
+    }
+    this.sprintDustPool = [];
   }
 
-  private updateBossGateVisuals(): void {
-    if (!this.gateDynamicGfx || !this.gateStatusText) return;
-    const gx = BOSS_GATE_POINT.x;
-    const gy = BOSS_GATE_POINT.y;
-    const unlocked = canChallengeBoss(this.save);
-    const hasSeal = Boolean(this.save.flags.homeRowSeal);
+  private emitSprintDustPuff(): void {
+    if (this.sprintDustPool.length === 0) return;
+    const slot = this.sprintDustPool[this.sprintDustCursor];
+    this.sprintDustCursor = (this.sprintDustCursor + 1) % this.sprintDustPool.length;
 
-    this.gateDynamicGfx.clear();
+    const backX = this.playerDir === 'left' ? 1 : this.playerDir === 'right' ? -1 : 0;
+    const backY = this.playerDir === 'up' ? 1 : this.playerDir === 'down' ? -1 : 0;
+    const jitter = ((this.sprintDustCursor & 1) === 0 ? 1 : -1) * 4;
 
-    if (hasSeal) {
-      // Golden victory glow
-      this.gateDynamicGfx.fillStyle(0xffd454, 0.28);
-      this.gateDynamicGfx.fillRect(gx - 52, gy - 86, 104, 72);
-      this.gateDynamicGfx.fillStyle(0xffd454, 1);
-      this.gateDynamicGfx.fillCircle(gx - 72, gy - 96, 7);
-      this.gateDynamicGfx.fillCircle(gx + 72, gy - 96, 7);
-      this.gateStatusText.setText('★ SEAL EARNED · REMATCH').setColor('#ffe382');
-    } else if (unlocked) {
-      // Bright emerald portal ready to challenge Typorex
-      this.gateDynamicGfx.fillStyle(0x2ee877, 0.28);
-      this.gateDynamicGfx.fillRect(gx - 52, gy - 86, 104, 72);
-      this.gateDynamicGfx.lineStyle(3, 0x2ee877, 0.9);
-      this.gateDynamicGfx.strokeRect(gx - 52, gy - 86, 104, 72);
-      this.gateDynamicGfx.fillStyle(0x2ee877, 1);
-      this.gateDynamicGfx.fillCircle(gx - 72, gy - 96, 7);
-      this.gateDynamicGfx.fillCircle(gx + 72, gy - 96, 7);
-      this.gateStatusText.setText('OPEN · TYPOREX LV.8').setColor('#86ffb4');
-    } else {
-      // Amber locked seal bars
-      this.gateDynamicGfx.fillStyle(0x18212d, 0.55);
-      this.gateDynamicGfx.fillRect(gx - 52, gy - 86, 104, 72);
-      this.gateDynamicGfx.lineStyle(3, 0xf7b538, 0.8);
-      this.gateDynamicGfx.lineBetween(gx - 52, gy - 62, gx + 52, gy - 38);
-      this.gateDynamicGfx.lineBetween(gx - 52, gy - 38, gx + 52, gy - 62);
-      this.gateDynamicGfx.fillStyle(0xe54b4b, 1);
-      this.gateDynamicGfx.fillCircle(gx - 72, gy - 96, 6);
-      this.gateDynamicGfx.fillCircle(gx + 72, gy - 96, 6);
-      this.gateStatusText.setText('SEALED GATE').setColor('#ffd075');
+    slot.active = true;
+    slot.x = Math.round(this.playerX + backX * 8 + (backX === 0 ? jitter : 0));
+    slot.y = Math.round(this.playerY + 1 + backY * 4);
+    slot.vx = backX * 26 + jitter * 2.2;
+    slot.vy = backY * 14 - 14;
+    slot.ageMs = 0;
+    slot.durMs = 300;
+
+    slot.ellipse
+      .setFillStyle(this.viewMode === 'exterior' ? 0xe8d9b8 : 0xcfc4ad, 0.72)
+      .setPosition(slot.x, slot.y)
+      .setScale(0.75)
+      .setAlpha(0.72)
+      .setDepth(Math.max(4, Math.round(this.playerY) - 2))
+      .setVisible(true);
+  }
+
+  private updateSprintDustPool(deltaMs: number, dtSec: number): void {
+    for (let i = 0; i < this.sprintDustPool.length; i++) {
+      const p = this.sprintDustPool[i];
+      if (!p.active) continue;
+      p.ageMs += deltaMs;
+      if (p.ageMs >= p.durMs) {
+        p.active = false;
+        p.ellipse.setVisible(false);
+        continue;
+      }
+      const u = p.ageMs / p.durMs;
+      p.x += p.vx * dtSec;
+      p.y += p.vy * dtSec;
+      p.ellipse
+        .setPosition(Math.round(p.x), Math.round(p.y))
+        .setScale(0.75 + u * 0.85)
+        .setAlpha((1 - u) * 0.7);
     }
   }
+
+  // ============================================================================
+  // Player & Lead Partner Follower
+  // ============================================================================
 
   private buildPlayerAndFollower(): void {
+    this.playerPresetId = this.save?.playerAppearance?.presetId || 'boy_cobalt';
+    this.playerLpcReady = false;
+    this.clickPath = [];
+    this.followerPath = [];
+
     this.playerShadow = this.add
-      .ellipse(this.playerX, this.playerY + 12, 28, 11, 0x162014, 0.38)
+      .ellipse(this.playerX, this.playerY + 2, 26, 10, 0x0d1520, 0.42)
       .setDepth(this.playerY - 1);
 
+    const lpcKey = getCharacterTextureKey(this.playerPresetId);
+    const hasLpc = this.textures.exists(lpcKey);
     this.playerSprite = this.add
-      .sprite(this.playerX, this.playerY, 'gk_scribe_player', 'down_0')
-      .setOrigin(0.5, 0.78)
-      .setScale(1.65)
+      .sprite(
+        this.playerX,
+        this.playerY,
+        hasLpc ? lpcKey : 'gk_scribe_player',
+        hasLpc ? 'idle_down_0' : 'down_0'
+      )
+      .setOrigin(SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y)
+      .setScale(hasLpc ? WORLD_SPRITE_SCALES.playerTrainer : 1.45)
       .setDepth(this.playerY);
 
-    // Seed follower breadcrumb trail behind player
-    this.followerX = Math.max(40, this.playerX - 38);
-    this.followerY = this.playerY + 4;
-    this.trailPoints = [];
-    for (let i = 0; i < 12; i++) {
-      this.trailPoints.push({
-        x: Phaser.Math.Linear(this.followerX, this.playerX, i / 11),
-        y: Phaser.Math.Linear(this.followerY, this.playerY, i / 11),
-      });
+    if (hasLpc) {
+      this.playerLpcReady = true;
+      playCharacterAnim(this.playerSprite, this, this.playerPresetId, 'idle', this.playerDir);
+    } else {
+      this.applyPlayerLpcAppearance(this.playerPresetId);
     }
 
+    this.followerX = this.playerX - MAP_CLEARANCES.followerTrailDistPx;
+    this.followerY = this.playerY + 4;
+    this.trailPoints = [{ x: this.playerX, y: this.playerY }];
+
     this.followerShadow = this.add
-      .ellipse(this.followerX, this.followerY + 10, 26, 10, 0x162014, 0.34)
+      .ellipse(this.followerX, this.followerY + 2, 26, 9, 0x0d1520, 0.36)
       .setDepth(this.followerY - 2);
 
-    const lead = this.save.party[0];
-    const leadDef =
-      (lead ? contentRegistry.getMonster(lead.monsterId) : null) ??
-      contentRegistry.getMonster('gk_001') ??
-      contentRegistry.listMonsters()[0];
-    const texKey = ensureMonsterTexture(this, leadDef, Boolean(lead?.pristineBond));
-    const frame = this.resolveMonsterFrame(texKey);
-
     this.followerSprite = this.add
-      .sprite(this.followerX, this.followerY, texKey, frame)
-      .setOrigin(0.5, 0.9)
-      .setScale(0.76)
-      .setDepth(this.followerY - 1);
+      .sprite(this.followerX, this.followerY, 'gk_scribe_player')
+      .setOrigin(SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y)
+      .setDepth(this.followerY - 0.5);
+
+    this.refreshFollowerTexture();
+  }
+
+  private applyPlayerLpcAppearance(presetId: string): void {
+    this.playerPresetId = presetId || 'boy_cobalt';
+    loadCharacterAtlasLive(this, this.playerPresetId, () => {
+      if (this.cleanedUp || !this.playerSprite?.active) return;
+      this.playerLpcReady = true;
+      this.playerSprite
+        .setOrigin(SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y)
+        .setScale(WORLD_SPRITE_SCALES.playerTrainer);
+      playCharacterAnim(this.playerSprite, this, this.playerPresetId, 'idle', this.playerDir, true);
+    });
+  }
+
+  private showClickMoveMarker(x: number, y: number): void {
+    if (this.clickMarker) {
+      this.tweens.killTweensOf(this.clickMarker);
+      this.clickMarker.destroy();
+      this.clickMarker = null;
+    }
+    const ring = this.add
+      .circle(x, y, 10, 0x36e883, 0.22)
+      .setStrokeStyle(2.5, 0x7ef7b2, 0.92)
+      .setDepth(Math.max(20, Math.round(y) - 2));
+    this.clickMarker = ring;
+    this.tweens.add({
+      targets: ring,
+      scaleX: 1.7,
+      scaleY: 1.7,
+      alpha: 0,
+      duration: 420,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (this.clickMarker === ring) this.clickMarker = null;
+        ring.destroy();
+      },
+    });
+  }
+
+  private resolveLpcIdForNpc(id: string, variant: NpcSpriteVariant): string {
+    if (variant === 'master') {
+      return contentRegistry.getBossCharacterForBiome(this.currentBiome)?.id ?? 'boss_trainer_homerow';
+    }
+    if (variant === 'merchant') {
+      const act = WORLD_REGIONS[this.currentBiome]?.actNumber ?? 1;
+      return act % 2 === 1 ? 'npc_tea_keeper' : 'npc_keysmith';
+    }
+    if (variant === 'rival') return 'rival_02';
+    if (variant === 'villain') return 'boss_trainer_inkwell';
+    if (variant === 'sage') {
+      return id.includes('key') || id.includes('smith') ? 'npc_keysmith' : 'npc_scribe_mentor';
+    }
+    if (id === 'npc_meadows_guide' || id.includes('quill') || id.includes('prof') || id.includes('mentor')) {
+      return 'npc_scribe_mentor';
+    }
+    if (variant === 'guide') {
+      const hash = id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+      return hash % 2 === 0 ? 'npc_conservatory_curator' : 'npc_tea_keeper';
+    }
+    // Trainers & Gym Acolytes map cleanly across rival_01..rival_12 by biome act!
+    const act = WORLD_REGIONS[this.currentBiome]?.actNumber ?? 1;
+    const hash = id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    const pairBase = Math.max(1, Math.min(11, (act - 1) * 2 + 1));
+    const num = pairBase + (hash % 2);
+    return `rival_${String(num).padStart(2, '0')}`;
+  }
+
+  private resolveMicroRoleForNpc(id: string, variant: NpcSpriteVariant): NpcMicroRole {
+    if (variant === 'merchant') return 'merchant';
+    if (id.includes('dojo_mentor') || id.includes('healer')) return 'healer';
+    if (id.includes('keysmith') || id.includes('smith') || id.includes('foundry_guide')) return 'keysmith';
+    if (variant === 'sage' || id.includes('gate') || id.includes('sentinel') || id.includes('warden')) {
+      return 'guard';
+    }
+    if (variant === 'trainer' || variant === 'acolyte' || variant === 'master') return 'trainer';
+    return 'citizen';
+  }
+
+  private computeLookDir(fromX: number, fromY: number, toX: number, toY: number): CharacterDirection {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      return dx < 0 ? 'left' : 'right';
+    }
+    return dy < 0 ? 'up' : 'down';
+  }
+
+  private setNpcFacing(npc: NpcEntity, dir: CharacterDirection): void {
+    if (npc.dir === dir) return;
+    npc.dir = dir;
+    if (npc.hasLpc && npc.sprite.active) {
+      playCharacterAnim(npc.sprite, this, npc.lpcCharId, 'idle', dir);
+    }
   }
 
   private refreshFollowerTexture(): void {
     if (!this.followerSprite) return;
     const lead = this.save.party[0];
-    if (!lead) return;
-    const leadDef = contentRegistry.getMonster(lead.monsterId);
-    if (!leadDef) return;
-    const texKey = ensureMonsterTexture(this, leadDef, lead.pristineBond);
+    if (!lead) {
+      this.followerSprite.setVisible(false);
+      this.followerShadow.setVisible(false);
+      return;
+    }
+
+    const def = contentRegistry.getMonster(lead.monsterId);
+    const texKey = def
+      ? ensureMonsterTexture(this, def, lead.pristineBond)
+      : getMonsterTextureKey(lead.monsterId, lead.pristineBond);
     const frame = this.resolveMonsterFrame(texKey);
+
+    this.followerSprite.setVisible(true);
+    this.followerShadow.setVisible(true);
     this.followerSprite.setTexture(texKey, frame);
+    const baseW = this.followerSprite.width || 64;
+    const targetScale = Phaser.Math.Clamp(52 / baseW, 0.45, 1.0);
+    this.followerSprite.setScale(targetScale);
+  }
+
+  private snapFollowerToPlayer(): void {
+    const walkMap = this.getActiveWalkMapId();
+    const desiredX = this.playerX - 32;
+    const desiredY = this.playerY + 4;
+    const safeFollower = isMapPointWalkable(walkMap, desiredX, desiredY, 6)
+      ? { x: desiredX, y: desiredY }
+      : { x: this.playerX, y: this.playerY };
+    this.followerX = safeFollower.x;
+    this.followerY = safeFollower.y;
+    this.trailPoints = [{ x: this.playerX, y: this.playerY }];
+    this.followerSprite.setPosition(this.followerX, this.followerY);
+    this.followerShadow.setPosition(this.followerX, this.followerY + 6);
+  }
+
+  // ============================================================================
+  // View Rendering: Exterior (1600x900) | Gym (1280x720) | Dojo (1280x720)
+  // ============================================================================
+
+  private clearWorldViewObjects(): void {
+    this.worldContainer.removeAll(true);
+    this.mapImage = null;
+    this.mapFallbackRect = null;
+    this.portalBeacons = [];
+    for (const obj of this.marketStallObjects) {
+      obj.destroy();
+    }
+    this.marketStallObjects = [];
+    this.clearRoamingEntities();
+    this.clearNpcEntities();
+    this.clearStoryEntities();
+    if (this.gymMasterAceSprite) {
+      this.gymMasterAceSprite.destroy();
+      this.gymMasterAceSprite = null;
+    }
+    if (this.gymMasterAceShadow) {
+      this.gymMasterAceShadow.destroy();
+      this.gymMasterAceShadow = null;
+    }
+    if (this.mythicalPreviewSprite) {
+      this.mythicalPreviewSprite.destroy();
+      this.mythicalPreviewSprite = null;
+    }
+    if (this.livingWorld) {
+      this.livingWorld.destroy();
+      this.livingWorld = null;
+      if (typeof window !== 'undefined') {
+        (window as unknown as { __glyphkinLivingWorld?: LivingWorldPlugin | null }).__glyphkinLivingWorld = null;
+      }
+    }
   }
 
   private clearRoamingEntities(): void {
@@ -1293,74 +1876,961 @@ export class OverworldScene extends Phaser.Scene {
     this.roamingEntities = [];
   }
 
-  private refreshRoamingSpawns(): void {
+  private clearNpcEntities(): void {
+    for (const npc of this.npcEntities) {
+      npc.sprite.destroy();
+      npc.shadow.destroy();
+      npc.labelBg.destroy();
+      npc.labelText.destroy();
+      npc.badgeText?.destroy();
+      npc.microFx?.destroy();
+    }
+    this.npcEntities = [];
+  }
+
+  private clearStoryEntities(): void {
+    for (const actor of this.storyEntities) {
+      actor.sprite.destroy();
+      actor.shadow.destroy();
+      actor.labelBg.destroy();
+      actor.labelText.destroy();
+      actor.alertGroup.destroy();
+    }
+    this.storyEntities = [];
+  }
+
+  private getActiveMapKey(): string {
+    if (this.viewMode === 'gym') return GYM_INTERIOR_KEY;
+    if (this.viewMode === 'dojo') return DOJO_INTERIOR_KEY;
+    return getOverworldMapConfig(this.currentMapId).mapTextureKey;
+  }
+
+  private getActiveWorldDimensions(): { w: number; h: number } {
+    if (this.viewMode === 'exterior') {
+      return { w: REGION_W, h: REGION_H };
+    }
+    return { w: INTERIOR_W, h: INTERIOR_H };
+  }
+
+  private applyActiveMapTexture(): void {
+    const key = this.getActiveMapKey();
+    const { w, h } = this.getActiveWorldDimensions();
+    if (this.hasValidTexture(key)) {
+      if (this.mapImage) {
+        this.mapImage.setTexture(key).setDisplaySize(w, h).setVisible(true);
+      } else {
+        this.mapImage = this.add
+          .image(0, 0, key)
+          .setOrigin(0, 0)
+          .setDisplaySize(w, h)
+          .setDepth(-100);
+        this.worldContainer.add(this.mapImage);
+      }
+      if (this.mapFallbackRect) {
+        this.mapFallbackRect.setVisible(false);
+      }
+    }
+  }
+
+  private renderCurrentView(): void {
+    this.clearWorldViewObjects();
+    const { w, h } = this.getActiveWorldDimensions();
+
+    // Matte dark-slate frame beneath the illustrated map (never plain green or circle blobs!)
+    this.cameras.main.setBackgroundColor('#121a24');
+    this.mapFallbackRect = this.add
+      .rectangle(0, 0, w, h, 0x1b2430)
+      .setOrigin(0, 0)
+      .setDepth(-101);
+    this.worldContainer.add(this.mapFallbackRect);
+    this.applyActiveMapTexture();
+
+    const mapCfg = getOverworldMapConfig(this.currentMapId);
+    const townRegion = WORLD_REGIONS[this.currentBiome];
+
+    if (this.viewMode === 'exterior') {
+      this.livingWorld = new LivingWorldPlugin(
+        this,
+        this.worldContainer,
+        this.currentMapId,
+        this.currentBiome,
+        {
+          isTown: isTownMap(this.currentMapId),
+          marketDoor: mapCfg.marketDoor,
+          dojoDoor: mapCfg.dojoDoor,
+          gymDoor: mapCfg.gymDoor,
+        }
+      );
+      if (typeof window !== 'undefined') {
+        (window as unknown as { __glyphkinLivingWorld?: LivingWorldPlugin | null }).__glyphkinLivingWorld =
+          this.livingWorld;
+        (window as unknown as { __glyphkinOverworld?: OverworldScene | null }).__glyphkinOverworld = this;
+      }
+      this.buildExteriorLandmarksAndNpcs(mapCfg);
+      this.rebuildStoryActors();
+      this.rebuildRoamingSpawns();
+      this.refreshMythicalPreviewSprite();
+    } else if (this.viewMode === 'gym') {
+      this.buildGymInteriorEntities(townRegion);
+    } else {
+      // Mount lightweight 6-FPS Healing Fountain shimmer & flickering Dojo wall lanterns
+      this.livingWorld = new LivingWorldPlugin(
+        this,
+        this.worldContainer,
+        'dojo_interior',
+        this.currentBiome
+      );
+      if (typeof window !== 'undefined') {
+        (window as unknown as { __glyphkinLivingWorld?: LivingWorldPlugin | null }).__glyphkinLivingWorld =
+          this.livingWorld;
+        (window as unknown as { __glyphkinOverworld?: OverworldScene | null }).__glyphkinOverworld = this;
+      }
+      this.buildDojoInteriorEntities(townRegion);
+    }
+
+    // Snap player cleanly onto nearest walkable pixel & configure camera
+    this.clickPath = [];
+    this.followerPath = [];
+    const safe = snapToNearestWalkable(
+      this.getActiveWalkMapId(),
+      this.playerX,
+      this.playerY,
+      11
+    );
+    this.playerX = safe.x;
+    this.playerY = safe.y;
+    const footDepth = Math.round(this.playerY);
+    this.playerSprite.setPosition(Math.round(this.playerX), footDepth).setDepth(footDepth);
+    this.playerShadow.setPosition(Math.round(this.playerX), footDepth + 2).setDepth(footDepth - 1);
+    this.snapFollowerToPlayer();
+
+    this.cameras.main.setBounds(0, 0, w, h);
+    this.cameras.main.startFollow(this.playerSprite, true, 0.16, 0.16);
+    this.cameras.main.setRoundPixels(true);
+    this.cameras.main.centerOn(Math.round(this.playerX), Math.round(this.playerY));
+
+    this.nearbyTarget = null;
+    this.updateContextPromptDom();
+    this.refreshHud();
+    this.publishZoneInfoSnapshot();
+  }
+
+  /** Publishes live `window.__glyphkinZoneInfo` snapshot for tooling, HUD sync & E2E verification */
+  private publishZoneInfoSnapshot(): void {
+    if (typeof window === 'undefined') return;
+    const mapCfg = getOverworldMapConfig(this.currentMapId);
+    const townRegion = WORLD_REGIONS[this.currentBiome];
+    const eco = ensureSaveEconomy(this.save);
+    const zoneType: ZoneInfoSnapshot['zoneType'] =
+      this.viewMode !== 'exterior'
+        ? 'interior'
+        : isWildernessRouteMap(this.currentMapId)
+          ? 'wild_zone'
+          : 'city';
+    const safeZone = zoneType !== 'wild_zone';
+    const buildings: ZoneBuildingMarker[] = [];
+
+    if (this.viewMode === 'exterior') {
+      if (mapCfg.dojoDoor) {
+        buildings.push({
+          kind: 'dojo_healing',
+          name: mapCfg.dojoDoor.label,
+          x: mapCfg.dojoDoor.x,
+          y: mapCfg.dojoDoor.y,
+        });
+      }
+      if (mapCfg.marketDoor) {
+        buildings.push({
+          kind: 'market_store',
+          name: mapCfg.marketDoor.label,
+          x: mapCfg.marketDoor.x,
+          y: mapCfg.marketDoor.y,
+        });
+      }
+      if (mapCfg.gymDoor) {
+        buildings.push({
+          kind: 'scribe_gym',
+          name: mapCfg.gymDoor.label,
+          x: mapCfg.gymDoor.x,
+          y: mapCfg.gymDoor.y,
+        });
+      }
+    }
+
+    const zoneName =
+      this.viewMode === 'dojo'
+        ? (mapCfg.dojoDoor?.label ?? townRegion.dojoDoor?.label ?? `${mapCfg.townName} Dojo`)
+        : this.viewMode === 'gym'
+          ? (townRegion.gymDoor?.label ?? `${townRegion.townName} Gym`)
+          : mapCfg.townName;
+
+    const snapshot: ZoneInfoSnapshot = {
+      mapId: this.viewMode === 'exterior' ? this.currentMapId : `${this.currentMapId}:${this.viewMode}`,
+      biomeId: this.currentBiome,
+      zoneType,
+      zoneName,
+      safeZone,
+      buildings,
+      activeBuffs: { ...eco.activeBuffs },
+    };
+    (window as unknown as { __glyphkinZoneInfo?: ZoneInfoSnapshot }).__glyphkinZoneInfo = snapshot;
+  }
+
+  /** Crossfades cleanly between cozy Town music (`meadow_living_breeze_96bpm`) and Wild exploration themes */
+  private playMusicForCurrentView(): void {
+    const mapCfg = getOverworldMapConfig(this.currentMapId);
+    const inSafeTown =
+      this.viewMode === 'dojo' ||
+      (this.viewMode === 'exterior' && isTownMap(this.currentMapId));
+    if (inSafeTown) {
+      void soundManager.playMusic('meadow_living_breeze_96bpm');
+    } else {
+      void soundManager.playMusic(mapCfg.musicTrack);
+    }
+  }
+
+  private createPortalBeacon(
+    x: number,
+    y: number,
+    colorHex: number,
+    label: string,
+    baseRadius = 26
+  ): PortalBeacon {
+    const ring = this.add
+      .circle(x, y, baseRadius, colorHex, 0.22)
+      .setStrokeStyle(3, colorHex, 0.92)
+      .setDepth(18);
+    const innerRing = this.add
+      .circle(x, y, Math.max(10, baseRadius * 0.48), 0xffffff, 0.22)
+      .setStrokeStyle(2, 0xfff8dc, 0.85)
+      .setDepth(19);
+
+    const labelText = this.add
+      .text(x, y - baseRadius - 14, label, {
+        fontFamily: 'Consolas, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fff6db',
+      })
+      .setOrigin(0.5)
+      .setDepth(920);
+
+    const bgW = Math.max(76, labelText.width + 16);
+    const labelBg = this.add
+      .rectangle(x, y - baseRadius - 14, bgW, 20, 0x131b26, 0.88)
+      .setStrokeStyle(1.5, colorHex, 0.9)
+      .setDepth(919);
+
+    this.worldContainer.add([ring, innerRing, labelBg, labelText]);
+
+    const beacon: PortalBeacon = {
+      x,
+      y,
+      ring,
+      innerRing,
+      labelBg,
+      labelText,
+      baseRadius,
+      phase: (x + y) * 0.013,
+    };
+    this.portalBeacons.push(beacon);
+    return beacon;
+  }
+
+  private spawnNpcEntity(
+    id: string,
+    name: string,
+    x: number,
+    y: number,
+    variant: NpcSpriteVariant,
+    badge?: string
+  ): NpcEntity {
+    const lpcCharId = this.resolveLpcIdForNpc(id, variant);
+    const lpcKey = getCharacterTextureKey(lpcCharId);
+    const hasLpc = this.textures.exists(lpcKey);
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    const footDepth = iy;
+    const microRole = this.resolveMicroRoleForNpc(id, variant);
+
+    const shadow = this.add
+      .ellipse(ix, iy + 2, 26, 10, 0x0d1520, 0.42)
+      .setDepth(footDepth - 1);
+
+    const sprite = this.add
+      .sprite(ix, iy, hasLpc ? lpcKey : `gk_npc_${variant}`, hasLpc ? 'idle_down_0' : undefined)
+      .setOrigin(SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y)
+      .setScale(hasLpc ? WORLD_SPRITE_SCALES.adultNpc : variant === 'master' ? 1.55 : 1.42)
+      .setDepth(footDepth);
+
+    const labelText = this.add
+      .text(ix, iy + 14, name, {
+        fontFamily: 'Consolas, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#f5efe0',
+        padding: { left: 4, right: 4, top: 1, bottom: 1 },
+      })
+      .setOrigin(0.5)
+      .setVisible(false)
+      .setDepth(footDepth + 6);
+
+    const labelBg = this.add.graphics().setVisible(false).setDepth(footDepth + 5);
+    const bw = Math.max(88, Math.ceil(labelText.width) + 20);
+    labelBg.fillStyle(0x131b26, 0.92);
+    labelBg.lineStyle(1, 0xb88a4a, 0.95);
+    labelBg.fillRoundedRect(-bw / 2, -10, bw, 20, 4);
+    labelBg.strokeRoundedRect(-bw / 2, -10, bw, 20, 4);
+    labelBg.setPosition(ix, iy + 14);
+
+    let badgeText: Phaser.GameObjects.Text | undefined;
+    if (badge) {
+      badgeText = this.add
+        .text(ix, iy - 56, badge, {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: badge === '✓' ? '#7ee39b' : badge === '🪙' ? '#ffe066' : '#ffe27a',
+          stroke: '#12171f',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5)
+        .setDepth(footDepth + 12);
+    }
+
+    // Subtle role micro-life indicator (Shopkeeper amber coin glint, Healer emerald shimmer, Keysmith anvil glint, Guard beacon)
+    let microFx: Phaser.GameObjects.Text | undefined;
+    if (microRole === 'merchant') {
+      microFx = this.add
+        .text(ix + 16, iy - 34, '✦', {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffd754',
+          stroke: '#1a1208',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5)
+        .setDepth(footDepth + 13);
+    } else if (microRole === 'healer') {
+      microFx = this.add
+        .text(ix + 16, iy - 36, '✦', {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#38e88c',
+          stroke: '#0c2419',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5)
+        .setDepth(footDepth + 13);
+    } else if (microRole === 'keysmith') {
+      microFx = this.add
+        .text(ix + 15, iy - 28, '✦', {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffaa44',
+          stroke: '#241406',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5)
+        .setDepth(footDepth + 13);
+    } else if (microRole === 'guard') {
+      microFx = this.add
+        .text(ix + 15, iy - 38, '◈', {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#7ce8ff',
+          stroke: '#0d1a26',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5)
+        .setDepth(footDepth + 13);
+    }
+
+    const entity: NpcEntity = {
+      id,
+      name,
+      x: ix,
+      y: iy,
+      sprite,
+      shadow,
+      labelBg,
+      labelText,
+      badgeText,
+      microFx,
+      lpcCharId,
+      dir: 'down',
+      defaultDir: 'down',
+      hasLpc,
+      microRole,
+      phase: (ix * 0.02 + iy * 0.01) % 6.28,
+    };
+
+    if (hasLpc) {
+      playCharacterAnim(sprite, this, lpcCharId, 'idle', entity.dir);
+    } else {
+      loadCharacterAtlasLive(this, lpcCharId, () => {
+        if (this.cleanedUp || !sprite.active) return;
+        entity.hasLpc = true;
+        sprite
+          .setOrigin(SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y)
+          .setScale(WORLD_SPRITE_SCALES.adultNpc);
+        playCharacterAnim(sprite, this, lpcCharId, 'idle', entity.dir, true);
+      });
+    }
+
+    this.npcEntities.push(entity);
+    return entity;
+  }
+
+  private storyRoleToNpcVariant(role: StorySpeakerRole): NpcSpriteVariant {
+    switch (role) {
+      case 'rival':
+        return 'rival';
+      case 'villain':
+        return 'villain';
+      case 'master':
+        return 'master';
+      case 'mentor':
+        return 'guide';
+      default:
+        return 'sage';
+    }
+  }
+
+  private rebuildStoryActors(): void {
+    this.clearStoryEntities();
+    if (this.viewMode !== 'exterior') return;
+
+    const activeBeats = getActiveStoryBeatsForMap(this.save, this.currentMapId);
+    for (const beat of activeBeats) {
+      const marker = beat.actorMarker;
+      if (!marker) continue;
+
+      const x = marker.x;
+      const y = marker.y;
+      const variant = this.storyRoleToNpcVariant(marker.role);
+      const lpcCharId = this.resolveLpcIdForNpc(beat.id, variant);
+      const lpcKey = getCharacterTextureKey(lpcCharId);
+      const hasLpc = this.textures.exists(lpcKey);
+      const isVillain = marker.role === 'villain';
+      const accentNum = isVillain ? 0xe53958 : 0xffd754;
+      const textCol = isVillain ? '#ffd9e3' : '#fff4cc';
+      const footDepth = Math.round(y);
+
+      const shadow = this.add
+        .ellipse(x, y + 2, 28, 10, 0x0d1520, 0.46)
+        .setDepth(footDepth - 1);
+
+      const sprite = this.add
+        .sprite(x, y, hasLpc ? lpcKey : `gk_npc_${variant}`, hasLpc ? 'idle_down_0' : undefined)
+        .setOrigin(SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y)
+        .setScale(hasLpc ? WORLD_SPRITE_SCALES.adultNpc : 1.52)
+        .setDepth(footDepth);
+
+      if (hasLpc) {
+        playCharacterAnim(sprite, this, lpcCharId, 'idle', 'down');
+      }
+
+      const labelText = this.add
+        .text(x, y + 19, marker.name, {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: textCol,
+        })
+        .setOrigin(0.5)
+        .setDepth(y + 8);
+
+      const labelBg = this.add.graphics().setDepth(y + 7);
+      const bw = labelText.width + 16;
+      labelBg.fillStyle(0x131b26, 0.92);
+      labelBg.lineStyle(1.5, accentNum, 0.95);
+      labelBg.fillRoundedRect(-bw / 2, -9, bw, 18, 4);
+      labelBg.strokeRoundedRect(-bw / 2, -9, bw, 18, 4);
+      labelBg.setPosition(x, y + 19);
+
+      // Bobbing golden (Rival/Mentor) or crimson (Team Redact) "!" story alert badge
+      const alertBg = this.add
+        .circle(0, 0, 12, accentNum)
+        .setStrokeStyle(2, 0x161b24);
+      const alertExcl = this.add
+        .text(0, 0, '!', {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: isVillain ? '#fff5f7' : '#161b24',
+        })
+        .setOrigin(0.5);
+      const alertGroup = this.add
+        .container(x, y - 42, [alertBg, alertExcl])
+        .setDepth(y + 22);
+
+      const actorEntity: StoryActorEntity = {
+        beat,
+        x: Math.round(x),
+        y: Math.round(y),
+        sprite,
+        shadow,
+        labelBg,
+        labelText,
+        alertGroup,
+        lpcCharId,
+        dir: 'down',
+        hasLpc,
+        phase: (x * 0.017 + y * 0.013) % 6.28,
+      };
+      if (!hasLpc) {
+        loadCharacterAtlasLive(this, lpcCharId, () => {
+          if (this.cleanedUp || !sprite.active) return;
+          actorEntity.hasLpc = true;
+          sprite
+            .setOrigin(SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y)
+            .setScale(WORLD_SPRITE_SCALES.adultNpc);
+          playCharacterAnim(sprite, this, lpcCharId, 'idle', actorEntity.dir, true);
+        });
+      }
+      this.storyEntities.push(actorEntity);
+    }
+  }
+
+  private buildExteriorLandmarksAndNpcs(region: RegionConfig): void {
+    // 1. Anchor Building 1: Scribe Dojo & Healing Center (Emerald Lantern Sign #38e88c)
+    if (region.dojoDoor) {
+      this.createPortalBeacon(
+        region.dojoDoor.x,
+        region.dojoDoor.y,
+        0x38e88c,
+        `✦ ${region.dojoDoor.label.toUpperCase()} · FREE HEAL`,
+        26
+      );
+    }
+
+    // 2. Anchor Building 2: Scribe Market & Outfitter Store (Split-Prop Y-Sorted Amber Stall #f7b538)
+    if (region.marketDoor) {
+      this.buildMarketStallAt(region);
+    }
+
+    // 3. Anchor Building 3: Regional Scribe Gym (Brass Keycap Crest Beacon #ffe066)
+    if (region.gymDoor) {
+      const gymOpen = isGymUnlocked(this.save, region.biomeId);
+      const sealEarned = hasRegionSeal(this.save, region.biomeId);
+      const gymBadge = sealEarned
+        ? `★ ${region.gymDoor.label.toUpperCase()} (CLEARED)`
+        : gymOpen
+          ? `⌨ ${region.gymDoor.label.toUpperCase()}`
+          : `🔒 ${region.gymDoor.label.toUpperCase()} (${region.gymDoor.requiredSeals} SEALS)`;
+      this.createPortalBeacon(
+        region.gymDoor.x,
+        region.gymDoor.y,
+        sealEarned ? 0xffd754 : gymOpen ? 0xffe066 : 0x7d8fa6,
+        gymBadge,
+        28
+      );
+    }
+
+    // 3. Interconnected Route Exit Beacons (Towns <-> Wilderness Routes)
+    const dirArrow: Record<RouteExitConfig['direction'], string> = {
+      north: '▲',
+      south: '▼',
+      east: '▶',
+      west: '◀',
+    };
+    for (const exit of region.routeExits) {
+      const unlocked = this.isRouteExitUnlocked(exit);
+      const targetCfg = getOverworldMapConfig(exit.targetMapId);
+      const text = unlocked
+        ? `${dirArrow[exit.direction]} ${targetCfg.townName.toUpperCase()}`
+        : `🔒 ${targetCfg.townName.toUpperCase()} (${exit.requiredSeals} SEALS)`;
+      this.createPortalBeacon(
+        exit.x,
+        exit.y,
+        unlocked ? 0x4cc3ff : 0x6c7c91,
+        text,
+        28
+      );
+    }
+
+    // 4. Mythical Lexicon Altar (InkwellAbyss North-Center)
+    if (region.mythicalAltar) {
+      const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+      const mythicDef = contentRegistry.getMonster(nextMythic.monsterId);
+      const altarLabel = nextMythic.allCaught
+        ? `✦ MYTHICAL ALTAR (ALL 9 BOUND!)`
+        : `✦ MYTHICAL ALTAR · ${mythicDef?.name.toUpperCase() ?? nextMythic.monsterId} (#${mythicDef?.dexNumber ?? '112'})`;
+      this.createPortalBeacon(
+        region.mythicalAltar.x,
+        region.mythicalAltar.y,
+        0xa78bfa,
+        altarLabel,
+        34
+      );
+    }
+
+    // 5. Townsfolk Guides, Sages & Optional Route Trainers
+    for (const npc of region.npcs) {
+      const defeated = defeatedTrainerIds.has(npc.id);
+      const badge =
+        npc.role === 'trainer'
+          ? defeated
+            ? '✓'
+            : '⚔'
+          : npc.role === 'sage'
+            ? '✦'
+            : '?';
+      this.spawnNpcEntity(npc.id, npc.name, npc.x, npc.y, npc.role, badge);
+    }
+  }
+
+  /**
+   * Renders a Split-Prop Y-Sorted Town Scribe Market Stall:
+   * - Grounded wooden counter at `depth = stallY` (Trainer stands in front when south)
+   * - Overhead striped amber awning canopy at `depth = stallY + 34` (Trainer head tucks behind eaves when north!)
+   * - Animated LPC Merchant NPC behind the counter (`stallY - 12`) with pulsing amber coin sparkle
+   */
+  private buildMarketStallAt(region: RegionConfig): void {
+    const m = region.marketDoor;
+    if (!m) return;
+    const stallX = Math.round(m.x);
+    const stallY = Math.round(m.y);
+
+    // Amber Coin/Bag Beacon ring centered on the walkable front apron + label cleanly ABOVE awning!
+    this.createPortalBeacon(
+      stallX,
+      stallY + 14,
+      0xf7b538,
+      `🪙 ${m.label.toUpperCase()}`,
+      24
+    );
+    const lastBeacon = this.portalBeacons[this.portalBeacons.length - 1];
+    if (lastBeacon) {
+      lastBeacon.labelBg.setPosition(stallX, stallY - 76).setDepth(stallY + 42);
+      lastBeacon.labelText.setPosition(stallX, stallY - 76).setDepth(stallY + 43);
+    }
+
+    // Grounded Counter (depth = stallY)
+    const counter = this.add
+      .image(stallX, stallY + 4, 'gk_market_counter')
+      .setOrigin(0.5, 1.0)
+      .setDepth(stallY)
+      .setInteractive({ useHandCursor: true });
+
+    // Overhead Striped Amber Awning Canopy (depth = stallY + 34 for split-prop Y-sort!)
+    const awning = this.add
+      .image(stallX, stallY + 4, 'gk_market_awning')
+      .setOrigin(0.5, 1.0)
+      .setDepth(stallY + 34)
+      .setInteractive({ useHandCursor: true });
+
+    const onStallClick = () => {
+      if (!this.activeOverlay && !this.pauseMenuOpen && !this.transitioning && !this.healChoreographyActive) {
+        this.clickPath = [];
+        this.openMarketStoreModal(region);
+      }
+    };
+    counter.on('pointerdown', onStallClick);
+    awning.on('pointerdown', onStallClick);
+
+    this.marketStallObjects.push(counter, awning);
+
+    // Animated Shopkeeper / Outfitter NPC staffed behind the counter
+    const merchantNames = [
+      'Merchant Pippa',
+      'Outfitter Bram',
+      'Apothecary Opal',
+      'Quartermaster Sven',
+      'Tinkerer Mina',
+      'Astral Chandler Sol',
+    ];
+    const merchantName = merchantNames[(region.actNumber - 1) % merchantNames.length] ?? 'Scribe Merchant';
+    this.spawnNpcEntity(
+      `market_merchant_${region.mapId}`,
+      merchantName,
+      stallX,
+      stallY - 12,
+      'merchant',
+      '🪙'
+    );
+  }
+
+  private openMarketStoreModal(region: RegionConfig): void {
+    if (this.activeOverlay || this.transitioning) return;
+    this.pressedKeys.clear();
+    this.clickPath = [];
+    this.setHudVisible(false);
+    soundManager.playSfx('ui_click');
+
+    // Face the Market Merchant directly toward the player
+    const merchant = this.npcEntities.find((n) => n.id === `market_merchant_${region.mapId}`);
+    if (merchant) {
+      this.setNpcFacing(merchant, this.computeLookDir(merchant.x, merchant.y, this.playerX, this.playerY));
+    }
+
+    this.activeOverlay = openTownStoreModal({
+      save: this.save,
+      townName: region.townName,
+      actNumber: region.actNumber,
+      onTransaction: () => {
+        this.refreshHud();
+        this.refreshFollowerTexture();
+        this.publishZoneInfoSnapshot();
+      },
+      onClose: () => {
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+        this.refreshHud();
+        this.refreshFollowerTexture();
+        this.publishZoneInfoSnapshot();
+      },
+    });
+  }
+
+  private refreshMythicalPreviewSprite(): void {
+    if (this.mythicalPreviewSprite) {
+      this.mythicalPreviewSprite.destroy();
+      this.mythicalPreviewSprite = null;
+    }
+    const cfg = getOverworldMapConfig(this.currentMapId);
+    if (this.viewMode !== 'exterior' || !cfg.mythicalAltar) return;
+
+    const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+    const def = contentRegistry.getMonster(nextMythic.monsterId);
+    if (!def) return;
+
+    const texKey = ensureMonsterTexture(this, def, false);
+    const frame = this.resolveMonsterFrame(texKey);
+    this.mythicalPreviewSprite = this.add
+      .sprite(cfg.mythicalAltar.x, cfg.mythicalAltar.y - 8, texKey, frame)
+      .setOrigin(0.5, 0.85)
+      .setDepth(cfg.mythicalAltar.y + 4);
+    const baseW = this.mythicalPreviewSprite.width || 64;
+    this.mythicalPreviewSprite.setScale(Phaser.Math.Clamp(64 / baseW, 0.55, 1.1));
+  }
+
+  private buildGymInteriorEntities(region: RegionConfig): void {
+    // Southern Exit Door Beacon
+    this.createPortalBeacon(
+      GYM_INTERIOR_POINTS.exitDoor.x,
+      GYM_INTERIOR_POINTS.exitDoor.y,
+      0x4cc3ff,
+      `▼ EXIT TO ${region.townName.toUpperCase()}`,
+      24
+    );
+
+    // 2 Gym Acolyte Trainers flanking the central carpet
+    for (const acolyte of region.gymAcolytes) {
+      const defeated = defeatedTrainerIds.has(acolyte.id);
+      this.spawnNpcEntity(
+        acolyte.id,
+        `${acolyte.name} (Lv.${acolyte.level})`,
+        acolyte.x,
+        acolyte.y,
+        'acolyte',
+        defeated ? '✓' : '⚔'
+      );
+    }
+
+    // Elevated North Champion Podium: Scribe Master + Ace Glyphkin
+    const sealEarned = hasRegionSeal(this.save, region.biomeId);
+    this.createPortalBeacon(
+      GYM_INTERIOR_POINTS.masterInteract.x,
+      GYM_INTERIOR_POINTS.masterInteract.y + 10,
+      sealEarned ? 0xffd754 : hexToNumber(region.accentHex),
+      sealEarned
+        ? `★ ${region.sealName.toUpperCase()} EARNED`
+        : `♛ ${region.gymMaster.name.toUpperCase()} (LV.${region.gymMaster.level})`,
+      28
+    );
+
+    this.spawnNpcEntity(
+      region.gymMaster.id,
+      region.gymMaster.name,
+      GYM_INTERIOR_POINTS.masterPos.x,
+      GYM_INTERIOR_POINTS.masterPos.y,
+      'master',
+      sealEarned ? '★' : '♛'
+    );
+
+    // Signature Ace Glyphkin floating beside the Scribe Master
+    this.gymMasterAceShadow = this.add
+      .ellipse(
+        GYM_INTERIOR_POINTS.masterAcePos.x,
+        GYM_INTERIOR_POINTS.masterAcePos.y + 12,
+        42,
+        14,
+        0x0d1520,
+        0.45
+      )
+      .setDepth(GYM_INTERIOR_POINTS.masterAcePos.y - 2);
+
+    this.gymMasterAceSprite = this.add
+      .sprite(
+        GYM_INTERIOR_POINTS.masterAcePos.x,
+        GYM_INTERIOR_POINTS.masterAcePos.y,
+        'gk_scribe_player'
+      )
+      .setOrigin(0.5, 0.85)
+      .setDepth(GYM_INTERIOR_POINTS.masterAcePos.y);
+
+    this.refreshGymMasterAceTexture();
+  }
+
+  private refreshGymMasterAceTexture(): void {
+    if (!this.gymMasterAceSprite || this.viewMode !== 'gym') return;
+    const region = WORLD_REGIONS[this.currentBiome];
+    const aceDef = contentRegistry.getMonster(region.gymMaster.monsterId);
+    if (!aceDef) return;
+    const texKey = ensureMonsterTexture(this, aceDef, false);
+    const frame = this.resolveMonsterFrame(texKey);
+    this.gymMasterAceSprite.setTexture(texKey, frame);
+    const baseW = this.gymMasterAceSprite.width || 64;
+    this.gymMasterAceSprite.setScale(Phaser.Math.Clamp(72 / baseW, 0.58, 1.15));
+  }
+
+  private buildDojoInteriorEntities(region: RegionConfig): void {
+    // Southern Doormat Exit
+    this.createPortalBeacon(
+      DOJO_INTERIOR_POINTS.exitMat.x,
+      DOJO_INTERIOR_POINTS.exitMat.y,
+      0x4cc3ff,
+      `▼ EXIT TO ${region.townName.toUpperCase()}`,
+      24
+    );
+
+    // North-Center Healing Fountain Counter + Scribe Mentor Rowan
+    this.spawnNpcEntity(
+      'dojo_mentor_rowan',
+      'Scribe Mentor Rowan',
+      DOJO_INTERIOR_POINTS.mentorPos.x,
+      DOJO_INTERIOR_POINTS.mentorPos.y,
+      'sage',
+      '♥'
+    );
+    this.createPortalBeacon(
+      DOJO_INTERIOR_POINTS.fountainInteract.x,
+      DOJO_INTERIOR_POINTS.fountainInteract.y,
+      0x2ee877,
+      '♥ HEALING FOUNTAIN (100% HP + CLEANSE)',
+      26
+    );
+
+    // North-East Traveler's Mirror Wardrobe (Boy / Girl Trainer + Outfit Hot-Swap!)
+    this.createPortalBeacon(
+      DOJO_INTERIOR_POINTS.mirrorInteract.x,
+      DOJO_INTERIOR_POINTS.mirrorInteract.y,
+      0x7ef7ff,
+      "✨ TRAVELER'S MIRROR (WARDROBE)",
+      24
+    );
+
+    // Right Wall Lexidex & Reserve Box Console
+    this.createPortalBeacon(
+      DOJO_INTERIOR_POINTS.consoleInteract.x,
+      DOJO_INTERIOR_POINTS.consoleInteract.y,
+      0xf7b538,
+      '📖 PARTY, BOX & 360-LEXIDEX CONSOLE',
+      24
+    );
+
+    // Left Wall Region Typing Guide Stand
+    this.createPortalBeacon(
+      DOJO_INTERIOR_POINTS.loreInteract.x,
+      DOJO_INTERIOR_POINTS.loreInteract.y,
+      hexToNumber(region.accentHex),
+      `📜 ${region.keyboardTierShort.toUpperCase()} TYPING GUIDE`,
+      22
+    );
+  }
+
+  private rebuildRoamingSpawns(): void {
     this.clearRoamingEntities();
+    if (this.viewMode !== 'exterior') return;
+
+    // Safe-Zone Rule: ZERO hostile wild spawns inside all 6 Regional Cities & 6 Outpost Towns!
+    if (!isWildernessRouteMap(this.currentMapId)) {
+      this.patrolExclusionZones = [];
+      return;
+    }
 
     const now = Date.now();
-    const biomeSpawns = contentRegistry.getBiomeSpawns('HomeRowMeadows');
-    const specs = pickRoamingSpawns(biomeSpawns);
+    const cfg = getOverworldMapConfig(this.currentMapId);
+    const spawns = pickRegionWildSpawns(
+      this.currentMapId,
+      contentRegistry.getBiomeSpawns(cfg.biomeId)
+    );
 
-    for (const spec of specs) {
-      // Respect temporary respawn cooldown after victory/capture
-      const coolUntil = defeatedCooldowns.get(spec.uid) ?? 0;
-      if (coolUntil > now) continue;
+    // Build >= 96px anti-block exclusion buffers around doors, exits & bridges!
+    const buf = MAP_CLEARANCES.patrolExclusionBufferPx;
+    const zones: ExclusionZone[] = [];
+    if (cfg.dojoDoor) zones.push({ x: cfg.dojoDoor.x, y: cfg.dojoDoor.y, radius: buf, label: 'dojoDoor' });
+    if (cfg.marketDoor) zones.push({ x: cfg.marketDoor.x, y: cfg.marketDoor.y, radius: buf, label: 'marketDoor' });
+    if (cfg.gymDoor) zones.push({ x: cfg.gymDoor.x, y: cfg.gymDoor.y, radius: buf, label: 'gymDoor' });
+    for (const ex of cfg.routeExits) {
+      zones.push({ x: ex.x, y: ex.y, radius: buf, label: ex.id });
+    }
+    this.patrolExclusionZones = zones;
+
+    for (const spec of spawns) {
+      const cdUntil = defeatedCooldowns.get(spec.uid) ?? 0;
+      if (cdUntil > now) continue;
 
       const def = contentRegistry.getMonster(spec.monsterId);
       if (!def) continue;
+
+      const safeHome = sanitizePatrolAnchor(this.currentMapId, spec.homeX, spec.homeY, zones);
+      const sx = safeHome.x;
+      const sy = safeHome.y;
 
       const texKey = ensureMonsterTexture(this, def, false);
       const frame = this.resolveMonsterFrame(texKey);
 
       const shadow = this.add
-        .ellipse(spec.homeX, spec.homeY + 6, 30, 11, 0x162014, 0.34)
-        .setDepth(spec.homeY - 2);
+        .ellipse(sx, sy + 6, 30, 10, 0x0d1520, 0.36)
+        .setDepth(sy - 2);
 
       const sprite = this.add
-        .sprite(spec.homeX, spec.homeY, texKey, frame)
-        .setOrigin(0.5, 0.9)
-        .setScale(0.84)
-        .setDepth(spec.homeY);
+        .sprite(sx, sy, texKey, frame)
+        .setOrigin(0.5, 0.85)
+        .setDepth(sy);
 
-      const labelBg = this.add.graphics().setDepth(spec.homeY + 4);
+      const baseW = sprite.width || 64;
+      sprite.setScale(Phaser.Math.Clamp(52 / baseW, 0.45, 0.98));
+
       const labelText = this.add
-        .text(spec.homeX, spec.homeY + 14, `${def.name} Lv.${spec.level}`, {
-          fontFamily: 'Trebuchet MS, sans-serif',
-          fontSize: '10px',
+        .text(sx, sy + 16, `${def.name} Lv.${spec.level}`, {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '11px',
           fontStyle: 'bold',
           color: '#f5efe0',
-          stroke: '#12171f',
-          strokeThickness: 2,
         })
         .setOrigin(0.5)
-        .setDepth(spec.homeY + 5);
+        .setVisible(false)
+        .setDepth(sy + 5);
 
-      const pillW = labelText.width + 10;
-      labelBg.fillStyle(0x1b2533, 0.85);
-      labelBg.fillRoundedRect(-pillW / 2, -7, pillW, 14, 4);
-      labelBg.lineStyle(1, 0xb88a4a, 0.9);
-      labelBg.strokeRoundedRect(-pillW / 2, -7, pillW, 14, 4);
-      labelBg.setPosition(spec.homeX, spec.homeY + 14);
+      const labelBg = this.add.graphics().setVisible(false).setDepth(sy + 4);
+      const bw = labelText.width + 12;
+      labelBg.fillStyle(0x131b26, 0.86);
+      labelBg.lineStyle(1, 0x627a96, 0.9);
+      labelBg.fillRoundedRect(-bw / 2, -9, bw, 18, 4);
+      labelBg.strokeRoundedRect(-bw / 2, -9, bw, 18, 4);
+      labelBg.setPosition(sx, sy + 16);
 
-      // Crisp yellow '!' alert speech bubble
-      const bubbleBg = this.add.graphics();
-      bubbleBg.fillStyle(0x12171f, 1);
-      bubbleBg.fillRoundedRect(-12, -16, 24, 24, 6);
-      bubbleBg.fillStyle(0xffd43b, 1);
-      bubbleBg.fillRoundedRect(-10, -14, 20, 20, 5);
-      bubbleBg.fillTriangle(-4, 6, 4, 6, 0, 12);
-      const bang = this.add
-        .text(0, -4, '!', {
-          fontFamily: 'Cascadia Mono, Consolas, monospace',
-          fontSize: '16px',
+      const alertBg = this.add.circle(0, 0, 11, 0xf7b538).setStrokeStyle(2, 0x161b24);
+      const alertExcl = this.add
+        .text(0, 0, '!', {
+          fontFamily: 'Consolas, monospace',
+          fontSize: '14px',
           fontStyle: 'bold',
-          color: '#181e27',
+          color: '#161b24',
         })
         .setOrigin(0.5);
-
       const alertGroup = this.add
-        .container(spec.homeX, spec.homeY - 56, [bubbleBg, bang])
-        .setDepth(spec.homeY + 20)
-        .setVisible(false);
+        .container(sx, sy - 52, [alertBg, alertExcl])
+        .setVisible(false)
+        .setDepth(sy + 20);
 
       this.roamingEntities.push({
         spec,
@@ -1369,8 +2839,12 @@ export class OverworldScene extends Phaser.Scene {
         labelBg,
         labelText,
         alertGroup,
-        x: spec.homeX,
-        y: spec.homeY,
+        homeX: sx,
+        homeY: sy,
+        x: sx,
+        y: sy,
+        wanderDir: 1,
+        wanderPhase: 0,
         alerted: false,
         alertCooldownMs: 0,
         hopPhase: spec.phaseOffset,
@@ -1379,136 +2853,310 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
-  private mountHud(): void {
-    const root = document.getElementById('hud-overlay-root') ?? document.body;
-    if (this.hudEl) {
-      this.hudEl.remove();
+  // ============================================================================
+  // Seamless Area, Interior & Fast-Travel Transitions
+  // ============================================================================
+
+  private transitionToView(opts: {
+    mapId?: OverworldMapId;
+    biomeId: BiomeId;
+    view: OverworldViewMode;
+    spawn: Point2D;
+    dir?: 'down' | 'up' | 'left' | 'right';
+    exteriorReturnPos?: Point2D;
+    toast?: string;
+  }): void {
+    if (this.transitioning) return;
+    this.transitioning = true;
+    this.pressedKeys.clear();
+    soundManager.playSfx('door_open', { gain: 0.72 });
+
+    const targetMapId: OverworldMapId = opts.mapId ?? opts.biomeId;
+    const targetCfg = getOverworldMapConfig(targetMapId);
+    const targetBiome: BiomeId = targetCfg.biomeId;
+    const mapChanged = targetMapId !== this.currentMapId;
+    const biomeChanged = targetBiome !== this.currentBiome;
+
+    if (mapChanged) {
+      this.showToast(`Traveling to ${targetCfg.townName}...`, 1500);
     }
 
-    this.hudEl = document.createElement('div');
-    this.hudEl.className = 'gk-ow-hud';
-    root.appendChild(this.hudEl);
-    this.refreshHud();
+    this.cameras.main.fadeOut(140, 12, 18, 26);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      if (this.cleanedUp) return;
+
+      const performSwitch = async () => {
+        if (opts.view === 'gym' || opts.view === 'dojo') {
+          await assetStreamer.ensureOverworldInteriorsLoaded(this);
+        }
+        await assetStreamer.ensureWorldMapLoaded(this, targetMapId);
+        if (biomeChanged || !assetStreamer.isBiomeLoaded(targetBiome)) {
+          await assetStreamer.ensureBiomeLoaded(this, targetBiome);
+        }
+        if (this.cleanedUp) return;
+
+        this.currentMapId = targetMapId;
+        this.currentBiome = targetBiome;
+        this.viewMode = opts.view;
+        this.playerX = opts.spawn.x;
+        this.playerY = opts.spawn.y;
+        this.playerDir = opts.dir ?? 'down';
+        if (opts.exteriorReturnPos) {
+          this.exteriorReturnPos = { ...opts.exteriorReturnPos };
+        } else if (opts.view === 'exterior') {
+          this.exteriorReturnPos = { ...opts.spawn };
+        }
+
+        markMapVisited(this.save, targetMapId);
+        this.persistPositionNow();
+        this.renderCurrentView();
+
+        // Crossfade cleanly between cozy Town music & Wild Zone regional themes on every transition
+        this.playMusicForCurrentView();
+
+        if (biomeChanged) {
+          // Unload distant inactive biomes to keep memory lean
+          const keep: BiomeId[] = [this.currentBiome];
+          for (const exit of targetCfg.routeExits) {
+            keep.push(exit.targetBiome);
+          }
+          assetStreamer.unloadInactiveBiomes(
+            this,
+            keep,
+            this.save.party.map((m) => m.monsterId)
+          );
+        }
+
+        // Prefetch adjacent connected route/town maps cleanly in the background
+        for (const exit of targetCfg.routeExits) {
+          if (this.isRouteExitUnlocked(exit)) {
+            void assetStreamer.ensureWorldMapLoaded(this, exit.targetMapId);
+            assetStreamer.prefetchBiomeInBackground(this, exit.targetBiome);
+          }
+        }
+
+        this.spawnGraceMs = 950;
+        this.exitGraceMs = 950;
+        this.cameras.main.fadeIn(140, 12, 18, 26);
+        this.transitioning = false;
+
+        if (opts.view === 'exterior' && mapChanged) {
+          this.showZoneTransitionToast(targetCfg);
+        } else if (opts.toast) {
+          this.showToast(opts.toast, 2800);
+        }
+
+        if (opts.view === 'exterior') {
+          this.time.delayedCall(220, () => {
+            if (!this.cleanedUp) {
+              this.checkAutoEnterStoryBeats();
+            }
+          });
+        }
+      };
+
+      void performSwitch();
+    });
   }
 
-  private refreshHud(): void {
-    if (!this.hudEl || this.cleanedUp) return;
+  // ============================================================================
+  // Overworld HUD (Cleanly hides whenever any modal/dialog opens)
+  // ============================================================================
 
-    const caughtCount = saveStore.getCaughtCount(this.save);
-    const totalDex = Math.max(120, contentRegistry.listMonsters().length);
-
-    const slotsHtml = [0, 1, 2]
-      .map((slotIdx) => {
-        const m = this.save.party[slotIdx];
-        if (!m) {
-          return `
-            <div class="gk-party-mini" style="opacity:0.42;">
-              <div class="gk-party-slot-frame">
-                <span class="gk-mono" style="font-size:12px;color:#556a84;">—</span>
-              </div>
-              <div class="gk-mini-hp-bg"></div>
-            </div>
-          `;
-        }
-        const def = contentRegistry.getMonster(m.monsterId);
-        const ratio = m.maxHp > 0 ? Math.max(0, Math.min(1, m.currentHp / m.maxHp)) : 0;
-        const iconSrc = def?.iconUrl || `./assets/icons/${encodeURIComponent(m.monsterId)}.webp`;
-        return `
-          <div class="gk-party-mini" title="${escapeHtml(def?.name ?? m.monsterId)} Lv.${
-            m.level
-          } (${m.currentHp}/${m.maxHp} HP)">
-            <div class="gk-party-slot-frame ${slotIdx === 0 ? 'lead' : ''}">
-              <img
-                src="${escapeHtml(iconSrc)}"
-                alt="${escapeHtml(def?.name ?? m.monsterId)}"
-                onerror="this.style.display='none';this.nextElementSibling.style.display='block';"
-              />
-              <span class="gk-mono" style="display:none;font-size:14px;font-weight:800;color:var(--gk-ivory);">${escapeHtml(
-                def?.glyph ?? '?'
-              )}</span>
-            </div>
-            <div class="gk-mini-hp-bg">
-              <div class="gk-mini-hp-fill" style="width:${Math.round(
-                ratio * 100
-              )}%;background:${hpColor(ratio)};"></div>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    const sealBadgeHtml = this.save.flags.homeRowSeal
-      ? `<div class="gk-panel gk-seal-pill">★ HOME-ROW SEAL</div>`
-      : '';
-
-    this.hudEl.innerHTML = `
+  private mountHud(): void {
+    const root = document.getElementById('hud-overlay-root') ?? document.body;
+    const hud = document.createElement('div');
+    hud.className = 'gk-ow-hud';
+    hud.innerHTML = `
       <div class="gk-ow-topleft">
-        <div class="gk-panel gk-biome-pill">HOME-ROW MEADOWS</div>
-        ${sealBadgeHtml}
-      </div>
-
-      <div class="gk-panel gk-ow-topright">
-        <div class="gk-party-strip">${slotsHtml}</div>
-        <div class="gk-hud-divider"></div>
-        <button class="gk-lexidex-btn" data-action="open-lexidex" title="Open Lexidex & Scribe Menu (ESC)">
-          <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;color:var(--gk-brass-light);">LEXIDEX</div>
-          <div class="gk-mono" style="font-size:16px;font-weight:800;line-height:1.15;">${caughtCount}/${totalDex}</div>
+        <div class="gk-ow-topleft-row">
+          <div class="gk-panel gk-biome-pill" data-role="area-pill">
+            <span class="gk-biome-dot" data-role="area-dot"></span>
+            <span data-role="area-text">MEADOWVALE · HOME-ROW MEADOWS</span>
+          </div>
+          <button class="gk-panel gk-seal-pill" data-action="open-map" title="Open 6-Region World Map (M)">
+            ★ SEALS: <span data-role="seal-count">0/6</span>
+          </button>
+        </div>
+        <button class="gk-panel gk-quest-pill" data-action="open-map" data-role="quest-pill" title="Current Story Objective (Press M for World Map)">
+          <span>📖</span>
+          <span class="gk-quest-ch" data-role="quest-chapter">Ch. 1</span>
+          <span style="opacity:0.55;">·</span>
+          <span data-role="quest-objective">Listen to Professor Quill in Meadowvale Town.</span>
         </button>
       </div>
 
-      <div class="gk-panel gk-ow-bottomleft">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <div class="gk-key-cluster">
-            <span class="gk-keycap gk-keycap-xs">W</span>
-            <div class="gk-key-row">
-              <span class="gk-keycap gk-keycap-xs">A</span>
-              <span class="gk-keycap gk-keycap-xs">S</span>
-              <span class="gk-keycap gk-keycap-xs">D</span>
-            </div>
-          </div>
-          <div class="gk-key-cluster">
-            <span class="gk-keycap gk-keycap-xs">▲</span>
-            <div class="gk-key-row">
-              <span class="gk-keycap gk-keycap-xs">◀</span>
-              <span class="gk-keycap gk-keycap-xs">▼</span>
-              <span class="gk-keycap gk-keycap-xs">▶</span>
-            </div>
-          </div>
-          <span>MOVE</span>
+      <div class="gk-panel gk-ow-topright">
+        <div class="gk-party-strip" data-role="party-strip"></div>
+        <div class="gk-hud-divider"></div>
+        <div class="gk-nibs-pill" data-role="nibs-pill" title="Copper Nibs — Spend at any Town Scribe Market">
+          <span>🪙</span>
+          <span class="gk-mono" data-role="nibs-count">120</span>
+          <span class="gk-nibs-unit">NIBS</span>
         </div>
-
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span class="gk-keycap" style="height:22px;font-size:11px;">SPACE</span>
-          <span>INTERACT</span>
-        </div>
-
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span class="gk-keycap" style="height:22px;font-size:11px;">ESC</span>
-          <span>MENU</span>
-        </div>
+        <div class="gk-hud-divider"></div>
+        <button class="gk-lexidex-btn" data-action="open-lexidex" title="Open 120-Entry Lexidex">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:var(--gk-brass-light);">LEXIDEX</div>
+          <div class="gk-mono" style="font-size:13px;font-weight:800;" data-role="lexidex-count">1/120</div>
+        </button>
+        <button class="gk-btn gk-btn-sm gk-btn-amber" data-action="open-map">[M] MAP</button>
+        <button class="gk-btn gk-btn-sm" data-action="open-menu">[ESC] MENU</button>
       </div>
 
-      <div class="gk-panel gk-ow-prompt" id="gk-context-prompt"></div>
-      <div class="gk-panel gk-ow-toast" id="gk-ow-toast"></div>
+      <div class="gk-panel gk-ow-bottomleft">
+        <span><span class="gk-keycap" style="height:18px;font-size:10px;">WASD</span> / Arrows = MOVE</span>
+        <span style="opacity:0.45;">·</span>
+        <span><span class="gk-keycap" style="height:18px;font-size:10px;">SHIFT</span> = SPRINT</span>
+        <span style="opacity:0.45;">·</span>
+        <span><span class="gk-keycap" style="height:18px;font-size:10px;">SPACE</span> = INTERACT</span>
+        <span style="opacity:0.45;">·</span>
+        <span><span class="gk-keycap" style="height:18px;font-size:10px;">M</span> = WORLD MAP</span>
+        <span style="opacity:0.45;">·</span>
+        <span><span class="gk-keycap" style="height:18px;font-size:10px;">ESC</span> = MENU</span>
+      </div>
+
+      <div class="gk-panel gk-ow-prompt" data-role="context-prompt"></div>
+      <div class="gk-panel gk-zone-toast" data-role="zone-toast"></div>
+      <div class="gk-panel gk-ow-toast" data-role="toast"></div>
     `;
 
-    this.promptEl = this.hudEl.querySelector<HTMLDivElement>('#gk-context-prompt');
-    this.toastEl = this.hudEl.querySelector<HTMLDivElement>('#gk-ow-toast');
+    hud.querySelectorAll('[data-action="open-map"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!this.activeOverlay && !this.transitioning) {
+          this.openWorldRegionMapModal();
+        }
+      });
+    });
 
-    this.hudEl.querySelector('[data-action="open-lexidex"]')?.addEventListener('click', () => {
-      if (!this.activeOverlay && !this.transitioningToBattle) {
+    hud.querySelector('[data-action="open-lexidex"]')?.addEventListener('click', () => {
+      if (!this.activeOverlay && !this.transitioning) {
         this.openPauseMenu('lexidex');
       }
     });
 
-    this.promptEl?.addEventListener('click', () => {
-      this.handleInteractAction();
+    hud.querySelector('[data-action="open-menu"]')?.addEventListener('click', () => {
+      if (!this.activeOverlay && !this.transitioning) {
+        this.openPauseMenu('party');
+      }
     });
 
-    this.updateContextPromptDom();
+    const promptEl = hud.querySelector('[data-role="context-prompt"]') as HTMLDivElement | null;
+    promptEl?.addEventListener('click', () => this.handleInteractAction());
+
+    root.appendChild(hud);
+    this.hudEl = hud;
+    this.promptEl = promptEl;
+    this.toastEl = hud.querySelector('[data-role="toast"]') as HTMLDivElement | null;
+    this.zoneToastEl = hud.querySelector('[data-role="zone-toast"]') as HTMLDivElement | null;
+    this.refreshHud();
   }
 
-  private showToast(message: string, durationMs = 3600): void {
+  private setHudVisible(visible: boolean): void {
+    if (!this.hudEl) return;
+    this.hudEl.style.display = visible ? 'block' : 'none';
+  }
+
+  private refreshHud(): void {
+    if (!this.hudEl) return;
+    const mapCfg = getOverworldMapConfig(this.currentMapId);
+    const townRegion = WORLD_REGIONS[this.currentBiome];
+
+    const areaTextEl = this.hudEl.querySelector('[data-role="area-text"]');
+    const areaDotEl = this.hudEl.querySelector('[data-role="area-dot"]') as HTMLElement | null;
+    if (areaTextEl) {
+      if (this.viewMode === 'gym') {
+        const gymLabel = townRegion.gymDoor?.label ?? `${townRegion.townName} Gym`;
+        areaTextEl.textContent = `${gymLabel.toUpperCase()} · ${townRegion.keyboardTierShort.toUpperCase()}`;
+      } else if (this.viewMode === 'dojo') {
+        const dojoLabel = mapCfg.dojoDoor?.label ?? townRegion.dojoDoor?.label ?? `${mapCfg.townName} Dojo`;
+        areaTextEl.textContent = `${dojoLabel.toUpperCase()} · HEALING CENTER`;
+      } else if (isWildernessRouteMap(this.currentMapId)) {
+        areaTextEl.textContent = `WILD ZONE · ${mapCfg.townName.toUpperCase()} (${mapCfg.levelRangeLabel.toUpperCase()})`;
+      } else {
+        areaTextEl.textContent = `SAFE CITY · ${mapCfg.townName.toUpperCase()}`;
+      }
+    }
+    if (areaDotEl) {
+      areaDotEl.style.background =
+        this.viewMode === 'exterior' && isWildernessRouteMap(this.currentMapId)
+          ? '#f7b538'
+          : '#38e88c';
+    }
+
+    const nibsCountEl = this.hudEl.querySelector('[data-role="nibs-count"]');
+    if (nibsCountEl) {
+      nibsCountEl.textContent = String(ensureSaveEconomy(this.save).copperNibs);
+    }
+
+    const sealCountEl = this.hudEl.querySelector('[data-role="seal-count"]');
+    if (sealCountEl) {
+      sealCountEl.textContent = `${getEarnedSealCount(this.save)}/6`;
+    }
+
+    const quest = getCurrentQuestObjective(this.save);
+    const questChEl = this.hudEl.querySelector('[data-role="quest-chapter"]');
+    const questObjEl = this.hudEl.querySelector('[data-role="quest-objective"]');
+    if (questChEl) {
+      questChEl.textContent = `Ch. ${quest.chapter}`;
+    }
+    if (questObjEl) {
+      questObjEl.textContent = quest.objective;
+    }
+
+    const lexCountEl = this.hudEl.querySelector('[data-role="lexidex-count"]');
+    if (lexCountEl) {
+      const caught = saveStore.getCaughtCount(this.save);
+      const total = Math.max(120, contentRegistry.listMonsters().length);
+      lexCountEl.textContent = `${caught}/${total}`;
+    }
+
+    const stripEl = this.hudEl.querySelector('[data-role="party-strip"]');
+    if (stripEl) {
+      stripEl.innerHTML = this.save.party
+        .slice(0, 3)
+        .map((m, idx) => {
+          const def = contentRegistry.getMonster(m.monsterId);
+          const ratio = m.maxHp > 0 ? Math.max(0, Math.min(1, m.currentHp / m.maxHp)) : 0;
+          const iconSrc = def?.iconUrl || `./assets/icons/${encodeURIComponent(m.monsterId)}.webp`;
+          return `
+            <div class="gk-party-mini" title="${escapeHtml(def?.name ?? m.monsterId)} Lv.${m.level} (${m.currentHp}/${m.maxHp} HP)">
+              <div class="gk-party-slot-frame ${idx === 0 ? 'lead' : ''}">
+                <img
+                  src="${escapeHtml(iconSrc)}"
+                  alt="${escapeHtml(def?.name ?? m.monsterId)}"
+                  onerror="this.style.display='none';"
+                />
+              </div>
+              <div class="gk-mini-hp-bg">
+                <div class="gk-mini-hp-fill" style="width:${Math.round(ratio * 100)}%;background:${hpColor(ratio)};"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  private showZoneTransitionToast(cfg: RegionConfig): void {
+    if (!this.zoneToastEl) return;
+    const isWild = isWildernessRouteMap(cfg.mapId);
+    const tag = isWild ? 'WILD ZONE' : 'SAFE CITY';
+    this.zoneToastEl.classList.remove('safe-city', 'wild-zone');
+    this.zoneToastEl.classList.add(isWild ? 'wild-zone' : 'safe-city');
+    this.zoneToastEl.innerHTML = `<span class="gk-zone-tag">${tag}</span><span>${escapeHtml(cfg.townName)}</span>`;
+    this.zoneToastEl.style.display = 'inline-flex';
+    if (this.zoneToastTimeout !== null) {
+      window.clearTimeout(this.zoneToastTimeout);
+    }
+    this.zoneToastTimeout = window.setTimeout(() => {
+      if (this.zoneToastEl) {
+        this.zoneToastEl.style.display = 'none';
+      }
+      this.zoneToastTimeout = null;
+    }, 3200);
+  }
+
+  private showToast(message: string, durationMs = 3000): void {
     if (!this.toastEl) return;
     this.toastEl.textContent = message;
     this.toastEl.style.display = 'block';
@@ -1523,29 +3171,728 @@ export class OverworldScene extends Phaser.Scene {
     }, durationMs);
   }
 
-  private installInputListeners(): void {
+  private updateContextPromptDom(): void {
+    if (!this.promptEl) return;
+    if (!this.nearbyTarget) {
+      this.promptEl.style.display = 'none';
+      return;
+    }
+    this.promptEl.innerHTML = `<span class="gk-keycap" style="height:20px;font-size:10px;">SPACE</span> ${escapeHtml(
+      this.nearbyTarget.prompt
+    )}`;
+    this.promptEl.style.display = 'inline-flex';
+  }
+
+  // ============================================================================
+  // Interactive Pokémon World Map Modal (12 Towns, 24 Maps + Local Wild Habitats)
+  // ============================================================================
+
+  private openWorldRegionMapModal(): void {
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
     this.pressedKeys.clear();
+    this.setHudVisible(false);
+    soundManager.playSfx('ui_click');
+    void assetStreamer.ensureOverworldInteriorsLoaded(this);
 
-    this.keydownHandler = (e: KeyboardEvent) => {
-      if (this.cleanedUp) return;
+    const root = document.getElementById('hud-overlay-root') ?? document.body;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'gk-modal-backdrop gk-interactive';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', 'Glyphkin World Region Map');
 
-      // Never intercept typing inside textareas/inputs (e.g., Save Import JSON box)
-      const tag = (document.activeElement?.tagName ?? '').toUpperCase();
-      const inTextInput = tag === 'TEXTAREA' || tag === 'INPUT';
-      if (inTextInput) return;
+    let selectedTownId: TownMapId = isTownMap(this.currentMapId)
+      ? this.currentMapId
+      : this.currentBiome;
+    let closed = false;
 
-      // ESC toggles pause overlay when no other overlay is blocking
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      window.removeEventListener('keydown', onKeyDown, true);
+      backdrop.remove();
+    };
+
+    const closeModal = () => {
+      cleanup();
+      soundManager.playSfx('ui_click');
+      this.activeOverlay = null;
+      this.setHudVisible(true);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.code === 'KeyM') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    backdrop.addEventListener('pointerdown', (e) => {
+      if (e.target === backdrop) {
+        closeModal();
+      }
+    });
+
+    const earnedSeals = getEarnedSealCount(this.save);
+    const visitedMaps = getVisitedMaps(this.save);
+    const quest = getCurrentQuestObjective(this.save);
+
+    const renderMap = () => {
+      const town = ALL_WORLD_TOWNS[selectedTownId];
+      const biomeRegion = WORLD_REGIONS[town.biomeId];
+      const isGymCity = Boolean(town.gymDoor);
+      const unlocked = isRegionUnlocked(this.save, town.biomeId);
+      const visited =
+        visitedMaps.has(selectedTownId) || Boolean(this.save.settings?.veteranMode);
+      const canFastTravel = unlocked && visited;
+      const sealEarned = hasRegionSeal(this.save, town.biomeId);
+      const reqSeals = getRegionUnlockRequirement(town.biomeId);
+      const isHere = this.currentMapId === selectedTownId && this.viewMode === 'exterior';
+
+      const svgLines = WORLD_TOWN_CONNECTIONS.map(([fromId, toId]) => {
+        const a = ALL_WORLD_TOWNS[fromId].worldMapPin;
+        const b = ALL_WORLD_TOWNS[toId].worldMapPin;
+        const routeOpen =
+          isRegionUnlocked(this.save, ALL_WORLD_TOWNS[fromId].biomeId) &&
+          isRegionUnlocked(this.save, ALL_WORLD_TOWNS[toId].biomeId);
+        return `
+          <line
+            x1="${a.xPct}%" y1="${a.yPct}%"
+            x2="${b.xPct}%" y2="${b.yPct}%"
+            stroke="${routeOpen ? '#ffe382' : '#6c7c91'}"
+            stroke-width="${routeOpen ? '3.0' : '2.0'}"
+            stroke-dasharray="${routeOpen ? '7 4' : '4 5'}"
+            stroke-opacity="${routeOpen ? '0.92' : '0.52'}"
+          />
+        `;
+      }).join('');
+
+      const pinButtons = WORLD_TOWN_ORDER.map((townId) => {
+        const t = ALL_WORLD_TOWNS[townId];
+        const pinIsGymCity = Boolean(t.gymDoor);
+        const pinUnlocked = isRegionUnlocked(this.save, t.biomeId);
+        const pinVisited = visitedMaps.has(townId) || Boolean(this.save.settings?.veteranMode);
+        const pinSeal = pinIsGymCity && hasRegionSeal(this.save, t.biomeId);
+        const isCurrentTown =
+          this.currentMapId === townId ||
+          (!isTownMap(this.currentMapId) && pinIsGymCity && t.biomeId === this.currentBiome);
+        const classes = [
+          'gk-map-pin',
+          !pinIsGymCity ? 'outpost' : '',
+          townId === selectedTownId ? 'selected' : '',
+          isCurrentTown ? 'current' : '',
+          !pinUnlocked ? 'locked' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const icon = pinSeal
+          ? '★'
+          : !pinUnlocked
+            ? '🔒'
+            : pinIsGymCity
+              ? pinVisited
+                ? `${t.actNumber}`
+                : '🧭'
+              : pinVisited
+                ? '◆'
+                : '◇';
+        const shortName = t.townName.split(' ')[0];
+        return `
+          <button
+            class="${classes}"
+            data-pin="${townId}"
+            style="left:${t.worldMapPin.xPct}%;top:${t.worldMapPin.yPct}%;"
+            title="${escapeHtml(t.townName)} (${pinIsGymCity ? 'Gym City' : 'Outpost Town'}) — ${escapeHtml(t.routeLabel)}${
+              pinUnlocked && !pinVisited ? ' (Walk Route to Discover)' : ''
+            }"
+          >
+            <span style="color:${pinSeal ? '#ffd754' : t.accentHex};">${icon}</span>
+            <span>${escapeHtml(shortName)}</span>
+          </button>
+        `;
+      }).join('');
+
+      const statusBadgeText =
+        isGymCity && sealEarned
+          ? `★ ${escapeHtml(town.sealName)}`
+          : !unlocked
+            ? `LOCKED (${reqSeals} SEALS)`
+            : visited
+              ? 'DISCOVERED'
+              : 'ROUTE OPEN · UNVISITED';
+
+      const dojoText = town.dojoDoor?.label ?? `${town.townName} Dojo`;
+      const marketText = town.marketDoor?.label ?? null;
+      const gymText = town.gymDoor?.label ?? null;
+      const localSpeciesIds = getLocalWildSpeciesIds(
+        selectedTownId,
+        contentRegistry.getBiomeSpawns(town.biomeId)
+      );
+      const habitatChipsHtml = localSpeciesIds
+        .map((speciesId) => {
+          const def = contentRegistry.getMonster(speciesId);
+          const dex = this.save.lexidex?.[speciesId];
+          const caught = Boolean(dex?.caught);
+          const seen = Boolean(dex?.seen || caught);
+          const iconPath = seen
+            ? `./assets/icons/${encodeURIComponent(speciesId)}.webp`
+            : `./assets/icons/${encodeURIComponent(speciesId)}_sil.webp`;
+          const label = seen && def ? def.name : '???';
+          return `
+            <span class="gk-habitat-chip ${caught ? 'caught' : ''}" title="${escapeHtml(
+              seen && def ? `${def.name} (${def.element})${caught ? ' · Caught' : ' · Seen'}` : 'Undiscovered Local Wild'
+            )}">
+              <img src="${iconPath}" alt="${escapeHtml(label)}" onerror="this.style.display='none';" />
+              <span>${escapeHtml(label)}${caught ? ' ★' : ''}</span>
+            </span>
+          `;
+        })
+        .join('');
+
+      backdrop.innerHTML = `
+        <div class="gk-panel gk-worldmap-shell">
+          <div class="gk-modal-header" style="margin-bottom:0;">
+            <div>
+              <h2 class="gk-modal-title">GLYPHKIN WORLD REGION MAP</h2>
+              <div style="font-size:12px;color:var(--gk-muted);display:flex;flex-direction:column;gap:2px;">
+                <div>
+                  12 Towns &amp; 12 Wilderness Routes (24 Maps) · <strong style="color:#ffd754;">${earnedSeals}/6 Gym Seals</strong>
+                  ${this.save.settings.veteranMode ? ' · <span style="color:var(--gk-emerald);">Veteran Mode (All Fly Unlocked)</span>' : ''}
+                </div>
+                <div style="color:#f6ebd2;">
+                  <strong style="color:#ffd754;">📖 Ch. ${quest.chapter} · ${escapeHtml(quest.chapterTitle)}:</strong>
+                  ${escapeHtml(quest.objective)}
+                </div>
+              </div>
+            </div>
+            <button class="gk-btn gk-btn-sm" data-action="close-map">Close (M / ESC)</button>
+          </div>
+
+          <div class="gk-worldmap-grid">
+            <div class="gk-worldmap-canvas">
+              <img
+                src="${WORLD_REGION_MAP_PATH}"
+                alt="Glyphkin 12-Town World Atlas"
+                onerror="this.style.opacity='0.12';"
+              />
+              <svg class="gk-worldmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none">
+                ${svgLines}
+              </svg>
+              ${pinButtons}
+            </div>
+
+            <div class="gk-worldmap-inspector">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:${town.accentHex};">
+                  REGION ${town.actNumber} · ${isGymCity ? 'GYM CITY' : 'OUTPOST TOWN'} · ${escapeHtml(town.keyboardTierShort.toUpperCase())}
+                </span>
+                <span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:4px;border:1px solid ${
+                  isGymCity && sealEarned ? '#ffd754' : canFastTravel ? '#4e698a' : '#5e6d80'
+                };background:${isGymCity && sealEarned ? '#4f3812' : '#1d2a3a'};color:${
+                  isGymCity && sealEarned ? '#ffe382' : canFastTravel ? '#dce8f7' : '#96a7bc'
+                };">
+                  ${statusBadgeText}
+                </span>
+              </div>
+
+              <div>
+                <div style="font-size:19px;font-weight:800;color:var(--gk-ivory);">${escapeHtml(town.townName)}</div>
+                <div style="font-size:12.5px;color:var(--gk-brass-light);font-weight:700;">${escapeHtml(town.routeLabel)}</div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+                <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:7px 9px;">
+                  <div style="color:var(--gk-muted);font-size:10px;text-transform:uppercase;">Wild Levels</div>
+                  <div class="gk-mono" style="font-weight:800;color:var(--gk-ivory);">${escapeHtml(town.levelRangeLabel)}</div>
+                </div>
+                <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:7px 9px;">
+                  <div style="color:var(--gk-muted);font-size:10px;text-transform:uppercase;">${isGymCity ? 'Scribe Master' : 'Region Gym'}</div>
+                  <div style="font-weight:800;color:#ffe382;">${
+                    isGymCity
+                      ? `${escapeHtml(town.gymMaster.name.replace('Scribe Master ', ''))} Lv.${town.gymMaster.level}`
+                      : escapeHtml(biomeRegion.townName)
+                  }</div>
+                </div>
+              </div>
+
+              <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:8px 10px;font-size:12px;">
+                <div style="color:var(--gk-muted);font-size:10px;text-transform:uppercase;margin-bottom:2px;">Local Wild Glyphkin Habitat</div>
+                <div class="gk-habitat-strip">${habitatChipsHtml}</div>
+              </div>
+
+              <div style="background:#131b26;border:1px solid #35475e;border-radius:6px;padding:8px 10px;font-size:12px;color:#cbd9ea;">
+                <div>• <strong>Keys:</strong> <span style="color:#d6f5e3;">${escapeHtml(town.keyboardFocus)}</span></div>
+                <div>• <strong>Dojo:</strong> ${escapeHtml(dojoText)} (Free 100% Heal &amp; Box)</div>
+                ${
+                  marketText
+                    ? `<div>• <strong>Market:</strong> ${escapeHtml(marketText)} (Tea, Gear &amp; Outfits)</div>`
+                    : ''
+                }
+                ${
+                  gymText
+                    ? `<div>• <strong>Gym:</strong> ${escapeHtml(gymText)} (2 Acolytes + Master)</div>`
+                    : `<div>• <strong>Outpost:</strong> Safe rest hub &amp; outfitter stall</div>`
+                }
+                ${
+                  town.mythicalAltar
+                    ? '<div style="color:#d7c7ff;">• <strong>Mythical Altar:</strong> Battle &amp; Catch #112–#120!</div>'
+                    : ''
+                }
+              </div>
+
+              <div style="margin-top:auto;display:flex;gap:8px;">
+                ${
+                  canFastTravel
+                    ? `<button class="gk-btn gk-btn-primary" style="flex:1;" data-action="fast-travel">
+                        ${isHere ? 'Return to Town Plaza' : `Fast Travel to ${escapeHtml(town.townName)}`}
+                      </button>`
+                    : unlocked
+                      ? `<button class="gk-btn" style="flex:1;opacity:0.65;cursor:not-allowed;" disabled>
+                          Walk Route to Discover
+                        </button>`
+                      : `<button class="gk-btn" style="flex:1;opacity:0.55;cursor:not-allowed;" disabled>
+                          Earn ${reqSeals} Gym Seal${reqSeals === 1 ? '' : 's'} to Unlock
+                        </button>`
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      backdrop.querySelector('[data-action="close-map"]')?.addEventListener('click', closeModal);
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-pin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.pin as TownMapId;
+          if (ALL_WORLD_TOWNS[id]) {
+            selectedTownId = id;
+            soundManager.playSfx('ui_click');
+            renderMap();
+          }
+        });
+      });
+
+      backdrop.querySelector('[data-action="fast-travel"]')?.addEventListener('click', () => {
+        const dest = ALL_WORLD_TOWNS[selectedTownId];
+        cleanup();
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+        this.transitionToView({
+          mapId: selectedTownId,
+          biomeId: dest.biomeId,
+          view: 'exterior',
+          spawn: { ...dest.spawnPoint },
+          dir: 'down',
+          toast: `Arrived in ${dest.townName} (${dest.routeLabel})!`,
+        });
+      });
+    };
+
+    renderMap();
+    root.appendChild(backdrop);
+    this.activeOverlay = { close: cleanup };
+  }
+
+  // ============================================================================
+  // Pokémon-Style Story Dialogue Overlay & Scripted Story Beat Runner
+  // ============================================================================
+
+  private openStoryDialogueModal(
+    lines: readonly StoryDialogueLine[],
+    onFinish: () => void,
+    finalButtonLabel = 'Continue'
+  ): void {
+    if (lines.length === 0) {
+      onFinish();
+      return;
+    }
+
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
+    this.pressedKeys.clear();
+    this.setHudVisible(false);
+    soundManager.playSfx('ui_click');
+
+    const root = document.getElementById('hud-overlay-root') ?? document.body;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'gk-modal-backdrop gk-interactive';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', 'Story Dialogue');
+
+    const roleMeta: Record<
+      StorySpeakerRole,
+      { label: string; color: string; bg: string }
+    > = {
+      mentor: { label: 'MENTOR', color: '#69e89b', bg: '#153626' },
+      rival: { label: 'RIVAL', color: '#ff8a80', bg: '#471a20' },
+      villain: { label: 'TEAM REDACT', color: '#d78cff', bg: '#33164a' },
+      master: { label: 'MASTER', color: '#ffd754', bg: '#4a3610' },
+      narrator: { label: 'STORY', color: '#e2b878', bg: '#222e3d' },
+    };
+
+    let idx = 0;
+    let closed = false;
+    let keyboardReady = false;
+    let readyTimer = window.setTimeout(() => {
+      keyboardReady = true;
+    }, 150);
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      window.clearTimeout(readyTimer);
+      window.removeEventListener('keydown', onKeyDown, true);
+      backdrop.remove();
+    };
+
+    const advance = () => {
+      if (closed) return;
+      soundManager.playSfx('ui_click');
+      if (idx + 1 < lines.length) {
+        idx += 1;
+        keyboardReady = false;
+        window.clearTimeout(readyTimer);
+        readyTimer = window.setTimeout(() => {
+          keyboardReady = true;
+        }, 120);
+        renderLine();
+      } else {
+        cleanup();
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+        onFinish();
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!keyboardReady) return;
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        advance();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    const renderLine = () => {
+      const line = lines[idx];
+      const meta = roleMeta[line.role] ?? roleMeta.narrator;
+      const speakerColor = line.accentHex ?? meta.color;
+      const isLast = idx === lines.length - 1;
+      const btnText = isLast ? finalButtonLabel : 'Next';
+
+      backdrop.innerHTML = `
+        <div class="gk-panel gk-story-dialog-box">
+          <div class="gk-story-header">
+            <div class="gk-story-speaker-row">
+              <span class="gk-role-pill" style="color:${meta.color};background:${meta.bg};">${meta.label}</span>
+              <h2 class="gk-modal-title" style="color:${speakerColor};font-size:18px;">${escapeHtml(line.speaker)}</h2>
+            </div>
+            <span class="gk-mono gk-story-counter">${idx + 1}/${lines.length}</span>
+          </div>
+
+          <div class="gk-story-body">
+            "${escapeHtml(line.text)}"
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:var(--gk-muted);font-weight:700;">
+              Press <span class="gk-keycap" style="height:18px;font-size:10px;">SPACE</span> or <span class="gk-keycap" style="height:18px;font-size:10px;">ENTER</span>
+            </span>
+            <button class="gk-btn gk-btn-primary" data-action="story-next">
+              ${escapeHtml(btnText)}
+              <span class="gk-keycap" style="margin-left:7px;height:20px;font-size:10px;">SPACE</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      backdrop.querySelector('[data-action="story-next"]')?.addEventListener('click', advance);
+    };
+
+    renderLine();
+    root.appendChild(backdrop);
+    this.activeOverlay = { close: cleanup };
+  }
+
+  private checkAutoEnterStoryBeats(): void {
+    if (
+      this.cleanedUp ||
+      this.viewMode !== 'exterior' ||
+      this.activeOverlay ||
+      this.pauseMenuOpen ||
+      this.transitioning
+    ) {
+      return;
+    }
+    const activeBeats = getActiveStoryBeatsForMap(this.save, this.currentMapId);
+    const autoBeat = activeBeats.find((b) => b.autoOnEnterMap);
+    if (autoBeat) {
+      this.triggerStoryBeat(autoBeat);
+    }
+  }
+
+  private triggerStoryBeat(beat: StoryBeatDef): void {
+    if (this.cleanedUp || this.activeOverlay || this.transitioning) return;
+    this.pressedKeys.clear();
+    if (beat.battle) {
+      soundManager.playSfx('wild_alert', { gain: 0.72 });
+    }
+
+    const finalLabel = beat.battle ? `Battle ${beat.battle.title}!` : 'Continue';
+    this.openStoryDialogueModal(
+      beat.dialogue,
+      () => {
+        if (this.cleanedUp) return;
+
+        if (beat.battle) {
+          const battleSpec = beat.battle;
+          const enemyIds =
+            battleSpec.kind === 'rival'
+              ? [
+                  getRivalStarterId(this.save.starterId, battleSpec.stage ?? 1),
+                  ...(battleSpec.extraEnemyIds ?? []),
+                ]
+              : battleSpec.fixedEnemyIds ?? ['gk_011'];
+
+          pendingStoryBeat = {
+            beatId: beat.id,
+            mapId: this.currentMapId,
+            x: this.playerX,
+            y: this.playerY,
+          };
+
+          const battleRegion = WORLD_REGIONS[battleSpec.biomeId];
+          this.startBattleTransition(
+            {
+              enemyMonsterId: enemyIds[0],
+              enemyIds,
+              enemyLevel: battleSpec.level,
+              mode: battleSpec.kind === 'rival' ? 'trial' : 'alpha',
+              biomeId: battleSpec.biomeId,
+              wordPackId: BIOME_WORD_PACK_MAP[battleSpec.biomeId],
+              actIndex: battleRegion.actNumber,
+              returnScene: 'OverworldScene',
+              encounterRank: 'trainer',
+            },
+            { isStoryBattle: true }
+          );
+          return;
+        }
+
+        // Non-battle story beat (e.g. Professor Quill intro, Lexicon Champion coronation)
+        markStoryBeatCompleted(this.save, beat.id);
+        void saveStore.save(this.save);
+        if (beat.id === 'ch6_champion_coronation') {
+          void soundManager.playSfx('act_fanfare', { gain: 0.95 });
+        }
+        this.rebuildStoryActors();
+        this.refreshHud();
+        this.showToast(`📖 ${beat.chapterTitle} — ${beat.title}`, 4000);
+      },
+      finalLabel
+    );
+  }
+
+  // ============================================================================
+  // Matte Brass-Slate Dialogue / Trainer Challenge Modal (Zero backdrop-filter)
+  // ============================================================================
+
+  private openDialogueModal(opts: {
+    speaker: string;
+    subtitle: string;
+    body: string;
+    accentColor?: string;
+    primaryLabel?: string;
+    onPrimary?: () => void;
+  }): void {
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
+    this.pressedKeys.clear();
+    this.setHudVisible(false);
+    soundManager.playSfx('ui_click');
+
+    const root = document.getElementById('hud-overlay-root') ?? document.body;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'gk-modal-backdrop gk-interactive';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+
+    let closed = false;
+    let keyboardReady = false;
+    const readyTimer = window.setTimeout(() => {
+      keyboardReady = true;
+    }, 160);
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      window.clearTimeout(readyTimer);
+      window.removeEventListener('keydown', onKeyDown, true);
+      backdrop.remove();
+    };
+
+    const closeOnly = () => {
+      cleanup();
+      soundManager.playSfx('ui_click');
+      this.activeOverlay = null;
+      this.setHudVisible(true);
+    };
+
+    const triggerPrimary = () => {
+      cleanup();
+      this.activeOverlay = null;
+      this.setHudVisible(true);
+      opts.onPrimary?.();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!keyboardReady) return;
       if (e.key === 'Escape') {
-        if (!this.activeOverlay && !this.transitioningToBattle) {
-          e.preventDefault();
+        e.preventDefault();
+        e.stopPropagation();
+        closeOnly();
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (opts.onPrimary) {
+          triggerPrimary();
+        } else {
+          closeOnly();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    backdrop.addEventListener('pointerdown', (e) => {
+      if (e.target === backdrop) {
+        closeOnly();
+      }
+    });
+
+    const accent = opts.accentColor ?? '#e2b878';
+    backdrop.innerHTML = `
+      <div class="gk-panel gk-dialog-box">
+        <div class="gk-modal-header" style="margin-bottom:0;">
+          <div>
+            <h2 class="gk-modal-title" style="color:${accent};">${escapeHtml(opts.speaker)}</h2>
+            <div style="font-size:11.5px;color:var(--gk-muted);font-weight:700;">${escapeHtml(opts.subtitle)}</div>
+          </div>
+          <button class="gk-btn gk-btn-sm" data-action="close">Close (ESC)</button>
+        </div>
+
+        <div style="background:#172230;border:1px solid #41556e;border-radius:7px;padding:13px 15px;font-size:14px;line-height:1.55;color:var(--gk-ivory);">
+          "${escapeHtml(opts.body)}"
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          ${
+            opts.onPrimary
+              ? `<button class="gk-btn" data-action="close">Step Back</button>
+                 <button class="gk-btn gk-btn-primary" data-action="primary">
+                   ${escapeHtml(opts.primaryLabel ?? 'Battle!')}
+                   <span class="gk-keycap" style="margin-left:7px;height:20px;font-size:10px;">SPACE</span>
+                 </button>`
+              : `<button class="gk-btn gk-btn-primary" data-action="close">
+                   Continue <span class="gk-keycap" style="margin-left:7px;height:20px;font-size:10px;">SPACE</span>
+                 </button>`
+          }
+        </div>
+      </div>
+    `;
+
+    backdrop.querySelectorAll('[data-action="close"]').forEach((b) => {
+      b.addEventListener('click', closeOnly);
+    });
+    backdrop.querySelector('[data-action="primary"]')?.addEventListener('click', triggerPrimary);
+
+    root.appendChild(backdrop);
+    this.activeOverlay = { close: cleanup };
+  }
+
+  private openPauseMenu(initialTab: PauseTabId): void {
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
+    this.pressedKeys.clear();
+    this.pauseMenuOpen = true;
+    this.setHudVisible(false);
+    soundManager.playSfx('ui_click');
+    this.persistPositionNow();
+
+    this.activeOverlay = openPauseOverlay({
+      save: this.save,
+      initialTab,
+      onClose: () => {
+        this.activeOverlay = null;
+        this.pauseMenuOpen = false;
+        this.setHudVisible(true);
+        this.refreshHud();
+        this.refreshFollowerTexture();
+      },
+      onSaveChanged: (updated) => {
+        this.save = updated;
+        this.refreshHud();
+        this.refreshFollowerTexture();
+      },
+      onReturnToTitle: () => {
+        this.activeOverlay = null;
+        this.pauseMenuOpen = false;
+        this.persistPositionNow();
+        this.scene.start('TitleScene');
+      },
+    });
+  }
+
+  // ============================================================================
+  // Input & Interactions
+  // ============================================================================
+
+  private installInputListeners(): void {
+    this.keydownHandler = (e: KeyboardEvent) => {
+      if (this.cleanedUp || this.transitioning) return;
+
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+
+      if (this.activeOverlay || this.pauseMenuOpen) {
+        return;
+      }
+
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        if (!e.repeat) {
           this.openPauseMenu('party');
         }
         return;
       }
 
-      if (this.activeOverlay || this.transitioningToBattle) return;
+      if (e.code === 'KeyM') {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.openWorldRegionMapModal();
+        }
+        return;
+      }
 
       const code = e.code;
+      if (code === 'ShiftLeft' || code === 'ShiftRight') {
+        this.pressedKeys.add(code);
+        return;
+      }
       if (
         code === 'KeyW' ||
         code === 'KeyA' ||
@@ -1561,7 +3908,7 @@ export class OverworldScene extends Phaser.Scene {
         return;
       }
 
-      if (code === 'Space') {
+      if (code === 'Space' || code === 'Enter') {
         e.preventDefault();
         if (!e.repeat) {
           this.handleInteractAction();
@@ -1582,101 +3929,541 @@ export class OverworldScene extends Phaser.Scene {
     window.addEventListener('blur', this.blurHandler);
   }
 
-  private openPauseMenu(initialTab: PauseTabId): void {
-    if (this.activeOverlay) {
-      this.activeOverlay.close();
-      this.activeOverlay = null;
+  private burstHealSparkles(cx: number, cy: number): void {
+    const colors = ['#7ee39b', '#ffe382', '#7ce8ff'];
+    for (let i = 0; i < 14; i++) {
+      const angle = (Math.PI * 2 * i) / 14;
+      const dist = 28 + Math.random() * 24;
+      const star = this.add
+        .text(cx, cy - 10, i % 2 === 0 ? '✦' : '♥', {
+          fontSize: '14px',
+          color: colors[i % colors.length],
+        })
+        .setOrigin(0.5)
+        .setDepth(cy + 30);
+      this.tweens.add({
+        targets: star,
+        x: cx + Math.cos(angle) * dist,
+        y: cy - 26 + Math.sin(angle) * dist * 0.65,
+        alpha: 0,
+        duration: 650,
+        ease: 'Quad.easeOut',
+        onComplete: () => star.destroy(),
+      });
     }
-    this.pressedKeys.clear();
-    this.pauseMenuOpen = true;
-    soundManager.playSfx('ui_click');
-    this.persistPositionNow();
-
-    this.activeOverlay = openPauseOverlay({
-      save: this.save,
-      initialTab,
-      onClose: () => {
-        this.activeOverlay = null;
-        this.pauseMenuOpen = false;
-        this.refreshHud();
-        this.refreshFollowerTexture();
-        this.updateBossGateVisuals();
-      },
-      onSaveChanged: (updated) => {
-        this.save = updated;
-        this.refreshHud();
-        this.refreshFollowerTexture();
-        this.updateBossGateVisuals();
-      },
-      onReturnToTitle: () => {
-        this.activeOverlay = null;
-        this.pauseMenuOpen = false;
-        this.persistPositionNow();
-        this.scene.start('TitleScene');
-      },
-    });
   }
 
-  private handleInteractAction(): void {
-    if (this.activeOverlay || this.transitioningToBattle) return;
+  /**
+   * 900ms Dojo Healing Fountain Choreography:
+   * Plays healing chime + rising emerald prism-glow pillar & rings, restoring 100% HP
+   * and cleansing 100% inkBlotHp across the entire squad FOR FREE forever.
+   */
+  private playDojoHealChoreography(): void {
+    if (this.healChoreographyActive) return;
+    this.healChoreographyActive = true;
+    this.pressedKeys.clear();
+    this.clickPath = [];
+    this.playerDir = 'up';
+    if (this.playerLpcReady) {
+      playCharacterAnim(this.playerSprite, this, this.playerPresetId, 'idle', 'up');
+    }
 
-    if (this.nearbyContext === 'dojo') {
-      this.pressedKeys.clear();
-      soundManager.playSfx('door_open');
-      this.persistPositionNow();
+    // Face Mentor Rowan toward the player
+    const mentor = this.npcEntities.find((n) => n.id === 'dojo_mentor_rowan');
+    if (mentor) {
+      this.setNpcFacing(mentor, this.computeLookDir(mentor.x, mentor.y, this.playerX, this.playerY));
+    }
 
+    this.healPartyFully();
+    void soundManager.playSfx('dojo_heal', { gain: 0.92 });
+
+    const fx = DOJO_INTERIOR_POINTS.fountainInteract.x;
+    const fy = 248;
+
+    // Rising emerald prism-glow pillar from fountain basin
+    const pillar = this.add
+      .rectangle(fx, fy + 10, 86, 12, 0x38e88c, 0.42)
+      .setOrigin(0.5, 1)
+      .setDepth(fy + 60);
+    this.tweens.add({
+      targets: pillar,
+      height: 120,
+      alpha: 0,
+      duration: 860,
+      ease: 'Cubic.easeOut',
+      onComplete: () => pillar.destroy(),
+    });
+
+    // 3 staggered rising emerald prism rings
+    for (let r = 0; r < 3; r++) {
+      this.time.delayedCall(r * 160, () => {
+        if (this.cleanedUp) return;
+        const ring = this.add
+          .ellipse(fx, fy + 6, 48, 22, 0x38e88c, 0.24)
+          .setStrokeStyle(3, 0x7effc0, 0.95)
+          .setDepth(fy + 62);
+        this.tweens.add({
+          targets: ring,
+          y: fy - 58,
+          scaleX: 2.1,
+          scaleY: 1.7,
+          alpha: 0,
+          duration: 580,
+          ease: 'Quad.easeOut',
+          onComplete: () => ring.destroy(),
+        });
+      });
+    }
+
+    this.burstHealSparkles(fx, fy);
+    this.burstHealSparkles(this.playerX, this.playerY);
+    this.burstHealSparkles(this.followerX, this.followerY);
+
+    // Mid-choreography cleanse chime + live HUD bar jump to 100%
+    this.time.delayedCall(440, () => {
+      if (this.cleanedUp) return;
+      void soundManager.playSfx('ink_cleanse', { gain: 0.55 });
+      this.burstHealSparkles(this.playerX, this.playerY - 8);
+      this.refreshHud();
+    });
+
+    // Finish 900ms choreography cleanly and open the Dojo confirmation dialog
+    this.time.delayedCall(900, () => {
+      if (this.cleanedUp) return;
+      this.healChoreographyActive = false;
+      this.refreshHud();
+      this.setHudVisible(false);
       this.activeOverlay = openDojoDialog({
         save: this.save,
         onClose: () => {
           this.activeOverlay = null;
+          this.setHudVisible(true);
           this.refreshHud();
+          this.showToast('Party restored to 100% HP & all Ink Blot cleansed (Free)!', 2600);
         },
         onOpenParty: () => {
           this.activeOverlay = null;
           this.openPauseMenu('party');
         },
       });
+    });
+  }
+
+  private handleInteractAction(): void {
+    if (this.activeOverlay || this.transitioning || this.healChoreographyActive || !this.nearbyTarget) return;
+    const mapCfg = getOverworldMapConfig(this.currentMapId);
+    const townRegion = WORLD_REGIONS[this.currentBiome];
+    const target = this.nearbyTarget;
+
+    if (target.kind === 'story_beat') {
+      const actor = this.storyEntities.find((a) => a.beat.id === target.beat.id);
+      if (actor) {
+        const look = this.computeLookDir(actor.x, actor.y, this.playerX, this.playerY);
+        actor.dir = look;
+        if (actor.hasLpc && actor.sprite.active) {
+          playCharacterAnim(actor.sprite, this, actor.lpcCharId, 'idle', look);
+        }
+      }
+      this.triggerStoryBeat(target.beat);
       return;
     }
 
-    if (this.nearbyContext === 'boss_gate') {
-      if (canChallengeBoss(this.save)) {
-        const payload: BattleInitPayload = {
-          enemyMonsterId: BOSS_MONSTER_ID,
-          enemyLevel: BOSS_LEVEL,
-          mode: 'boss',
-          wordPackId: BIOME_WORD_PACK_MAP.HomeRowMeadows,
-        };
-        this.startBattleTransition(payload);
-      } else {
-        const prog = getBossGateProgress(this.save);
+    if (target.kind === 'dojo_door') {
+      if (!mapCfg.dojoDoor) return;
+      this.transitionToView({
+        mapId: this.currentMapId,
+        biomeId: this.currentBiome,
+        view: 'dojo',
+        spawn: { ...DOJO_INTERIOR_POINTS.entrySpawn },
+        dir: 'up',
+        exteriorReturnPos: { x: mapCfg.dojoDoor.x, y: mapCfg.dojoDoor.y + 56 },
+        toast: `Entered ${mapCfg.dojoDoor.label}`,
+      });
+      return;
+    }
+
+    if (target.kind === 'market_door') {
+      if (!mapCfg.marketDoor) return;
+      this.openMarketStoreModal(mapCfg);
+      return;
+    }
+
+    if (target.kind === 'gym_door') {
+      if (!mapCfg.gymDoor) return;
+      if (!isGymUnlocked(this.save, mapCfg.biomeId)) {
         soundManager.playSfx('ui_click');
         this.showToast(
-          `Catch ${prog.remainingCatches} more wild Glyphkin or win ${prog.remainingBattles} more battles to challenge Scribe Master Typorex!`,
-          4200
+          `Earn ${mapCfg.gymDoor.requiredSeals} Gym Seal${
+            mapCfg.gymDoor.requiredSeals === 1 ? '' : 's'
+          } (or enable Veteran Mode) to enter ${mapCfg.gymDoor.label}!`,
+          3600
         );
+        return;
       }
+      this.transitionToView({
+        mapId: this.currentMapId,
+        biomeId: this.currentBiome,
+        view: 'gym',
+        spawn: { ...GYM_INTERIOR_POINTS.entrySpawn },
+        dir: 'up',
+        exteriorReturnPos: { x: mapCfg.gymDoor.x, y: mapCfg.gymDoor.y + 58 },
+        toast: `Entered ${mapCfg.gymDoor.label}`,
+      });
+      return;
+    }
+
+    if (target.kind === 'route_exit') {
+      this.attemptRouteExit(target.exit);
+      return;
+    }
+
+    if (target.kind === 'exterior_npc') {
+      const npc = target.npc;
+      const npcEnt = this.npcEntities.find((n) => n.id === npc.id);
+      if (npcEnt) {
+        this.setNpcFacing(npcEnt, this.computeLookDir(npcEnt.x, npcEnt.y, this.playerX, this.playerY));
+      }
+      if (npc.role === 'trainer' && npc.trainerEnemyIds?.length) {
+        const defeated = defeatedTrainerIds.has(npc.id);
+        const biomeTrainers = contentRegistry.getTrainersForBiome(this.currentBiome);
+        const hashIdx = npc.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+        const persona = biomeTrainers.length > 0 ? biomeTrainers[hashIdx % biomeTrainers.length] : undefined;
+        this.triggerTrainerExclamationBadge(npc.x, npc.y - 54);
+        this.openDialogueModal({
+          speaker: persona ? `${persona.title} ${persona.name}` : npc.name,
+          subtitle: defeated
+            ? `${mapCfg.townName} Trainer · Defeated (Rematch Available)`
+            : `${mapCfg.townName} Trainer · Lv. ${npc.trainerLevel ?? 5}`,
+          body: persona?.introTaunt ?? npc.dialogue,
+          accentColor: persona?.accentColor ?? '#ff9b73',
+          primaryLabel: defeated ? 'Rematch Trainer' : 'Accept Battle!',
+          onPrimary: () => {
+            this.startBattleTransition(
+              {
+                enemyMonsterId: npc.trainerEnemyIds![0],
+                enemyIds: [...npc.trainerEnemyIds!],
+                enemyLevel: npc.trainerLevel ?? 5,
+                mode: 'trial',
+                biomeId: this.currentBiome,
+                wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
+                actIndex: mapCfg.actNumber,
+                returnScene: 'OverworldScene',
+                trainerId: persona?.id,
+                encounterRank: 'trainer',
+                skipPreBattleTaunt: true,
+              },
+              { trainerId: npc.id }
+            );
+          },
+        });
+      } else {
+        this.openDialogueModal({
+          speaker: npc.name,
+          subtitle: `${mapCfg.townName} · ${npc.role === 'sage' ? 'Lore Sage' : 'Town Guide'}`,
+          body: npc.dialogue,
+          accentColor: mapCfg.accentHex,
+        });
+      }
+      return;
+    }
+
+    if (target.kind === 'mythical_altar') {
+      const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+      const def = contentRegistry.getMonster(nextMythic.monsterId);
+      const dexStr = def ? `#${String(def.dexNumber).padStart(3, '0')}` : '#112';
+      this.openDialogueModal({
+        speaker: `Mythical Lexicon Altar · ${def?.name ?? nextMythic.monsterId} (${dexStr})`,
+        subtitle: nextMythic.allCaught
+          ? 'All 9 Endgame Lexicon Mythicals Bound — Rematch Any Mythical!'
+          : `${nextMythic.uncaughtCount} of 9 Lexicon Mythicals Remaining · Catchable in Battle!`,
+        body: `Astral ink gathers around the altar! ${
+          def?.name ?? nextMythic.monsterId
+        } descends from the Great Lexicon. Drop it below 30% HP and type CATCH to bind this Mythical!`,
+        accentColor: '#c7b8ff',
+        primaryLabel: `Summon ${def?.name ?? 'Mythical'} (Lv. 26)`,
+        onPrimary: () => {
+          mythicalAltarCursor = (mythicalAltarCursor + 1) % 9;
+          this.startBattleTransition(
+            {
+              enemyMonsterId: nextMythic.monsterId,
+              enemyLevel: 26,
+              mode: 'wild',
+              biomeId: 'InkwellAbyss',
+              wordPackId: BIOME_WORD_PACK_MAP.InkwellAbyss,
+              actIndex: 6,
+              returnScene: 'OverworldScene',
+            },
+            { isMythicalAltar: true }
+          );
+        },
+      });
+      return;
+    }
+
+    if (target.kind === 'gym_exit' || target.kind === 'dojo_exit') {
+      const returnMapId: OverworldMapId =
+        target.kind === 'dojo_exit' && isTownMap(this.currentMapId)
+          ? this.currentMapId
+          : this.currentBiome;
+      this.transitionToView({
+        mapId: returnMapId,
+        biomeId: this.currentBiome,
+        view: 'exterior',
+        spawn: { ...this.exteriorReturnPos },
+        dir: 'down',
+      });
+      return;
+    }
+
+    if (target.kind === 'gym_acolyte') {
+      const ac = target.acolyte;
+      const acEnt = this.npcEntities.find((n) => n.id === ac.id);
+      if (acEnt) {
+        this.setNpcFacing(acEnt, this.computeLookDir(acEnt.x, acEnt.y, this.playerX, this.playerY));
+      }
+      const defeated = defeatedTrainerIds.has(ac.id);
+      const gymLabel = townRegion.gymDoor?.label ?? `${townRegion.townName} Gym`;
+      const biomeTrainers = contentRegistry.getTrainersForBiome(this.currentBiome);
+      const hashIdx = ac.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const persona = biomeTrainers.length > 0 ? biomeTrainers[hashIdx % biomeTrainers.length] : undefined;
+      this.triggerTrainerExclamationBadge(ac.x, ac.y - 54);
+      this.openDialogueModal({
+        speaker: persona ? `${persona.title} ${persona.name}` : ac.name,
+        subtitle: `${gymLabel} Acolyte · Lv. ${ac.level}${defeated ? ' · Defeated' : ''}`,
+        body: persona?.introTaunt ?? ac.intro,
+        accentColor: persona?.accentColor ?? '#f7b538',
+        primaryLabel: defeated ? 'Rematch Acolyte' : 'Battle Gym Acolyte!',
+        onPrimary: () => {
+          this.startBattleTransition(
+            {
+              enemyMonsterId: ac.enemyIds[0],
+              enemyIds: [...ac.enemyIds],
+              enemyLevel: ac.level,
+              mode: 'trial',
+              biomeId: this.currentBiome,
+              wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
+              actIndex: townRegion.actNumber,
+              returnScene: 'OverworldScene',
+              trainerId: persona?.id,
+              encounterRank: 'trainer',
+              skipPreBattleTaunt: true,
+            },
+            { trainerId: ac.id }
+          );
+        },
+      });
+      return;
+    }
+
+    if (target.kind === 'gym_master') {
+      const gm = townRegion.gymMaster;
+      const sealEarned = hasRegionSeal(this.save, townRegion.biomeId);
+      const aceDef = contentRegistry.getMonster(gm.monsterId);
+      const gymLabel = townRegion.gymDoor?.label ?? `${townRegion.townName} Gym`;
+      const bossPersona = contentRegistry.getScribeMasterForBiome(this.currentBiome);
+      this.triggerTrainerExclamationBadge(640, 172);
+      this.openDialogueModal({
+        speaker: bossPersona ? `${bossPersona.title} ${bossPersona.name}` : gm.name,
+        subtitle: `${gymLabel} · Ace: ${aceDef?.name ?? gm.monsterId} Lv.${gm.level}${
+          sealEarned ? ` · ★ ${townRegion.sealName} Held` : ''
+        }`,
+        body: sealEarned ? gm.victoryLine : (bossPersona?.introTaunt ?? gm.intro),
+        accentColor: bossPersona?.accentColor ?? '#ffd754',
+        primaryLabel: sealEarned ? 'Rematch Scribe Master' : `Challenge for ${townRegion.sealName}!`,
+        onPrimary: () => {
+          this.startBattleTransition(
+            {
+              enemyMonsterId: gm.monsterId,
+              enemyIds: [gm.monsterId, ...gm.guardIds],
+              enemyLevel: gm.level,
+              mode: 'boss',
+              biomeId: this.currentBiome,
+              wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
+              actIndex: townRegion.actNumber,
+              returnScene: 'OverworldScene',
+              trainerId: bossPersona?.id,
+              encounterRank: 'scribe_boss',
+              skipPreBattleTaunt: true,
+            },
+            { isGymMaster: true }
+          );
+        },
+      });
+      return;
+    }
+
+    if (target.kind === 'dojo_fountain') {
+      this.playDojoHealChoreography();
+      return;
+    }
+
+    if (target.kind === 'dojo_mirror') {
+      this.pressedKeys.clear();
+      this.clickPath = [];
+      this.setHudVisible(false);
+      soundManager.playSfx('ui_click');
+      this.activeOverlay = openTravelersMirrorModal({
+        save: this.save,
+        onClose: (updated) => {
+          this.activeOverlay = null;
+          this.setHudVisible(true);
+          this.applyPlayerLpcAppearance(updated.presetId);
+          this.refreshHud();
+          const preset = contentRegistry.getCharacter(updated.presetId);
+          this.showToast(
+            `✨ Appearance updated: ${updated.playerName} (${preset?.name ?? updated.presetId})`,
+            2600
+          );
+        },
+      });
+      return;
+    }
+
+    if (target.kind === 'dojo_console') {
+      this.openPauseMenu('party');
+      return;
+    }
+
+    if (target.kind === 'dojo_lore') {
+      const earned = getEarnedSealCount(this.save);
+      this.openDialogueModal({
+        speaker: `${townRegion.townName} Typing Scroll`,
+        subtitle: `Region ${townRegion.actNumber} Curriculum · ${townRegion.keyboardFocus}`,
+        body: `Focus on ${townRegion.keyboardFocus} across ${townRegion.routeLabel}. You currently hold ${earned}/6 Gym Seals. Walk each Wilderness Route to discover new towns, and press [M] anywhere to Fast Travel back to discovered towns!`,
+        accentColor: townRegion.accentHex,
+      });
     }
   }
 
+  private attemptRouteExit(exit: RouteExitConfig): void {
+    const destCfg = getOverworldMapConfig(exit.targetMapId);
+    if (!this.isRouteExitUnlocked(exit)) {
+      soundManager.playSfx('ui_click');
+      this.showToast(
+        `${destCfg.townName} requires ${exit.requiredSeals} Gym Seal${
+          exit.requiredSeals === 1 ? '' : 's'
+        }! Defeat Scribe Masters inside Region Gyms (or enable Veteran Mode).`,
+        3800
+      );
+      return;
+    }
+
+    this.transitionToView({
+      mapId: exit.targetMapId,
+      biomeId: exit.targetBiome,
+      view: 'exterior',
+      spawn: { ...exit.targetSpawn },
+      dir:
+        exit.direction === 'north'
+          ? 'up'
+          : exit.direction === 'south'
+            ? 'down'
+            : exit.direction === 'east'
+              ? 'right'
+              : 'left',
+      toast: `${destCfg.townName} · ${destCfg.routeLabel}`,
+    });
+  }
+
   private persistPositionNow(): void {
+    const extPos =
+      this.viewMode === 'exterior'
+        ? { x: Math.round(this.playerX), y: Math.round(this.playerY) }
+        : { x: Math.round(this.exteriorReturnPos.x), y: Math.round(this.exteriorReturnPos.y) };
+
     this.save.playerPosition = {
-      biome: 'HomeRowMeadows',
-      x: Math.round(this.playerX),
-      y: Math.round(this.playerY),
+      biome: this.currentBiome,
+      x: extPos.x,
+      y: extPos.y,
     };
+    (this.save.flags as unknown as Record<string, unknown>).currentMapId = this.currentMapId;
     this.lastSavedPosX = this.playerX;
     this.lastSavedPosY = this.playerY;
     void saveStore.save(this.save);
   }
 
-  private startBattleTransition(payload: BattleInitPayload): void {
-    if (this.transitioningToBattle) return;
-    this.transitioningToBattle = true;
+  /**
+   * Pops a classic Pokémon-style pixel `[!]` alert badge above a Trainer or Scribe Master,
+   * plays `trainer_exclamation.ogg`, and cues the playful pre-battle `trainer_eyes_meet` riff!
+   */
+  private triggerTrainerExclamationBadge(worldX: number, worldY: number): void {
+    soundManager.playSfx('trainer_exclamation', { gain: 0.92 });
+    void soundManager.playMusic('trainer_eyes_meet');
+
+    const box = this.add.container(worldX, worldY).setDepth(260).setScale(0.2);
+    const bg = this.add
+      .rectangle(0, 0, 34, 34, 0xfff8df, 1)
+      .setStrokeStyle(3, 0x201511, 1);
+    const inner = this.add
+      .rectangle(0, 0, 26, 26, 0xe84848, 1);
+    const ex = this.add
+      .text(0, -1, '!', {
+        fontFamily: 'Trebuchet MS, sans-serif',
+        fontSize: '22px',
+        fontStyle: 'bold',
+        color: '#fff9e6',
+      })
+      .setOrigin(0.5);
+    box.add([bg, inner, ex]);
+
+    this.tweens.add({
+      targets: box,
+      y: worldY - 18,
+      scaleX: 1.15,
+      scaleY: 1.15,
+      duration: 180,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: box,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 120,
+          ease: 'Sine.easeOut',
+          onComplete: () => {
+            this.time.delayedCall(620, () => {
+              this.tweens.add({
+                targets: box,
+                alpha: 0,
+                y: worldY - 30,
+                duration: 180,
+                onComplete: () => box.destroy(),
+              });
+            });
+          },
+        });
+      },
+    });
+  }
+
+  private startBattleTransition(
+    payload: BattleInitPayload,
+    ctx?: {
+      trainerId?: string;
+      isGymMaster?: boolean;
+      isMythicalAltar?: boolean;
+      isStoryBattle?: boolean;
+    }
+  ): void {
+    if (this.transitioning) return;
+    this.transitioning = true;
     this.pressedKeys.clear();
     this.persistPositionNow();
-    soundManager.playSfx('wild_alert', { gain: 0.9 });
 
+    pendingBattleContext = {
+      view: this.viewMode,
+      mapId: this.currentMapId,
+      biomeId: this.currentBiome,
+      x: this.playerX,
+      y: this.playerY,
+      exteriorReturnPos: { ...this.exteriorReturnPos },
+      trainerId: ctx?.trainerId,
+      isGymMaster: ctx?.isGymMaster,
+      isMythicalAltar: ctx?.isMythicalAltar,
+      isStoryBattle: ctx?.isStoryBattle,
+    };
+
+    soundManager.playSfx('wild_alert', { gain: 0.9 });
     this.cameras.main.flash(180, 255, 248, 214);
     this.time.delayedCall(200, () => {
       if (!this.cleanedUp) {
@@ -1685,42 +4472,33 @@ export class OverworldScene extends Phaser.Scene {
     });
   }
 
-  private updateContextPromptDom(): void {
-    if (!this.promptEl) return;
-    if (this.nearbyContext === 'dojo') {
-      this.promptEl.innerHTML =
-        '<span class="gk-keycap" style="height:20px;font-size:10px;">SPACE</span> Enter Scribe Dojo (Heal &amp; Tips)';
-      this.promptEl.style.display = 'inline-flex';
-    } else if (this.nearbyContext === 'boss_gate') {
-      if (canChallengeBoss(this.save)) {
-        this.promptEl.innerHTML =
-          '<span class="gk-keycap" style="height:20px;font-size:10px;">SPACE</span> Challenge Scribe Master Typorex (Lv. 8)';
-      } else {
-        this.promptEl.innerHTML =
-          '<span class="gk-keycap" style="height:20px;font-size:10px;">SPACE</span> Inspect Scribe Master Gate (Locked)';
-      }
-      this.promptEl.style.display = 'inline-flex';
-    } else {
-      this.promptEl.style.display = 'none';
-    }
-  }
+  // ============================================================================
+  // Frame Update Loop
+  // ============================================================================
 
   update(time: number, delta: number): void {
     const dt = Math.min(0.05, delta / 1000);
     const t = time / 1000;
 
-    // Ambient creek water shimmer & dojo chimney smoke stay gently alive
-    this.updateAmbientAnimations(t, dt);
+    this.updateAmbientAnimations(t);
+    this.updateSprintDustPool(delta, dt);
 
-    if (this.activeOverlay || this.pauseMenuOpen || this.transitioningToBattle) {
+    if (this.activeOverlay || this.pauseMenuOpen || this.transitioning || this.healChoreographyActive) {
+      if (this.livingWorld && (this.viewMode === 'exterior' || this.viewMode === 'dojo')) {
+        this.livingWorld.update(time, dt, this.livingSamples, this.cameras.main.worldView);
+      }
       return;
     }
 
     if (this.spawnGraceMs > 0) {
       this.spawnGraceMs = Math.max(0, this.spawnGraceMs - delta);
     }
+    if (this.exitGraceMs > 0) {
+      this.exitGraceMs = Math.max(0, this.exitGraceMs - delta);
+    }
 
-    // 1. Player 4-directional movement (WASD + Arrow keys)
+    // 1. 4-directional movement (WASD + Arrows + Shift Sprint) with 22x14 ankle collider,
+    //    Chamfered Corner-Sliding & 2D NavGrid A* Click-to-Walk coexistence!
     let dx = 0;
     let dy = 0;
     if (this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft')) dx -= 1;
@@ -1728,62 +4506,132 @@ export class OverworldScene extends Phaser.Scene {
     if (this.pressedKeys.has('KeyW') || this.pressedKeys.has('ArrowUp')) dy -= 1;
     if (this.pressedKeys.has('KeyS') || this.pressedKeys.has('ArrowDown')) dy += 1;
 
-    const moving = dx !== 0 || dy !== 0;
-    if (moving) {
-      const len = Math.hypot(dx, dy);
-      const speed = 198;
-      const nx = this.playerX + (dx / len) * speed * dt;
-      const ny = this.playerY + (dy / len) * speed * dt;
-      const resolved = resolveMovement(this.playerX, this.playerY, nx, ny, 14);
-      const movedDist = Math.hypot(resolved.x - this.playerX, resolved.y - this.playerY);
-      this.playerX = resolved.x;
-      this.playerY = resolved.y;
+    const isSprinting =
+      this.pressedKeys.has('ShiftLeft') || this.pressedKeys.has('ShiftRight');
+    const manualMoving = dx !== 0 || dy !== 0;
+    const walkMapId = this.getActiveWalkMapId();
 
-      // Facing direction
+    // Pressing any manual direction immediately cancels active Click-to-Walk A* path!
+    if (manualMoving && this.clickPath.length > 0) {
+      this.clickPath = [];
+    }
+
+    let moving = manualMoving;
+    let movedDist = 0;
+
+    if (manualMoving) {
+      const len = Math.hypot(dx, dy);
+      const baseSpeed = isSprinting
+        ? MOVEMENT_SPEEDS.runPxPerSec
+        : this.viewMode === 'exterior'
+          ? MOVEMENT_SPEEDS.walkPxPerSec
+          : 196;
+      const moveX = (dx / len) * baseSpeed * dt;
+      const moveY = (dy / len) * baseSpeed * dt;
+      const step = resolveChamferedMove(walkMapId, this.playerX, this.playerY, moveX, moveY);
+      movedDist = Math.hypot(step.x - this.playerX, step.y - this.playerY);
+      this.playerX = step.x;
+      this.playerY = step.y;
+
       if (Math.abs(dx) > Math.abs(dy)) {
         this.playerDir = dx < 0 ? 'left' : 'right';
       } else {
         this.playerDir = dy < 0 ? 'up' : 'down';
       }
+    } else if (this.clickPath.length > 0) {
+      const wp = this.clickPath[0];
+      const wx = wp.x - this.playerX;
+      const wy = wp.y - this.playerY;
+      const dist = Math.hypot(wx, wy);
+      const stepSpeed = isSprinting ? MOVEMENT_SPEEDS.runPxPerSec : MOVEMENT_SPEEDS.clickWalkPxPerSec;
+      const maxStep = stepSpeed * dt;
 
-      // Walk cycle frame
+      if (dist <= Math.max(8, maxStep)) {
+        this.playerX = wp.x;
+        this.playerY = wp.y;
+        this.clickPath.shift();
+        movedDist = dist;
+      } else {
+        const step = resolveChamferedMove(
+          walkMapId,
+          this.playerX,
+          this.playerY,
+          (wx / dist) * maxStep,
+          (wy / dist) * maxStep
+        );
+        movedDist = Math.hypot(step.x - this.playerX, step.y - this.playerY);
+        this.playerX = step.x;
+        this.playerY = step.y;
+        if (movedDist < 0.25) {
+          // NavGrid waypoints are already ankle-box verified; glide cleanly along diagonal bridges
+          const nx = this.playerX + (wx / dist) * maxStep;
+          const ny = this.playerY + (wy / dist) * maxStep;
+          if (isMapPointWalkable(walkMapId, nx, ny, 0)) {
+            this.playerX = nx;
+            this.playerY = ny;
+            movedDist = maxStep;
+          } else {
+            this.clickPath = [];
+          }
+        }
+      }
+      if (Math.abs(wx) > Math.abs(wy)) {
+        this.playerDir = wx < 0 ? 'left' : 'right';
+      } else if (Math.abs(wy) > 0.1) {
+        this.playerDir = wy < 0 ? 'up' : 'down';
+      }
+      moving = movedDist > 0.1 || this.clickPath.length > 0;
+    }
+
+    if (moving) {
       this.walkAnimTimer += delta;
-      if (this.walkAnimTimer >= 150) {
+      if (this.walkAnimTimer >= 145) {
         this.walkAnimTimer = 0;
         this.walkFrame = this.walkFrame === 1 ? 2 : 1;
       }
 
-      // Subtle throttled footsteps
       if (movedDist > 0.5) {
         this.footstepTimer += delta;
-        if (this.footstepTimer >= 310) {
+        const stepInterval = isSprinting ? 235 : 310;
+        if (this.footstepTimer >= stepInterval) {
           this.footstepTimer = 0;
-          const stepSfx = isOnHardPath(this.playerX, this.playerY)
-            ? 'footstep_stone'
-            : 'footstep_grass';
+          const stepSfx = this.viewMode === 'exterior' ? 'footstep_grass' : 'footstep_stone';
           void soundManager.playSfx(stepSfx, {
-            rate: 0.94 + Math.random() * 0.14,
-            gain: 0.28,
+            rate: (isSprinting ? 1.08 : 0.94) + Math.random() * 0.14,
+            gain: 0.25,
           });
         }
 
-        // Record follower breadcrumb trail
+        // Player ASM Secondary Motion: pooled sprint dust-puffs behind ankles every 140ms (ZERO GC)
+        if (isSprinting) {
+          this.sprintDustTimerMs += delta;
+          if (this.sprintDustTimerMs >= 140) {
+            this.sprintDustTimerMs = 0;
+            this.emitSprintDustPuff();
+          }
+        } else {
+          this.sprintDustTimerMs = 140;
+        }
+
         const lastTrail = this.trailPoints[this.trailPoints.length - 1];
         if (!lastTrail || Math.hypot(this.playerX - lastTrail.x, this.playerY - lastTrail.y) >= 8) {
           this.trailPoints.push({ x: this.playerX, y: this.playerY });
-          if (this.trailPoints.length > 16) {
+          if (this.trailPoints.length > 20) {
             this.trailPoints.shift();
           }
         }
       }
 
-      // Update live save playerPosition periodically
-      if (Math.hypot(this.playerX - this.lastSavedPosX, this.playerY - this.lastSavedPosY) >= 80) {
+      if (
+        this.viewMode === 'exterior' &&
+        Math.hypot(this.playerX - this.lastSavedPosX, this.playerY - this.lastSavedPosY) >= 90
+      ) {
         this.save.playerPosition = {
-          biome: 'HomeRowMeadows',
+          biome: this.currentBiome,
           x: Math.round(this.playerX),
           y: Math.round(this.playerY),
         };
+        (this.save.flags as unknown as Record<string, unknown>).currentMapId = this.currentMapId;
         this.lastSavedPosX = this.playerX;
         this.lastSavedPosY = this.playerY;
       }
@@ -1792,42 +4640,79 @@ export class OverworldScene extends Phaser.Scene {
       this.walkAnimTimer = 0;
     }
 
-    this.playerSprite
-      .setPosition(this.playerX, this.playerY)
-      .setFrame(`${this.playerDir}_${this.walkFrame}`)
-      .setDepth(this.playerY);
-    this.playerShadow
-      .setPosition(this.playerX, this.playerY + 12)
-      .setDepth(this.playerY - 1);
+    // Crisp integer pixel-snapped position & dynamic footY Y-sorting!
+    const pxInt = Math.round(this.playerX);
+    const pyInt = Math.round(this.playerY);
+    this.playerSprite.setPosition(pxInt, pyInt).setDepth(pyInt);
+    if (this.playerLpcReady) {
+      const action = moving ? (isSprinting ? 'run' : 'walk') : 'idle';
+      playCharacterAnim(this.playerSprite, this, this.playerPresetId, action, this.playerDir);
+    } else {
+      this.playerSprite.setFrame(`${this.playerDir}_${this.walkFrame}`);
+    }
+    this.playerShadow.setPosition(pxInt, pyInt + 2).setDepth(pyInt - 1);
 
-    // 2. Lead Glyphkin Follower smoothly trailing with sine-wave hop
+    // 2. Breadcrumb + Micro-A* Water-Safe Companion Follower Pathing (~44px trailing distance)
     const targetTrail = this.trailPoints[Math.max(0, this.trailPoints.length - 6)] ?? {
-      x: this.playerX - 36,
+      x: this.playerX,
       y: this.playerY,
     };
-    const fdx = targetTrail.x - this.followerX;
-    const fdy = targetTrail.y - this.followerY;
+    const distToPlayerNow = Math.hypot(this.playerX - this.followerX, this.playerY - this.followerY);
+    if (distToPlayerNow > MAP_CLEARANCES.followerAstarRecoveryDistPx && this.followerPath.length === 0) {
+      this.followerPath = getNavGrid(walkMapId).findPath(
+        this.followerX,
+        this.followerY,
+        targetTrail.x,
+        targetTrail.y,
+        420
+      );
+    }
+
+    const activeFollowGoal = this.followerPath[0] ?? targetTrail;
+    const fdx = activeFollowGoal.x - this.followerX;
+    const fdy = activeFollowGoal.y - this.followerY;
     const fDist = Math.hypot(fdx, fdy);
     if (fDist > 4) {
-      const followLerp = Math.min(1, dt * 7.5);
-      this.followerX += fdx * followLerp;
-      this.followerY += fdy * followLerp;
+      const followLerp = Math.min(1, dt * (this.followerPath.length > 0 ? 9.5 : 7.8));
+      const candX = this.followerX + fdx * followLerp;
+      const candY = this.followerY + fdy * followLerp;
+      if (isAnkleBoxWalkable(walkMapId, candX, candY)) {
+        this.followerX = candX;
+        this.followerY = candY;
+      } else if (this.followerPath.length === 0) {
+        // Obstacle snag (bridge turn / fence): compute water-safe micro-A* path!
+        this.followerPath = getNavGrid(walkMapId).findPath(
+          this.followerX,
+          this.followerY,
+          targetTrail.x,
+          targetTrail.y,
+          360
+        );
+      } else {
+        this.followerX = candX;
+        this.followerY = candY;
+      }
+      if (this.followerPath.length > 0 && Math.hypot(activeFollowGoal.x - this.followerX, activeFollowGoal.y - this.followerY) <= 10) {
+        this.followerPath.shift();
+      }
       if (Math.abs(fdx) > 1.2) {
         this.followerFacingLeft = fdx < 0;
       }
+    } else if (this.followerPath.length > 0) {
+      this.followerPath.shift();
     }
     const followerHop = Math.abs(Math.sin(t * (fDist > 6 ? 8.5 : 4.2))) * (fDist > 6 ? 6 : 2.5);
-    // Compiled ElevenAI sprites face left natively -> flipX = true faces right
+    const fxInt = Math.round(this.followerX);
+    const fyInt = Math.round(this.followerY);
     this.followerSprite
       .setFlipX(!this.followerFacingLeft)
-      .setPosition(this.followerX, this.followerY - followerHop)
-      .setDepth(this.followerY - 0.5);
+      .setPosition(fxInt, Math.round(fyInt - followerHop))
+      .setDepth(fyInt - 0.5);
     this.followerShadow
-      .setPosition(this.followerX, this.followerY + 6)
+      .setPosition(fxInt, fyInt + 2)
       .setScale(1 - followerHop * 0.025)
-      .setDepth(this.followerY - 2);
+      .setDepth(fyInt - 2);
 
-    // Subtle Pristine Bond sparkle on lead follower
     if (this.save.party[0]?.pristineBond) {
       this.pristineSparkleTimer += delta;
       if (this.pristineSparkleTimer >= 720) {
@@ -1851,143 +4736,506 @@ export class OverworldScene extends Phaser.Scene {
       }
     }
 
-    // 3. Check interact contexts (Scribe Dojo & Scribe Master Gate)
-    const distDojo = Math.hypot(
-      this.playerX - DOJO_INTERACT_POINT.x,
-      this.playerY - DOJO_INTERACT_POINT.y
-    );
-    const distGate = Math.hypot(
-      this.playerX - BOSS_GATE_POINT.x,
-      this.playerY - BOSS_GATE_POINT.y
-    );
+    // 3. NPC Aliveness: 4-dir look-at (<= 140px), y = 58 grounded shadows, proximity nameplates & role micro-life
+    for (const npc of this.npcEntities) {
+      const dist = Math.hypot(this.playerX - npc.x, this.playerY - npc.y);
+      if (dist <= 140) {
+        this.setNpcFacing(npc, this.computeLookDir(npc.x, npc.y, this.playerX, this.playerY));
+      } else if (dist > 175 && npc.dir !== npc.defaultDir) {
+        this.setNpcFacing(npc, npc.defaultDir);
+      }
 
-    const nextContext: 'dojo' | 'boss_gate' | null =
-      distDojo <= DOJO_INTERACT_POINT.radius
-        ? 'dojo'
-        : distGate <= BOSS_GATE_POINT.radius
-        ? 'boss_gate'
-        : null;
-
-    if (nextContext !== this.nearbyContext) {
-      this.nearbyContext = nextContext;
-      this.updateContextPromptDom();
+      const bob = Math.sin(t * 2.8 + npc.phase) * 1.1;
+      const nx = Math.round(npc.x);
+      const ny = Math.round(npc.y);
+      npc.sprite.setPosition(nx, Math.round(ny + bob)).setDepth(ny);
+      npc.shadow.setPosition(nx, ny + 2).setDepth(ny - 1);
+      if (npc.badgeText) {
+        npc.badgeText.setPosition(nx, Math.round(ny - 54 + bob * 1.4)).setDepth(ny + 12);
+      }
+      if (npc.microFx) {
+        if (npc.microRole === 'merchant') {
+          // Pulsing amber coin sparkle
+          const pulse = 0.5 + 0.5 * Math.sin(t * 4.4 + npc.phase);
+          npc.microFx
+            .setPosition(nx + 16, Math.round(ny - 34 - pulse * 5))
+            .setAlpha(0.35 + pulse * 0.65)
+            .setScale(0.85 + pulse * 0.3)
+            .setDepth(ny + 13);
+        } else if (npc.microRole === 'healer') {
+          // Rising emerald fountain shimmer
+          const rise = (t * 0.75 + npc.phase) % 1;
+          npc.microFx
+            .setPosition(nx + 16 + Math.sin(t * 3 + npc.phase) * 3, Math.round(ny - 26 - rise * 18))
+            .setAlpha(Math.sin(rise * Math.PI) * 0.92)
+            .setDepth(ny + 13);
+        } else if (npc.microRole === 'keysmith') {
+          // Rhythmic amber anvil glint
+          const beat = Math.pow(Math.max(0, Math.sin(t * 5.2 + npc.phase)), 6);
+          npc.microFx
+            .setPosition(nx + 15, Math.round(ny - 26 - beat * 4))
+            .setAlpha(0.18 + beat * 0.82)
+            .setScale(0.75 + beat * 0.55)
+            .setDepth(ny + 13);
+        } else if (npc.microRole === 'guard') {
+          // Gentle beacon pulse
+          const glow = 0.5 + 0.5 * Math.sin(t * 2.6 + npc.phase);
+          npc.microFx
+            .setPosition(nx + 15, Math.round(ny - 38))
+            .setAlpha(0.35 + glow * 0.55)
+            .setScale(0.85 + glow * 0.22)
+            .setDepth(ny + 13);
+        }
+      }
+      const showLabel = dist <= NAMEPLATE_PROXIMITY_PX;
+      npc.labelBg.setVisible(showLabel).setPosition(nx, ny + 18).setDepth(ny + 5);
+      npc.labelText.setVisible(showLabel).setPosition(nx, ny + 18).setDepth(ny + 6);
     }
 
-    // 4. Update roaming wild Glyphkin (deterministic wander, '!' alert, touch -> battle)
+    // 3b. Active Story Actors (Rival Rook & Team Redact) with 4-dir look-at & bobbing "!" badge
+    for (const actor of this.storyEntities) {
+      const dist = Math.hypot(this.playerX - actor.x, this.playerY - actor.y);
+      if (dist <= 140) {
+        const nextDir = this.computeLookDir(actor.x, actor.y, this.playerX, this.playerY);
+        if (actor.dir !== nextDir) {
+          actor.dir = nextDir;
+          if (actor.hasLpc && actor.sprite.active) {
+            playCharacterAnim(actor.sprite, this, actor.lpcCharId, 'idle', nextDir);
+          }
+        }
+      }
+      const bob = Math.sin(t * 3.4 + actor.phase) * 1.4;
+      const alertBob = Math.abs(Math.sin(t * 5.2 + actor.phase)) * 6;
+      const ax = Math.round(actor.x);
+      const ay = Math.round(actor.y);
+      actor.sprite.setPosition(ax, Math.round(ay + bob)).setDepth(ay);
+      actor.shadow.setPosition(ax, ay + 2).setDepth(ay - 1);
+      actor.alertGroup.setPosition(ax, Math.round(ay - 48 - alertBob)).setDepth(ay + 22);
+      actor.labelBg.setPosition(ax, ay + 19).setDepth(ay + 7);
+      actor.labelText.setPosition(ax, ay + 19).setDepth(ay + 8);
+    }
+
+    // 4. Contextual interaction detection, story actor auto-triggers & walk-through exits
+    this.updateNearbyInteractTarget();
+
+    // 5. Roaming visible wild Glyphkin (Exterior only)
+    if (this.viewMode === 'exterior' && !this.activeOverlay && !this.transitioning) {
+      this.updateRoamingWilds(t, dt, delta);
+    }
+
+    // 6. Living Overworld Animated Tiles, City Life & Dojo Fountain 6-FPS Shimmer (Zero-GC update)
+    if (this.livingWorld && (this.viewMode === 'exterior' || this.viewMode === 'dojo')) {
+      const invDt = dt > 0.0001 ? 1 / dt : 60;
+      const needed = 2 + this.roamingEntities.length;
+      while (this.livingSamples.length < needed) {
+        this.livingSamples.push({ x: 0, y: 0, vx: 0, vy: 0, isPlayer: false });
+      }
+      this.livingSamples.length = needed;
+
+      const s0 = this.livingSamples[0];
+      s0.x = this.playerX;
+      s0.y = this.playerY;
+      s0.vx = (this.playerX - this.prevLivingPlayerX) * invDt;
+      s0.vy = (this.playerY - this.prevLivingPlayerY) * invDt;
+      s0.isPlayer = true;
+      this.prevLivingPlayerX = this.playerX;
+      this.prevLivingPlayerY = this.playerY;
+
+      const s1 = this.livingSamples[1];
+      s1.x = this.followerX;
+      s1.y = this.followerY;
+      s1.vx = (this.followerX - this.prevLivingFollowerX) * invDt;
+      s1.vy = (this.followerY - this.prevLivingFollowerY) * invDt;
+      s1.isPlayer = false;
+      this.prevLivingFollowerX = this.followerX;
+      this.prevLivingFollowerY = this.followerY;
+
+      for (let i = 0; i < this.roamingEntities.length; i++) {
+        const ent = this.roamingEntities[i];
+        const sample = this.livingSamples[2 + i];
+        sample.x = ent.x;
+        sample.y = ent.y;
+        const speed = ent.alerted ? 96 : 36;
+        sample.vx = Math.cos(ent.wanderDir) * speed;
+        sample.vy = Math.sin(ent.wanderDir) * speed;
+        sample.isPlayer = false;
+      }
+
+      this.livingWorld.update(time, dt, this.livingSamples, this.cameras.main.worldView);
+    }
+  }
+
+  private updateNearbyInteractTarget(): void {
+    const mapCfg = getOverworldMapConfig(this.currentMapId);
+    const townRegion = WORLD_REGIONS[this.currentBiome];
+    let best: InteractTarget = null;
+    let bestDist = Infinity;
+
+    const consider = (dist: number, radius: number, candidate: InteractTarget) => {
+      if (dist <= radius && dist < bestDist) {
+        bestDist = dist;
+        best = candidate;
+      }
+    };
+
+    if (this.viewMode === 'exterior') {
+      // Story Actors (auto-trigger when walking close, OR press SPACE nearby)
+      for (const actor of this.storyEntities) {
+        const beat = actor.beat;
+        const pos = beat.triggerPos ?? { x: actor.x, y: actor.y };
+        const d = Math.hypot(this.playerX - pos.x, this.playerY - pos.y);
+        const autoRadius = Math.min(54, beat.triggerRadius ?? 64);
+        if (this.spawnGraceMs <= 0 && d <= autoRadius) {
+          this.triggerStoryBeat(beat);
+          return;
+        }
+        const interactRadius = Math.max(84, beat.triggerRadius ?? 72);
+        const actorName = beat.actorMarker?.name ?? beat.title;
+        consider(d, interactRadius, {
+          kind: 'story_beat',
+          beat,
+          prompt: beat.battle ? `Confront ${actorName}` : `Speak with ${actorName}`,
+        });
+      }
+
+      // Dojo Door (Towns only)
+      if (mapCfg.dojoDoor) {
+        const distDojo = Math.hypot(
+          this.playerX - mapCfg.dojoDoor.x,
+          this.playerY - mapCfg.dojoDoor.y
+        );
+        consider(distDojo, 74, {
+          kind: 'dojo_door',
+          prompt: `Enter ${mapCfg.dojoDoor.label}`,
+        });
+      }
+
+      // Scribe Market & Outfitter Store Stall (Towns only)
+      if (mapCfg.marketDoor) {
+        const distMarket = Math.hypot(
+          this.playerX - mapCfg.marketDoor.x,
+          this.playerY - (mapCfg.marketDoor.y + 8)
+        );
+        consider(distMarket, 88, {
+          kind: 'market_door',
+          prompt: `Browse ${mapCfg.marketDoor.label} (Copper Nibs)`,
+        });
+      }
+
+      // Gym Door (Towns only)
+      if (mapCfg.gymDoor) {
+        const distGym = Math.hypot(
+          this.playerX - mapCfg.gymDoor.x,
+          this.playerY - mapCfg.gymDoor.y
+        );
+        consider(distGym, 76, {
+          kind: 'gym_door',
+          prompt: isGymUnlocked(this.save, mapCfg.biomeId)
+            ? `Enter ${mapCfg.gymDoor.label}`
+            : `Inspect ${mapCfg.gymDoor.label} (Requires ${mapCfg.gymDoor.requiredSeals} Seals)`,
+        });
+      }
+
+      // Route Exits (walk directly onto portal center OR press SPACE nearby)
+      for (const exit of mapCfg.routeExits) {
+        const d = Math.hypot(this.playerX - exit.x, this.playerY - exit.y);
+        const exitUnlocked = this.isRouteExitUnlocked(exit);
+        if (this.exitGraceMs <= 0 && d <= 36 && exitUnlocked) {
+          this.attemptRouteExit(exit);
+          return;
+        }
+        consider(d, 86, {
+          kind: 'route_exit',
+          exit,
+          prompt: exitUnlocked
+            ? `Travel ${exit.label}`
+            : `${exit.label} (Locked — ${exit.requiredSeals} Seals)`,
+        });
+      }
+
+      // Mythical Lexicon Altar
+      if (mapCfg.mythicalAltar) {
+        const dAltar = Math.hypot(
+          this.playerX - mapCfg.mythicalAltar.x,
+          this.playerY - mapCfg.mythicalAltar.y
+        );
+        consider(dAltar, 88, {
+          kind: 'mythical_altar',
+          prompt: `Commune at ${mapCfg.mythicalAltar.label}`,
+        });
+      }
+
+      // NPCs
+      for (const npc of mapCfg.npcs) {
+        const d = Math.hypot(this.playerX - npc.x, this.playerY - npc.y);
+        consider(d, 72, {
+          kind: 'exterior_npc',
+          npc,
+          prompt:
+            npc.role === 'trainer'
+              ? `Challenge ${npc.name}`
+              : `Talk to ${npc.name}`,
+        });
+      }
+    } else if (this.viewMode === 'gym') {
+      // Southern Exit Door (auto step-out at threshold or SPACE)
+      const dExit = Math.hypot(
+        this.playerX - GYM_INTERIOR_POINTS.exitDoor.x,
+        this.playerY - GYM_INTERIOR_POINTS.exitDoor.y
+      );
+      if (this.exitGraceMs <= 0 && dExit <= 28) {
+        this.transitionToView({
+          mapId: this.currentBiome,
+          biomeId: this.currentBiome,
+          view: 'exterior',
+          spawn: { ...this.exteriorReturnPos },
+          dir: 'down',
+        });
+        return;
+      }
+      consider(dExit, GYM_INTERIOR_POINTS.exitDoor.radius, {
+        kind: 'gym_exit',
+        prompt: `Step Outside to ${townRegion.townName}`,
+      });
+
+      // 2 Gym Acolytes
+      for (const ac of townRegion.gymAcolytes) {
+        const d = Math.hypot(this.playerX - ac.x, this.playerY - ac.y);
+        consider(d, 76, {
+          kind: 'gym_acolyte',
+          acolyte: ac,
+          prompt: `Challenge ${ac.name} (Lv. ${ac.level})`,
+        });
+      }
+
+      // North Champion Podium Scribe Master
+      const dMaster = Math.hypot(
+        this.playerX - GYM_INTERIOR_POINTS.masterInteract.x,
+        this.playerY - GYM_INTERIOR_POINTS.masterInteract.y
+      );
+      consider(dMaster, GYM_INTERIOR_POINTS.masterInteract.radius, {
+        kind: 'gym_master',
+        prompt: `Challenge ${townRegion.gymMaster.name} (Lv. ${townRegion.gymMaster.level})`,
+      });
+    } else {
+      // Dojo Interior Exit Mat
+      const dExit = Math.hypot(
+        this.playerX - DOJO_INTERIOR_POINTS.exitMat.x,
+        this.playerY - DOJO_INTERIOR_POINTS.exitMat.y
+      );
+      if (this.exitGraceMs <= 0 && dExit <= 28) {
+        const returnMapId: OverworldMapId = isTownMap(this.currentMapId)
+          ? this.currentMapId
+          : this.currentBiome;
+        this.transitionToView({
+          mapId: returnMapId,
+          biomeId: this.currentBiome,
+          view: 'exterior',
+          spawn: { ...this.exteriorReturnPos },
+          dir: 'down',
+        });
+        return;
+      }
+      consider(dExit, DOJO_INTERIOR_POINTS.exitMat.radius, {
+        kind: 'dojo_exit',
+        prompt: `Step Outside to ${mapCfg.townName}`,
+      });
+
+      // Healing Fountain Counter
+      const dFountain = Math.hypot(
+        this.playerX - DOJO_INTERIOR_POINTS.fountainInteract.x,
+        this.playerY - DOJO_INTERIOR_POINTS.fountainInteract.y
+      );
+      consider(dFountain, DOJO_INTERIOR_POINTS.fountainInteract.radius, {
+        kind: 'dojo_fountain',
+        prompt: 'Heal Party at Scribe Fountain (100% HP & Cleanse)',
+      });
+
+      // Traveler's Mirror (Boy / Girl Trainer Wardrobe)
+      const dMirror = Math.hypot(
+        this.playerX - DOJO_INTERIOR_POINTS.mirrorInteract.x,
+        this.playerY - DOJO_INTERIOR_POINTS.mirrorInteract.y
+      );
+      consider(dMirror, DOJO_INTERIOR_POINTS.mirrorInteract.radius, {
+        kind: 'dojo_mirror',
+        prompt: "Open Traveler's Mirror (Change Boy/Girl Trainer & Outfit)",
+      });
+
+      // Right Wall Party/Box/Lexidex Console
+      const dConsole = Math.hypot(
+        this.playerX - DOJO_INTERIOR_POINTS.consoleInteract.x,
+        this.playerY - DOJO_INTERIOR_POINTS.consoleInteract.y
+      );
+      consider(dConsole, DOJO_INTERIOR_POINTS.consoleInteract.radius, {
+        kind: 'dojo_console',
+        prompt: 'Open Party, Reserve Box & 120-Entry Lexidex Console',
+      });
+
+      // Left Wall Typing Guide Stand
+      const dLore = Math.hypot(
+        this.playerX - DOJO_INTERIOR_POINTS.loreInteract.x,
+        this.playerY - DOJO_INTERIOR_POINTS.loreInteract.y
+      );
+      consider(dLore, DOJO_INTERIOR_POINTS.loreInteract.radius, {
+        kind: 'dojo_lore',
+        prompt: `Read ${townRegion.townName} Typing Scroll`,
+      });
+    }
+
+    const prevKey = this.nearbyTarget ? `${this.nearbyTarget.kind}:${this.nearbyTarget.prompt}` : '';
+    const nextKey = best ? `${(best as Exclude<InteractTarget, null>).kind}:${(best as Exclude<InteractTarget, null>).prompt}` : '';
+    if (prevKey !== nextKey) {
+      this.nearbyTarget = best;
+      this.updateContextPromptDom();
+    }
+  }
+
+  private updateRoamingWilds(t: number, dt: number, delta: number): void {
+    const mapCfg = getOverworldMapConfig(this.currentMapId);
+    const calmBellActive = isCalmBellActive(this.save);
+
     for (const ent of this.roamingEntities) {
       if (ent.alertCooldownMs > 0) {
         ent.alertCooldownMs = Math.max(0, ent.alertCooldownMs - delta);
       }
 
       const distToPlayer = Math.hypot(this.playerX - ent.x, this.playerY - ent.y);
-      const alertRadius = 118;
+      const alertRadius = 112;
       const touchRadius = 38;
 
-      if (distToPlayer <= alertRadius) {
+      // Calm-Cadence Bell suppression: when active, wild Glyphkin do NOT alert or dash/aggro toward the player!
+      if (!calmBellActive && distToPlayer <= alertRadius) {
         if (!ent.alerted) {
           ent.alerted = true;
           ent.alertGroup.setVisible(true);
           if (ent.alertCooldownMs <= 0) {
             ent.alertCooldownMs = 3800;
-            soundManager.playSfx('wild_alert', { gain: 0.72 });
+            soundManager.playSfx('wild_alert', { gain: 0.68 });
           }
         }
-        // Face player and bounce excitedly
         ent.facingLeft = this.playerX < ent.x;
+
+        // Gentle aggro dash toward the player while respecting walkable bounds & exclusion zones
+        if (distToPlayer > touchRadius * 0.7) {
+          const dashStep = 74 * dt;
+          const candX = ent.x + ((this.playerX - ent.x) / distToPlayer) * dashStep;
+          const candY = ent.y + ((this.playerY - ent.y) / distToPlayer) * dashStep;
+          if (
+            isMapPointWalkable(this.currentMapId, candX, candY, 8) &&
+            isOutsideExclusionZones(candX, candY, this.patrolExclusionZones)
+          ) {
+            ent.x = candX;
+            ent.y = candY;
+          }
+        }
+
         const alertHop = Math.abs(Math.sin(t * 10 + ent.hopPhase)) * 7;
+        const exInt = Math.round(ent.x);
+        const eyInt = Math.round(ent.y);
         ent.sprite
           .setFlipX(!ent.facingLeft)
-          .setPosition(ent.x, ent.y - alertHop)
-          .setDepth(ent.y);
+          .setPosition(exInt, Math.round(eyInt - alertHop))
+          .setDepth(eyInt);
         ent.alertGroup
-          .setPosition(ent.x, ent.y - 54 - alertHop * 0.6)
-          .setDepth(ent.y + 20);
+          .setPosition(exInt, Math.round(eyInt - 52 - alertHop * 0.6))
+          .setDepth(eyInt + 20);
       } else {
         if (ent.alerted) {
           ent.alerted = false;
           ent.alertGroup.setVisible(false);
         }
-        // Deterministic figure-8 gentle patrol around home anchor
-        const patrolAngle = t * 0.55 + ent.spec.phaseOffset;
-        const targetX = ent.spec.homeX + Math.cos(patrolAngle) * ent.spec.wanderRadius;
+        ent.wanderPhase += dt * 0.55 * ent.wanderDir;
+        const patrolAngle = ent.wanderPhase + ent.spec.phaseOffset;
+        const targetX = ent.homeX + Math.cos(patrolAngle) * ent.spec.wanderRadius;
         const targetY =
-          ent.spec.homeY + Math.sin(patrolAngle * 2) * (ent.spec.wanderRadius * 0.45);
-        const stepX = Phaser.Math.Linear(ent.x, targetX, dt * 2.4);
-        const stepY = Phaser.Math.Linear(ent.y, targetY, dt * 2.4);
+          ent.homeY + Math.sin(patrolAngle * 2) * (ent.spec.wanderRadius * 0.45);
+        const nextX = Phaser.Math.Linear(ent.x, targetX, dt * 2.4);
+        const nextY = Phaser.Math.Linear(ent.y, targetY, dt * 2.4);
 
-        if (!isPositionBlocked(stepX, stepY, 16)) {
-          if (Math.abs(stepX - ent.x) > 0.08) {
-            ent.facingLeft = stepX < ent.x;
+        if (
+          isMapPointWalkable(this.currentMapId, nextX, nextY, 8) &&
+          isOutsideExclusionZones(nextX, nextY, this.patrolExclusionZones)
+        ) {
+          if (Math.abs(nextX - ent.x) > 0.06) {
+            ent.facingLeft = nextX < ent.x;
           }
-          ent.x = stepX;
-          ent.y = stepY;
+          ent.x = nextX;
+          ent.y = nextY;
+        } else {
+          // Keep previous walkable position & reverse/rotate wander direction
+          ent.wanderDir = -ent.wanderDir;
+          ent.wanderPhase += 0.9 * ent.wanderDir;
         }
 
         const hop = Math.abs(Math.sin(t * 4.5 + ent.hopPhase)) * 4;
+        const exInt = Math.round(ent.x);
+        const eyInt = Math.round(ent.y);
         ent.sprite
           .setFlipX(!ent.facingLeft)
-          .setPosition(ent.x, ent.y - hop)
-          .setDepth(ent.y);
+          .setPosition(exInt, Math.round(eyInt - hop))
+          .setDepth(eyInt);
       }
 
-      ent.shadow.setPosition(ent.x, ent.y + 6).setDepth(ent.y - 2);
-      ent.labelBg.setPosition(ent.x, ent.y + 16).setDepth(ent.y + 4);
-      ent.labelText.setPosition(ent.x, ent.y + 16).setDepth(ent.y + 5);
+      const showLabel = distToPlayer <= NAMEPLATE_PROXIMITY_PX;
+      const exInt = Math.round(ent.x);
+      const eyInt = Math.round(ent.y);
+      ent.shadow.setPosition(exInt, eyInt + 6).setDepth(eyInt - 2);
+      ent.labelBg.setVisible(showLabel).setPosition(exInt, eyInt + 16).setDepth(eyInt + 4);
+      ent.labelText.setVisible(showLabel).setPosition(exInt, eyInt + 16).setDepth(eyInt + 5);
 
-      // Touching roaming wild triggers BattleScene!
-      if (this.spawnGraceMs <= 0 && distToPlayer <= touchRadius) {
-        const payload: BattleInitPayload = {
+      if (this.spawnGraceMs <= 0 && !calmBellActive && distToPlayer <= touchRadius) {
+        this.startBattleTransition({
           enemyMonsterId: ent.spec.monsterId,
           enemyLevel: ent.spec.level,
           mode: 'wild',
-          wordPackId: BIOME_WORD_PACK_MAP.HomeRowMeadows,
+          biomeId: mapCfg.biomeId,
+          wordPackId: BIOME_WORD_PACK_MAP[mapCfg.biomeId],
           roamingUid: ent.spec.uid,
-        };
-        this.startBattleTransition(payload);
+          actIndex: mapCfg.actNumber,
+          returnScene: 'OverworldScene',
+        });
         return;
       }
     }
   }
 
-  private updateAmbientAnimations(t: number, dt: number): void {
-    // Sparkling animated creek ripples
-    if (this.creekShimmerGfx) {
-      this.creekShimmerGfx.clear();
-      this.creekShimmerGfx.fillStyle(0xdff8ff, 0.78);
-      for (let i = 0; i < 22; i++) {
-        const frac = (i / 22 + t * 0.045) % 1;
-        const scaled = frac * (CREEK_CENTERLINE.length - 1);
-        const idx = Math.min(CREEK_CENTERLINE.length - 2, Math.floor(scaled));
-        const localT = scaled - idx;
-        const p0 = CREEK_CENTERLINE[idx];
-        const p1 = CREEK_CENTERLINE[idx + 1];
-        const wx = p0.x + (p1.x - p0.x) * localT + Math.sin(i * 2.3 + t * 2.2) * 24;
-        const wy = p0.y + (p1.y - p0.y) * localT;
-        // Hide shimmer underneath bridge planks
-        if (wy >= BRIDGE_RECT.y - 4 && wy <= BRIDGE_RECT.y + BRIDGE_RECT.h + 4) continue;
-        const w = 8 + Math.sin(t * 4 + i) * 4;
-        this.creekShimmerGfx.fillRect(wx - w / 2, wy, w, 2);
-      }
+  private updateAmbientAnimations(t: number): void {
+    // Shimmering animated portal beacons
+    for (const beacon of this.portalBeacons) {
+      const pulse = 1 + Math.sin(t * 3.4 + beacon.phase) * 0.1;
+      beacon.ring.setScale(pulse);
+      beacon.innerRing.setScale(1 + Math.cos(t * 4.2 + beacon.phase) * 0.14);
+      const dist = Math.hypot(this.playerX - beacon.x, this.playerY - beacon.y);
+      const alpha = dist <= 240 ? 1 : 0.78;
+      beacon.labelBg.setAlpha(alpha);
+      beacon.labelText.setAlpha(alpha);
     }
 
-    // Gentle Dojo chimney smoke puffs
-    const originX = DOJO_CENTER.x - 8;
-    const originY = DOJO_CENTER.y - 126;
-    for (const puff of this.chimneyPuffs) {
-      puff.age += dt;
-      if (puff.age >= puff.maxAge) {
-        puff.age = 0;
-        puff.circle.setPosition(originX, originY);
+    // Animated Gym Master Ace Glyphkin beside podium
+    if (this.gymMasterAceSprite && this.gymMasterAceShadow) {
+      const hover = Math.sin(t * 3.2) * 5;
+      this.gymMasterAceSprite
+        .setPosition(
+          GYM_INTERIOR_POINTS.masterAcePos.x,
+          GYM_INTERIOR_POINTS.masterAcePos.y - hover
+        )
+        .setDepth(GYM_INTERIOR_POINTS.masterAcePos.y);
+      this.gymMasterAceShadow.setScale(1 - hover * 0.02);
+    }
+
+    // Floating Mythical Preview at Inkwell Abyss Altar
+    if (this.mythicalPreviewSprite) {
+      const altar = getOverworldMapConfig(this.currentMapId).mythicalAltar;
+      if (altar) {
+        const hover = Math.sin(t * 2.8) * 6;
+        this.mythicalPreviewSprite.setPosition(altar.x, altar.y - 10 - hover);
       }
-      const p = puff.age / puff.maxAge;
-      puff.circle.setPosition(
-        originX + p * 32 + Math.sin(t * 2 + p * 4) * 5,
-        originY - p * 48
-      );
-      puff.circle.setScale(0.75 + p * 0.9);
-      puff.circle.setAlpha((1 - p) * 0.45);
     }
   }
+
+  // ============================================================================
+  // Cleanup
+  // ============================================================================
 
   private cleanup(): void {
     if (this.cleanedUp) return;
@@ -1999,6 +5247,10 @@ export class OverworldScene extends Phaser.Scene {
       window.clearTimeout(this.toastTimeout);
       this.toastTimeout = null;
     }
+    if (this.zoneToastTimeout !== null) {
+      window.clearTimeout(this.zoneToastTimeout);
+      this.zoneToastTimeout = null;
+    }
 
     if (this.activeOverlay) {
       this.activeOverlay.close();
@@ -2008,6 +5260,14 @@ export class OverworldScene extends Phaser.Scene {
     if (this.unsubContent) {
       this.unsubContent();
       this.unsubContent = null;
+    }
+    if (this.unsubAppearance) {
+      this.unsubAppearance();
+      this.unsubAppearance = null;
+    }
+    if (this.clickMarker) {
+      this.clickMarker.destroy();
+      this.clickMarker = null;
     }
 
     if (this.keydownHandler) {
@@ -2024,7 +5284,8 @@ export class OverworldScene extends Phaser.Scene {
     }
 
     this.pressedKeys.clear();
-    this.clearRoamingEntities();
+    this.destroySprintDustPool();
+    this.clearWorldViewObjects();
 
     if (this.hudEl) {
       this.hudEl.remove();
@@ -2032,5 +5293,6 @@ export class OverworldScene extends Phaser.Scene {
     }
     this.promptEl = null;
     this.toastEl = null;
+    this.zoneToastEl = null;
   }
 }

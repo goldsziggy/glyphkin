@@ -1,10 +1,21 @@
 import Phaser from 'phaser';
-import type { ElementType, MonsterDefinition, PlayerSaveData } from '../types';
+import type {
+  CatchMode,
+  CharacterAnimAction,
+  ElementType,
+  MonsterDefinition,
+  PlayerSaveData,
+  TrainerGenderStyle,
+} from '../types';
+import { BIOME_METADATA } from '../data/biomes';
 import { contentRegistry } from '../data/registry';
 import { createNewSave, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
-import { ensureOverlayStyles } from '../ui/Overlays';
+import { ensureOverlayStyles, openSanctuaryForgeOverlay, openSoulDraftOverlay, type OverlayHandle } from '../ui/Overlays';
+import { ensureTrainerSelectStyles, startLpcCanvasPreview } from '../ui/TrainerSelectView';
+import { createExpeditionRun } from '../roguelike/runManager';
+import { TrailMapScene } from './TrailMapScene';
 
 interface ManualPage {
   title: string;
@@ -183,20 +194,25 @@ function ensureTitleStyles(): void {
       padding: 10px 14px;
     }
     .gk-starter-shell {
-      width: min(940px, 95vw);
-      max-height: 92vh;
+      width: min(1140px, 96vw);
+      max-height: 93vh;
       overflow-y: auto;
-      padding: 20px 22px;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
     .gk-starter-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
     }
-    @media (max-width: 760px) {
+    @media (max-width: 1040px) {
+      .gk-starter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 680px) {
       .gk-starter-grid {
         grid-template-columns: 1fr;
       }
@@ -206,11 +222,11 @@ function ensureTitleStyles(): void {
       border: 3px solid #596c84;
       box-shadow: inset 0 0 0 2px var(--gk-charcoal), 0 4px 0 rgba(12, 16, 22, 0.72);
       border-radius: 8px;
-      padding: 14px 12px;
+      padding: 10px 9px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       cursor: pointer;
       text-align: center;
       color: var(--gk-ivory);
@@ -229,8 +245,8 @@ function ensureTitleStyles(): void {
         0 4px 0 rgba(12, 16, 22, 0.8);
     }
     .gk-starter-stage {
-      width: 112px;
-      height: 112px;
+      width: 92px;
+      height: 92px;
       border-radius: 8px;
       background: radial-gradient(circle at 50% 68%, rgba(255, 235, 173, 0.24), #131b26 75%);
       border: 2px solid #445770;
@@ -243,10 +259,37 @@ function ensureTitleStyles(): void {
       border-color: var(--gk-emerald);
     }
     .gk-starter-canvas {
-      width: 96px;
-      height: 96px;
+      width: 80px;
+      height: 80px;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
+    }
+    .gk-mode-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(17, 25, 36, 0.72);
+      border: 2px solid #41556e;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .gk-mode-section.roguelite {
+      border-color: #6b5099;
+      background: rgba(27, 21, 44, 0.76);
+    }
+    .gk-mode-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gk-brass-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .gk-mode-section.roguelite .gk-mode-label {
+      color: #d6c2ff;
     }
     .gk-toggle-bar {
       display: flex;
@@ -287,11 +330,20 @@ interface SunMote {
 
 export class TitleScene extends Phaser.Scene {
   private overlayEl: HTMLDivElement | null = null;
+  private activeOverlay: OverlayHandle | null = null;
   private existingSave: PlayerSaveData | null = null;
-  private viewMode: 'main' | 'starter' = 'main';
+  private viewMode: 'main' | 'trainer' | 'starter' = 'main';
+  private pendingModeAfterStarter: 'overworld' | 'roguelite' = 'overworld';
+  private selectedStyle: TrainerGenderStyle = 'boy';
+  private selectedBoyPresetId = 'boy_cobalt';
+  private selectedGirlPresetId = 'girl_meadow';
+  private playerDisplayName = 'Explorer';
+  private trainerPreviewAction: CharacterAnimAction = 'walk';
   private selectedStarterId = 'gk_001';
+  private lpcPreviewStops: Array<() => void> = [];
   private cozyMode = false;
   private adaptiveTempo = true;
+  private catchMode: CatchMode = 'chance';
   private manualOpen = false;
   private manualPages: ManualPage[] = FALLBACK_MANUAL_PAGES;
   private manualPageIdx = 0;
@@ -312,9 +364,23 @@ export class TitleScene extends Phaser.Scene {
     super('TitleScene');
   }
 
+  preload(): void {
+    if (!this.textures.exists('bg_title_panorama')) {
+      this.load.image('bg_title_panorama', './assets/backgrounds/title_panorama.webp');
+    }
+    if (!this.textures.exists('bg_home_row_battle')) {
+      this.load.image('bg_home_row_battle', './assets/backgrounds/home_row_meadows_battle.webp');
+    }
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () => {
+      // Handled gracefully by fallback texture selection in buildSunlitAtmosphere
+    });
+  }
+
   create(): void {
     this.cleanedUp = false;
+    this.activeOverlay = null;
     this.viewMode = 'main';
+    this.pendingModeAfterStarter = 'overworld';
     this.manualOpen = false;
     this.selectedStarterId = 'gk_001';
     this.cozyMode = false;
@@ -322,6 +388,7 @@ export class TitleScene extends Phaser.Scene {
 
     gameRuntime.setScreen('title');
     ensureTitleStyles();
+    ensureTrainerSelectStyles();
     this.buildSunlitAtmosphere();
     void soundManager.playMusic('title_dojo');
 
@@ -350,42 +417,32 @@ export class TitleScene extends Phaser.Scene {
     });
   }
 
+  private hasValidTexture(key: string): boolean {
+    if (!this.textures.exists(key)) return false;
+    const tex = this.textures.get(key);
+    return Boolean(tex && tex.key !== '__MISSING' && tex.source[0]?.width > 0);
+  }
+
   private buildSunlitAtmosphere(): void {
     const { width, height } = this.scale;
     this.floatingRunes = [];
     this.sunMotes = [];
 
-    const bg = this.add.graphics();
-    // Warm sunlit sky-to-horizon gradient bands
-    const bands = [
-      { color: 0x4f93c9, y: 0, h: height * 0.24 },
-      { color: 0x73b6d9, y: height * 0.24, h: height * 0.18 },
-      { color: 0xb6dba6, y: height * 0.42, h: height * 0.14 },
-      { color: 0xf4dc96, y: height * 0.52, h: height * 0.1 },
-    ];
-    for (const b of bands) {
-      bg.fillStyle(b.color, 1);
-      bg.fillRect(0, b.y, width, b.h + 2);
+    // Illustrated panorama backdrop (ElevenLabs title panorama with battle panorama fallback)
+    const backdropKey = this.hasValidTexture('bg_title_panorama')
+      ? 'bg_title_panorama'
+      : this.hasValidTexture('bg_home_row_battle')
+        ? 'bg_home_row_battle'
+        : null;
+
+    if (backdropKey) {
+      const img = this.add.image(width / 2, height / 2, backdropKey);
+      const scale = Math.max(width / img.width, height / img.height);
+      img.setScale(scale).setDepth(0);
     }
 
-    // Soft warm sun glow behind distant rolling hills
-    bg.fillStyle(0xfff1b8, 0.42);
-    bg.fillCircle(width * 0.72, height * 0.34, Math.min(width, height) * 0.24);
-    bg.fillStyle(0xfff8d6, 0.55);
-    bg.fillCircle(width * 0.72, height * 0.34, Math.min(width, height) * 0.12);
-
-    // Distant rolling meadow hills
-    bg.fillStyle(0x5e9c47, 1);
-    bg.fillEllipse(width * 0.2, height * 0.72, width * 0.72, height * 0.44);
-    bg.fillEllipse(width * 0.82, height * 0.74, width * 0.68, height * 0.46);
-
-    // Foreground sunlit Home-Row grassland
-    bg.fillStyle(0x74b046, 1);
-    bg.fillEllipse(width * 0.52, height * 0.9, width * 1.18, height * 0.48);
-
-    // Winding dirt path silhouette
-    bg.fillStyle(0xd5b37c, 0.85);
-    bg.fillEllipse(width * 0.5, height * 0.94, width * 0.52, height * 0.18);
+    // Subtle warm atmospheric scrim so title typography and cards pop crisply over artwork
+    this.add.rectangle(width / 2, height / 2, width, height, 0x0c131d, 0.28).setDepth(1);
 
     // Subtle floating Home-Row rune keycaps across the sky
     const glyphs = ['A', 'S', 'D', 'F', 'J', 'K', 'L', ';'];
@@ -398,11 +455,12 @@ export class TitleScene extends Phaser.Scene {
           fontSize: '26px',
           fontStyle: 'bold',
           color: '#fff3c4',
-          stroke: '#2b3d28',
+          stroke: '#1c261c',
           strokeThickness: 4,
         })
         .setOrigin(0.5)
-        .setAlpha(0.32);
+        .setAlpha(0.32)
+        .setDepth(2);
       this.floatingRunes.push({
         text: txt,
         baseY: gy,
@@ -413,13 +471,15 @@ export class TitleScene extends Phaser.Scene {
 
     // Warm sunlit pollen / dust motes
     for (let i = 0; i < 24; i++) {
-      const dot = this.add.circle(
-        Phaser.Math.Between(0, width),
-        Phaser.Math.Between(0, height),
-        Phaser.Math.Between(2, 4),
-        0xfff3b0,
-        0.48
-      );
+      const dot = this.add
+        .circle(
+          Phaser.Math.Between(0, width),
+          Phaser.Math.Between(0, height),
+          Phaser.Math.Between(2, 4),
+          0xfff3b0,
+          0.48
+        )
+        .setDepth(2);
       this.sunMotes.push({
         dot,
         vx: Phaser.Math.FloatBetween(6, 18),
@@ -447,16 +507,19 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private getStarters(): MonsterDefinition[] {
-    const starters = contentRegistry.listStarters();
-    if (starters.length >= 3) return starters.slice(0, 3);
-    const ids = ['gk_001', 'gk_004', 'gk_007'];
-    return ids
+    const homeRowOrder = ['gk_001', 'gk_004', 'gk_007', 'gk_121', 'gk_124'];
+    const filtered = contentRegistry
+      .listStarters()
+      .filter((m) => m.stage === 1 && homeRowOrder.includes(m.id))
+      .sort((a, b) => homeRowOrder.indexOf(a.id) - homeRowOrder.indexOf(b.id));
+    if (filtered.length > 0) return filtered;
+    return homeRowOrder
       .map((id) => contentRegistry.getMonster(id))
       .filter((m): m is MonsterDefinition => Boolean(m));
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
-    if (this.cleanedUp) return;
+    if (this.cleanedUp || this.activeOverlay) return;
 
     if (this.manualOpen) {
       if (e.key === 'Escape') {
@@ -468,6 +531,46 @@ export class TitleScene extends Phaser.Scene {
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         this.setManualPage(this.manualPageIdx - 1);
+      }
+      return;
+    }
+
+    const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+    if (this.viewMode === 'trainer') {
+      if (activeTag === 'INPUT' && e.key !== 'Escape' && e.key !== 'Enter') return;
+      const allPresets = contentRegistry.listPlayableTrainers();
+      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        this.selectedStyle = 'boy';
+        soundManager.playSfx('ui_click');
+        this.renderDom();
+      } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        this.selectedStyle = 'girl';
+        soundManager.playSfx('ui_click');
+        this.renderDom();
+      } else if (/^[1-6]$/.test(e.key)) {
+        const chosen = allPresets[Number(e.key) - 1];
+        if (chosen && chosen.style) {
+          this.selectedStyle = chosen.style;
+          if (chosen.style === 'boy') this.selectedBoyPresetId = chosen.id;
+          else this.selectedGirlPresetId = chosen.id;
+          soundManager.playSfx('ui_click');
+          this.renderDom();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        soundManager.playSfx('ui_click');
+        this.viewMode = 'starter';
+        this.renderDom();
+        const def = contentRegistry.getMonster(this.selectedStarterId);
+        soundManager.playCry(this.selectedStarterId, def?.cryUrl);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.viewMode = 'main';
+        this.stopLpcPreviewAnimators();
+        soundManager.playSfx('ui_click');
+        this.renderDom();
       }
       return;
     }
@@ -486,7 +589,7 @@ export class TitleScene extends Phaser.Scene {
         e.preventDefault();
         const prev = starters[(idx + starters.length - 1) % starters.length];
         if (prev) this.selectStarter(prev.id);
-      } else if (e.key === '1' || e.key === '2' || e.key === '3') {
+      } else if (/^[1-5]$/.test(e.key)) {
         const chosen = starters[Number(e.key) - 1];
         if (chosen) this.selectStarter(chosen.id);
       } else if (e.key === 'Enter') {
@@ -494,11 +597,21 @@ export class TitleScene extends Phaser.Scene {
         void this.beginNewAdventure();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        this.viewMode = 'main';
+        this.viewMode = 'trainer';
         this.stopStarterCanvasTimer();
         soundManager.playSfx('ui_click');
         this.renderDom();
       }
+    }
+  }
+
+  private getSelectedTrainerPresetId(): string {
+    return this.selectedStyle === 'girl' ? this.selectedGirlPresetId : this.selectedBoyPresetId;
+  }
+
+  private stopLpcPreviewAnimators(): void {
+    while (this.lpcPreviewStops.length > 0) {
+      this.lpcPreviewStops.pop()?.();
     }
   }
 
@@ -510,6 +623,60 @@ export class TitleScene extends Phaser.Scene {
     this.updateStarterSelectionDom();
   }
 
+  private launchTrailMap(run: PlayerSaveData['activeRunSnapshot']): void {
+    if (!run) return;
+    if (!this.scene.manager.keys['TrailMapScene']) {
+      this.scene.add('TrailMapScene', TrailMapScene, false);
+    }
+    this.scene.start('TrailMapScene', { run });
+  }
+
+  private openRogueliteSoulDraft(save: PlayerSaveData): void {
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
+    this.activeOverlay = openSoulDraftOverlay({
+      save,
+      onClose: () => {
+        this.activeOverlay = null;
+      },
+      onSaveChanged: (updated) => {
+        this.existingSave = updated;
+      },
+      onLaunchExpedition: ({ scribeClass, starterIds, mode }) => {
+        this.activeOverlay = null;
+        const run = createExpeditionRun(save, {
+          scribeClass,
+          starterIds: starterIds.slice(0, 1),
+          mode,
+        });
+        this.existingSave = save;
+        this.launchTrailMap(run);
+      },
+    });
+  }
+
+  private startRogueliteFlow(): void {
+    soundManager.playSfx('ui_click');
+    if (this.existingSave) {
+      this.openRogueliteSoulDraft(this.existingSave);
+      return;
+    }
+    // Brand-new player: let them pick Boy/Girl Trainer + 1 starter first, then open Soul Draft directly
+    this.pendingModeAfterStarter = 'roguelite';
+    this.viewMode = 'trainer';
+    this.renderDom();
+  }
+
+  private async resumeExpedition(): Promise<void> {
+    if (!this.existingSave?.activeRunSnapshot) return;
+    soundManager.playSfx('door_open');
+    gameRuntime.setSave(this.existingSave);
+    await saveStore.save(this.existingSave);
+    this.launchTrailMap(this.existingSave.activeRunSnapshot);
+  }
+
   private async continueAdventure(): Promise<void> {
     if (!this.existingSave) return;
     soundManager.playSfx('door_open');
@@ -519,23 +686,43 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private async beginNewAdventure(): Promise<void> {
+    const starters = this.getStarters();
     const starter =
       contentRegistry.getMonster(this.selectedStarterId) ??
-      this.getStarters()[0] ??
+      starters[0] ??
       contentRegistry.listMonsters()[0];
     if (!starter) return;
 
+    const chosenPresetId = this.getSelectedTrainerPresetId();
+    const chosenName = this.playerDisplayName.trim() || 'Explorer';
     const newSave = createNewSave(starter, {
-      playerName: 'Scribe',
+      playerName: chosenName,
+      playerAppearance: {
+        style: this.selectedStyle,
+        presetId: chosenPresetId,
+        playerName: chosenName,
+      },
       cozyMode: this.cozyMode,
       adaptiveTempo: this.adaptiveTempo,
+      catchMode: this.catchMode,
     });
 
     soundManager.setMuted(newSave.settings.muted);
     soundManager.setVolume(newSave.settings.masterVolume);
-    soundManager.playSfx('door_open');
     gameRuntime.setSave(newSave);
     await saveStore.save(newSave);
+    this.existingSave = newSave;
+
+    if (this.pendingModeAfterStarter === 'roguelite') {
+      this.pendingModeAfterStarter = 'overworld';
+      this.viewMode = 'main';
+      this.stopStarterCanvasTimer();
+      this.renderDom();
+      this.openRogueliteSoulDraft(newSave);
+      return;
+    }
+
+    soundManager.playSfx('door_open');
     this.scene.start('OverworldScene');
   }
 
@@ -677,7 +864,10 @@ export class TitleScene extends Phaser.Scene {
     const def = contentRegistry.getMonster(this.selectedStarterId);
     const beginBtn = this.overlayEl.querySelector<HTMLButtonElement>('[data-action="begin-adventure"]');
     if (beginBtn && def) {
-      beginBtn.textContent = `Begin Adventure with ${def.name}`;
+      beginBtn.textContent =
+        this.pendingModeAfterStarter === 'roguelite'
+          ? `Select ${def.name} for Expedition`
+          : `Begin Adventure with ${def.name}`;
     }
     for (const id of this.spriteCanvases.keys()) {
       this.drawStarterPreviewFrame(id);
@@ -689,7 +879,26 @@ export class TitleScene extends Phaser.Scene {
     const lead = save?.party[0];
     const leadDef = lead ? contentRegistry.getMonster(lead.monsterId) : null;
     const caughtCount = save ? saveStore.getCaughtCount(save) : 0;
-    const totalDex = Math.max(120, contentRegistry.listMonsters().length);
+    const totalDex = Math.max(360, contentRegistry.listMonsters().length);
+
+    const activeRun = save?.activeRunSnapshot ?? null;
+    const activeRunBiome = activeRun ? BIOME_METADATA[activeRun.actMap.biomeId] : null;
+    const resumeExpeditionHtml =
+      save && activeRun
+        ? `
+          <button class="gk-btn gk-btn-primary gk-continue-btn" style="border-color:#ffd754;background:linear-gradient(180deg,#2d6e4a 0%,#1a4530 100%);" data-action="resume-expedition">
+            <div class="gk-icon-box" style="width:46px;height:46px;border-color:#ffd754;font-size:20px;color:#ffd754;font-weight:900;">
+              ♛
+            </div>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:15px;font-weight:800;letter-spacing:0.05em;color:#fff6d6;">RESUME EXPEDITION</div>
+              <div class="gk-mono" style="font-size:12px;color:#d6ffe3;margin-top:2px;">
+                Act ${activeRun.currentActIndex} · ${escapeHtml(activeRunBiome?.name ?? activeRun.actMap.biomeId)} · Nodes ${activeRun.nodesCleared} · ● ${activeRun.inkDrops} Drops
+              </div>
+            </div>
+          </button>
+        `
+        : '';
 
     const continueHtml =
       save && lead
@@ -707,7 +916,7 @@ export class TitleScene extends Phaser.Scene {
             <div style="flex:1;min-width:0;">
               <div style="font-size:15px;font-weight:800;letter-spacing:0.05em;">CONTINUE ADVENTURE</div>
               <div class="gk-mono" style="font-size:12px;color:#d6ffe3;margin-top:2px;">
-                ${escapeHtml(leadDef?.name ?? lead.monsterId)} · Lv.${lead.level} · Lexidex ${caughtCount}/${totalDex}
+                ${escapeHtml(leadDef?.name ?? lead.monsterId)} · Lv.${lead.level} · Lexidex ${caughtCount}/${totalDex} · ◆ ${save.inkShards ?? 0} Shards
                 ${save.flags.homeRowSeal ? ' · ★ Seal' : ''}
               </div>
             </div>
@@ -735,7 +944,7 @@ export class TitleScene extends Phaser.Scene {
             </div>
           </div>
           <div class="gk-mono" style="font-size:11px;color:var(--gk-muted);letter-spacing:0.06em;">
-            HOME-ROW MEADOWS · 120 LEXIDEX
+            6 REGIONS · 360 LEXIDEX
           </div>
         </div>
 
@@ -743,17 +952,42 @@ export class TitleScene extends Phaser.Scene {
           <div>
             <h1 class="gk-logo-title">GLYPHKIN</h1>
             <div class="gk-logo-sub">Typing Monster-Catcher RPG</div>
-            <p style="margin:10px 0 0;font-size:13.5px;line-height:1.5;color:#d6e1ee;">
-              Roam sunlit Home-Row Meadows, cast elemental words without touching the mouse, parry attacks, and capture wild Glyphkin with clean touch typing.
+            <p style="margin:8px 0 0;font-size:13px;line-height:1.45;color:#d6e1ee;">
+              Choose your single starter Glyphkin, cast elemental words without touching the mouse, parry attacks, and capture wild Glyphkin across 6 regions or roguelite trails.
             </p>
           </div>
 
           <div style="display:flex;flex-direction:column;gap:10px;">
-            ${continueHtml}
-            <button class="gk-btn ${save ? 'gk-btn-amber' : 'gk-btn-primary'}" style="padding:12px 18px;font-size:15px;" data-action="new-adventure">
-              ${save ? 'NEW ADVENTURE (PICK STARTER)' : 'NEW ADVENTURE'}
-            </button>
-            <button class="gk-btn" style="padding:10px 18px;font-size:13.5px;" data-action="open-manual">
+            <div class="gk-mode-section">
+              <div class="gk-mode-label">
+                <span>OVERWORLD ADVENTURE</span>
+                <span class="gk-mono" style="font-size:10px;color:var(--gk-muted);">6-Region RPG</span>
+              </div>
+              ${continueHtml}
+              <button class="gk-btn ${save ? 'gk-btn-amber' : 'gk-btn-primary'}" style="padding:11px 16px;font-size:14.5px;" data-action="new-adventure">
+                NEW ADVENTURE (PICK TRAINER &amp; STARTER)
+              </button>
+            </div>
+
+            <div class="gk-mode-section roguelite">
+              <div class="gk-mode-label">
+                <span>ROGUELITE EXPEDITION</span>
+                <span class="gk-mono" style="font-size:10px;color:#c8b6f2;">Branching Trails · Relics · Traits</span>
+              </div>
+              ${resumeExpeditionHtml}
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="gk-btn" style="flex:1;min-width:200px;padding:11px 16px;font-size:14.5px;border-color:#a78bfa;background:linear-gradient(180deg,#44306e 0%,#2b1d4a 100%);color:#f3ecff;" data-action="start-roguelite">
+                  ${activeRun ? 'NEW ROGUELITE EXPEDITION (SOUL DRAFT)' : 'ROGUELITE EXPEDITION'}
+                </button>
+                ${
+                  save
+                    ? `<button class="gk-btn" style="padding:11px 12px;font-size:12.5px;border-color:#b88a4a;" data-action="open-forge">Forge (${save.inkShards ?? 0} ◆)</button>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <button class="gk-btn" style="padding:9px 16px;font-size:13px;" data-action="open-manual">
               Manual (Read-Aloud)
             </button>
           </div>
@@ -773,13 +1007,101 @@ export class TitleScene extends Phaser.Scene {
     `;
   }
 
+  private renderTrainerPickerView(): string {
+    const boyPresets = contentRegistry.getPlayableTrainersByStyle('boy');
+    const girlPresets = contentRegistry.getPlayableTrainersByStyle('girl');
+    const boyPreset = contentRegistry.getCharacter(this.selectedBoyPresetId) ?? boyPresets[0];
+    const girlPreset = contentRegistry.getCharacter(this.selectedGirlPresetId) ?? girlPresets[0];
+    const activePreset = this.selectedStyle === 'girl' ? girlPreset : boyPreset;
+
+    const renderSwatches = (
+      list: typeof boyPresets,
+      activeId: string,
+      baseNum: number
+    ) =>
+      list
+        .map(
+          (p, i) => `
+          <button type="button" class="gk-tp-swatch ${p.id === activeId ? 'active' : ''}" data-trainer-preset="${p.id}" data-trainer-style="${p.style}">
+            <span class="gk-tp-swatch-dot" style="background:${p.swatchHex};"></span>
+            <span>[${baseNum + i}] ${escapeHtml(p.name.split(' ')[0])}</span>
+          </button>`
+        )
+        .join('');
+
+    return `
+      <div class="gk-panel gk-starter-shell" style="width:min(900px,95vw);">
+        <span class="gk-rivet tl"></span><span class="gk-rivet tr"></span>
+        <span class="gk-rivet bl"></span><span class="gk-rivet br"></span>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <h2 class="gk-modal-title" style="font-size:22px;">STEP 1 · CHOOSE YOUR SCRIBE EXPLORER</h2>
+            <div style="font-size:12.5px;color:var(--gk-muted);margin-top:2px;">
+              Pick a Boy or Girl LPC Trainer &amp; outfit style! [A/D] Switch · [1–6] Outfits · [ENTER] Next
+            </div>
+          </div>
+          <button class="gk-btn gk-btn-sm" data-action="back-main">Back</button>
+        </div>
+
+        <div class="gk-tp-gender-grid">
+          <div class="gk-tp-card ${this.selectedStyle === 'boy' ? 'selected' : ''}" data-pick-gender="boy">
+            <div class="gk-tp-head">
+              <strong style="font-size:17px;color:#fff6dc;">Boy Trainer</strong>
+              <span class="gk-tp-badge">${this.selectedStyle === 'boy' ? '✓ SELECTED' : 'SELECT BOY'}</span>
+            </div>
+            <div class="gk-tp-stage">
+              <canvas class="gk-tp-canvas" width="96" height="96" data-lpc-canvas="boy"></canvas>
+              <img class="gk-tp-portrait" src="${escapeHtml(boyPreset.portraitPath)}" alt="${escapeHtml(boyPreset.name)}" />
+            </div>
+            <div style="font-size:12.5px;color:#c9d8ea;">
+              <strong>${escapeHtml(boyPreset.name)}</strong> — ${escapeHtml(boyPreset.tagline)}
+            </div>
+            <div class="gk-tp-swatches">${renderSwatches(boyPresets, this.selectedBoyPresetId, 1)}</div>
+          </div>
+
+          <div class="gk-tp-card ${this.selectedStyle === 'girl' ? 'selected' : ''}" data-pick-gender="girl">
+            <div class="gk-tp-head">
+              <strong style="font-size:17px;color:#fff6dc;">Girl Trainer</strong>
+              <span class="gk-tp-badge">${this.selectedStyle === 'girl' ? '✓ SELECTED' : 'SELECT GIRL'}</span>
+            </div>
+            <div class="gk-tp-stage">
+              <canvas class="gk-tp-canvas" width="96" height="96" data-lpc-canvas="girl"></canvas>
+              <img class="gk-tp-portrait" src="${escapeHtml(girlPreset.portraitPath)}" alt="${escapeHtml(girlPreset.name)}" />
+            </div>
+            <div style="font-size:12.5px;color:#c9d8ea;">
+              <strong>${escapeHtml(girlPreset.name)}</strong> — ${escapeHtml(girlPreset.tagline)}
+            </div>
+            <div class="gk-tp-swatches">${renderSwatches(girlPresets, this.selectedGirlPresetId, 4)}</div>
+          </div>
+        </div>
+
+        <div class="gk-toggle-bar">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <label style="font-size:12.5px;font-weight:800;color:#dce6f2;display:inline-flex;align-items:center;gap:8px;">
+              <span>Explorer Name:</span>
+              <input type="text" class="gk-tp-name-input" maxlength="18" value="${escapeHtml(this.playerDisplayName)}" id="gk-trainer-name-input" placeholder="Explorer" />
+            </label>
+            <button type="button" class="gk-btn gk-btn-sm" data-action="toggle-trainer-pose">
+              Preview: ${this.trainerPreviewAction === 'walk' ? 'Walk Cycle' : 'Prism Throw'}
+            </button>
+          </div>
+          <button type="button" class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:14.5px;" data-action="next-starter">
+            Next: Pick Starter as ${escapeHtml(activePreset.name)} (ENTER) ▸
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   private renderStarterView(): string {
     const starters = this.getStarters();
     const selectedDef =
       starters.find((s) => s.id === this.selectedStarterId) ?? starters[0];
+    const trainerPreset = contentRegistry.getCharacter(this.getSelectedTrainerPresetId());
 
     const cardsHtml = starters
-      .map((s) => {
+      .map((s, idx) => {
         const isSelected = s.id === this.selectedStarterId;
         const pill = ELEMENT_PILL[s.element] ?? ELEMENT_PILL.Ember;
         const stats: Array<[string, number]> = [
@@ -796,14 +1118,14 @@ export class TitleScene extends Phaser.Scene {
             role="button"
             tabindex="0"
           >
-            <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
-              <span class="gk-mono" style="font-size:11px;color:var(--gk-muted);">#${String(
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:4px;">
+              <span class="gk-mono" style="font-size:10.5px;color:var(--gk-muted);">[${idx + 1}] #${String(
                 s.dexNumber
               ).padStart(3, '0')}</span>
-              <span class="gk-el-badge" style="background:${pill.bg};border-color:${pill.border};color:${pill.text};">${escapeHtml(
+              <span class="gk-el-badge" style="padding:2px 6px;font-size:10px;background:${pill.bg};border-color:${pill.border};color:${pill.text};">${escapeHtml(
           s.element
         )}</span>
-              <span class="gk-keycap" style="min-width:22px;height:22px;font-size:11px;">${escapeHtml(
+              <span class="gk-keycap" style="min-width:21px;height:21px;font-size:10.5px;" title="Home-Row Anchor Key">${escapeHtml(
                 s.glyph
               )}</span>
             </div>
@@ -818,25 +1140,25 @@ export class TitleScene extends Phaser.Scene {
             </div>
 
             <div>
-              <div style="font-size:18px;font-weight:800;letter-spacing:0.04em;">${escapeHtml(
+              <div style="font-size:15.5px;font-weight:800;letter-spacing:0.03em;">${escapeHtml(
                 s.name
               )}</div>
-              <div class="gk-mono" style="font-size:11px;color:var(--gk-brass-light);">Word: "${escapeHtml(
-                s.baseWord
-              )}"</div>
+              <div class="gk-mono" style="font-size:10.5px;color:var(--gk-brass-light);">[${escapeHtml(
+                s.glyph
+              )}] "${escapeHtml(s.baseWord)}"</div>
             </div>
 
-            <p style="margin:0;font-size:12px;line-height:1.4;color:#cad8e8;min-height:46px;">
+            <p style="margin:0;font-size:11px;line-height:1.35;color:#cad8e8;min-height:42px;">
               ${escapeHtml(s.description)}
             </p>
 
-            <div style="width:100%;display:flex;flex-direction:column;gap:4px;margin-top:auto;">
+            <div style="width:100%;display:flex;flex-direction:column;gap:3px;margin-top:auto;">
               ${stats
                 .map(
                   ([lbl, val]) => `
-                  <div class="gk-stat-row" style="font-size:11px;">
+                  <div class="gk-stat-row" style="font-size:10.5px;grid-template-columns:28px 1fr 24px;gap:5px;">
                     <span class="gk-mono" style="text-align:left;color:var(--gk-muted);">${lbl}</span>
-                    <div class="gk-stat-bar-bg">
+                    <div class="gk-stat-bar-bg" style="height:6px;">
                       <div class="gk-stat-bar-fill" style="width:${Math.min(
                         100,
                         Math.round((val / 80) * 100)
@@ -857,12 +1179,17 @@ export class TitleScene extends Phaser.Scene {
       <div class="gk-panel gk-starter-shell">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h2 class="gk-modal-title" style="font-size:22px;">CHOOSE YOUR STARTER GLYPHKIN</h2>
-            <div style="font-size:12.5px;color:var(--gk-muted);margin-top:2px;">
-              Click a partner to hear its cry, then press Begin Adventure!
+            <h2 class="gk-modal-title" style="font-size:20px;">STEP 2 · CHOOSE YOUR STARTER GLYPHKIN</h2>
+            <div style="font-size:12px;color:var(--gk-muted);margin-top:2px;">
+              5 Home-Row Starters for ${escapeHtml(this.playerDisplayName.trim() || 'Explorer')} (${escapeHtml(trainerPreset?.name ?? 'Explorer')}) · [1–5] or Click · [ENTER] Begin
             </div>
           </div>
-          <button class="gk-btn gk-btn-sm" data-action="back-main">Back</button>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="gk-tp-duo-stage" title="Live Explorer + Starter Duo Preview">
+              <canvas width="180" height="92" style="width:180px;height:92px;image-rendering:pixelated;" data-lpc-duo-canvas="1"></canvas>
+            </div>
+            <button class="gk-btn gk-btn-sm" data-action="back-trainer">← Change Trainer</button>
+          </div>
         </div>
 
         <div class="gk-starter-grid">${cardsHtml}</div>
@@ -881,10 +1208,22 @@ export class TitleScene extends Phaser.Scene {
               } style="width:17px;height:17px;accent-color:var(--gk-emerald);" />
               <span><strong>Adaptive Tempo</strong> <span style="color:var(--gk-muted);font-size:12px;">(Scales to your WPM)</span></span>
             </label>
+            <label class="gk-toggle-label" style="gap:6px;">
+              <strong style="font-size:12.5px;">Catch Mode:</strong>
+              <select id="gk-opt-catch-mode" style="background:#101824;color:var(--gk-ivory);border:2px solid #596c84;border-radius:5px;padding:4px 8px;font-size:12.5px;font-weight:700;cursor:pointer;">
+                <option value="chance" ${this.catchMode === 'chance' ? 'selected' : ''}>Standard · Chance % (Default)</option>
+                <option value="relaxed" ${this.catchMode === 'relaxed' ? 'selected' : ''}>Relaxed · No Timer</option>
+                <option value="hard" ${this.catchMode === 'hard' ? 'selected' : ''}>Hard · Timed &amp; Perfect</option>
+              </select>
+            </label>
           </div>
 
           <button class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:15px;" data-action="begin-adventure">
-            Begin Adventure with ${escapeHtml(selectedDef?.name ?? 'Ashkit')}
+            ${
+              this.pendingModeAfterStarter === 'roguelite'
+                ? `Select ${escapeHtml(selectedDef?.name ?? 'Ashkit')} for Expedition`
+                : `Begin Adventure with ${escapeHtml(selectedDef?.name ?? 'Ashkit')}`
+            }
           </button>
         </div>
       </div>
@@ -940,14 +1279,22 @@ export class TitleScene extends Phaser.Scene {
 
   private renderDom(): void {
     if (!this.overlayEl || this.cleanedUp) return;
+    this.stopLpcPreviewAnimators();
 
     const mainHtml =
-      this.viewMode === 'main' ? this.renderMainView() : this.renderStarterView();
+      this.viewMode === 'main'
+        ? this.renderMainView()
+        : this.viewMode === 'trainer'
+          ? this.renderTrainerPickerView()
+          : this.renderStarterView();
 
     this.overlayEl.innerHTML = mainHtml + this.renderManualModal();
 
     if (this.viewMode === 'main') {
       this.stopStarterCanvasTimer();
+      this.overlayEl.querySelector('[data-action="resume-expedition"]')?.addEventListener('click', () => {
+        void this.resumeExpedition();
+      });
       this.overlayEl.querySelector('[data-action="continue"]')?.addEventListener('click', () => {
         void this.continueAdventure();
       });
@@ -955,20 +1302,116 @@ export class TitleScene extends Phaser.Scene {
         .querySelector('[data-action="new-adventure"]')
         ?.addEventListener('click', () => {
           soundManager.playSfx('ui_click');
-          this.viewMode = 'starter';
+          this.pendingModeAfterStarter = 'overworld';
+          this.viewMode = 'trainer';
           this.renderDom();
-          // Play initial selected starter cry to immediately delight the player
-          const def = contentRegistry.getMonster(this.selectedStarterId);
-          soundManager.playCry(this.selectedStarterId, def?.cryUrl);
         });
+      this.overlayEl.querySelector('[data-action="start-roguelite"]')?.addEventListener('click', () => {
+        this.startRogueliteFlow();
+      });
+      this.overlayEl.querySelector('[data-action="open-forge"]')?.addEventListener('click', () => {
+        if (!this.existingSave) return;
+        soundManager.playSfx('ui_click');
+        if (this.activeOverlay) {
+          this.activeOverlay.close();
+          this.activeOverlay = null;
+        }
+        this.activeOverlay = openSanctuaryForgeOverlay({
+          save: this.existingSave,
+          onClose: () => {
+            this.activeOverlay = null;
+            this.renderDom();
+          },
+          onSaveChanged: (updated) => {
+            this.existingSave = updated;
+          },
+        });
+      });
       this.overlayEl.querySelector('[data-action="open-manual"]')?.addEventListener('click', () => {
         void this.openManual();
       });
-    } else {
-      this.hydrateStarterCanvases();
+    } else if (this.viewMode === 'trainer') {
+      this.stopStarterCanvasTimer();
+      const boyC = this.overlayEl.querySelector<HTMLCanvasElement>('[data-lpc-canvas="boy"]');
+      const girlC = this.overlayEl.querySelector<HTMLCanvasElement>('[data-lpc-canvas="girl"]');
+      if (boyC) {
+        this.lpcPreviewStops.push(
+          startLpcCanvasPreview({
+            canvas: boyC,
+            getCharId: () => this.selectedBoyPresetId,
+            getAction: () => this.trainerPreviewAction,
+          })
+        );
+      }
+      if (girlC) {
+        this.lpcPreviewStops.push(
+          startLpcCanvasPreview({
+            canvas: girlC,
+            getCharId: () => this.selectedGirlPresetId,
+            getAction: () => this.trainerPreviewAction,
+          })
+        );
+      }
       this.overlayEl.querySelector('[data-action="back-main"]')?.addEventListener('click', () => {
         soundManager.playSfx('ui_click');
         this.viewMode = 'main';
+        this.renderDom();
+      });
+      this.overlayEl.querySelectorAll<HTMLElement>('[data-pick-gender]').forEach((card) => {
+        card.addEventListener('click', (ev) => {
+          if ((ev.target as HTMLElement).closest('[data-trainer-preset]')) return;
+          const st = card.dataset.pickGender as TrainerGenderStyle;
+          if (st === 'boy' || st === 'girl') {
+            this.selectedStyle = st;
+            soundManager.playSfx('ui_click');
+            this.renderDom();
+          }
+        });
+      });
+      this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-trainer-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.trainerPreset;
+          const st = btn.dataset.trainerStyle as TrainerGenderStyle;
+          if (pid && (st === 'boy' || st === 'girl')) {
+            this.selectedStyle = st;
+            if (st === 'boy') this.selectedBoyPresetId = pid;
+            else this.selectedGirlPresetId = pid;
+            soundManager.playSfx('ui_click');
+            this.renderDom();
+          }
+        });
+      });
+      this.overlayEl.querySelector<HTMLInputElement>('#gk-trainer-name-input')?.addEventListener('input', (e) => {
+        this.playerDisplayName = (e.target as HTMLInputElement).value;
+      });
+      this.overlayEl.querySelector('[data-action="toggle-trainer-pose"]')?.addEventListener('click', () => {
+        this.trainerPreviewAction = this.trainerPreviewAction === 'walk' ? 'prism_throw' : 'walk';
+        soundManager.playSfx('ui_click');
+        this.renderDom();
+      });
+      this.overlayEl.querySelector('[data-action="next-starter"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        this.viewMode = 'starter';
+        this.renderDom();
+        const def = contentRegistry.getMonster(this.selectedStarterId);
+        soundManager.playCry(this.selectedStarterId, def?.cryUrl);
+      });
+    } else {
+      this.hydrateStarterCanvases();
+      const duoC = this.overlayEl.querySelector<HTMLCanvasElement>('[data-lpc-duo-canvas="1"]');
+      if (duoC) {
+        this.lpcPreviewStops.push(
+          startLpcCanvasPreview({
+            canvas: duoC,
+            getCharId: () => this.getSelectedTrainerPresetId(),
+            getAction: () => 'walk',
+            getPartnerMonsterId: () => this.selectedStarterId,
+          })
+        );
+      }
+      this.overlayEl.querySelector('[data-action="back-trainer"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        this.viewMode = 'trainer';
         this.stopStarterCanvasTimer();
         this.renderDom();
       });
@@ -993,6 +1436,15 @@ export class TitleScene extends Phaser.Scene {
       adaptiveInput?.addEventListener('change', () => {
         this.adaptiveTempo = adaptiveInput.checked;
         soundManager.playSfx('ui_click');
+      });
+
+      const catchModeSelect = this.overlayEl.querySelector<HTMLSelectElement>('#gk-opt-catch-mode');
+      catchModeSelect?.addEventListener('change', () => {
+        const val = catchModeSelect.value;
+        if (val === 'chance' || val === 'relaxed' || val === 'hard') {
+          this.catchMode = val;
+          soundManager.playSfx('ui_click');
+        }
       });
 
       this.overlayEl
@@ -1037,7 +1489,12 @@ export class TitleScene extends Phaser.Scene {
     if (this.cleanedUp) return;
     this.cleanedUp = true;
     this.stopStarterCanvasTimer();
+    this.stopLpcPreviewAnimators();
     soundManager.stopVo();
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
     if (this.keydownHandler) {
       window.removeEventListener('keydown', this.keydownHandler);
       this.keydownHandler = null;

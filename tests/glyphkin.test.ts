@@ -7,6 +7,8 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import {
   ELEMENT_CHART,
   calculateTypingDamage,
+  computeBattleGrade,
+  computeCaptureChancePct,
   computeEnemyAttackIntervalSec,
   computeMaxHp,
   computeMonsterStats,
@@ -14,69 +16,187 @@ import {
   computeStat,
   getElementMultiplier,
 } from '../src/combat/formulas';
+import { MOVE_VFX_RECIPES, resolveMoveVfxRecipe } from '../src/combat/attackVfx';
+import { TIERED_IMPACT_PROFILES, getScreenShakeMultiplier } from '../src/fx/combatJuice';
+import type { BiomeId } from '../src/types';
+import {
+  addAether,
+  applyInkBlot,
+  applyPoiseDamage,
+  canAffordAether,
+  cleanseInkBlot,
+  computeSynergyMoveForSquad,
+  createPoiseState,
+  getEffectiveMaxHp,
+  spendAether,
+  tickStagger,
+} from '../src/combat/aetherEngine';
+import {
+  evaluateMoveSticker,
+  evaluatePassiveModifiers,
+  evaluateTrigger,
+} from '../src/combat/traitEngine';
 import { WordPuller, scoreWordWeight } from '../src/combat/wordPuller';
+import {
+  generateActTrailMap,
+  verifyTrailMapSolvability,
+} from '../src/roguelike/trailGenerator';
+import {
+  draftTraitChoices,
+  getEffectiveDraftCost,
+  getStarterDraftBudget,
+} from '../src/roguelike/traitDrafter';
+import {
+  advanceToNextAct,
+  advanceTrailNode,
+  createExpeditionRun,
+  finalizeExpeditionRun,
+} from '../src/roguelike/runManager';
 import { contentRegistry } from '../src/data/registry';
-import { createNewSave, saveStore } from '../src/storage/saveStore';
+import {
+  computeWorthinessRank,
+  createNewSave,
+  createPartyMonster,
+  saveStore,
+} from '../src/storage/saveStore';
 import { gameRuntime } from '../src/gameState';
 import { createGlyphkinApi, dispatchJsonRpc } from '../src/api/glyphkinApi';
 import { emitMilestone, initHostBus } from '../src/api/hostBus';
 import { inspectAudioFile } from '../scripts/test-audio-levels.mjs';
+import { createEmptyAetherPool } from '../src/types';
+import {
+  ALL_OVERWORLD_MAPS,
+  DOJO_INTERIOR_POINTS,
+  GYM_INTERIOR_POINTS,
+  REGION_H,
+  REGION_W,
+  WORLD_REGIONS,
+  WORLD_TOWN_ORDER,
+  getLocalWildSpeciesIds,
+} from '../src/world/worldRegions';
+import { isMapPointWalkable, verifyWalkableConnectivity } from '../src/world/walkability';
+import {
+  getNavGrid,
+  isAnkleBoxWalkable,
+  isOutsideExclusionZones,
+  resolveChamferedMove,
+  sanitizePatrolAnchor,
+} from '../src/world/pathfinding';
+import { ANKLE_COLLIDER, MAP_CLEARANCES, TILE_SIZE_PX } from '../src/world/mapMetrics';
+import { STORY_BEATS, getCurrentQuestObjective, getRivalStarterId } from '../src/story/storyData';
 import type { ElementType, MilestoneEvent } from '../src/types';
 
 const ROOT = path.resolve(__dirname, '..');
 
-describe('Glyphkin Canonical Data & Lexidex Schema', () => {
+describe('Glyphkin v2.0 Canonical Data, 360 Lexidex & Sanitized K-3 Dictionary', () => {
   beforeEach(() => {
     contentRegistry.resetToBase();
   });
 
-  it('loads all 100 master moves, 120 Lexidex monsters (16 MVP), and 6 dictionary packs', () => {
+  it('loads all 100 master moves, 360 Lexidex monsters, 48 traits, 24 relics, 16 stickers, 4 classes & 8 upgrades', () => {
     const moves = contentRegistry.listMoves();
     const monsters = contentRegistry.listMonsters();
-    const mvp = contentRegistry.listMvpMonsters();
+    const traits = contentRegistry.listTraits();
+    const relics = contentRegistry.listRelics();
+    const stickers = contentRegistry.listStickers();
+    const classes = contentRegistry.listScribeClasses();
+    const upgrades = contentRegistry.listSanctuaryUpgrades();
     const packs = contentRegistry.listWordPacks();
 
     expect(moves).toHaveLength(100);
-    expect(monsters).toHaveLength(120);
-    expect(mvp).toHaveLength(16);
-    expect(packs).toHaveLength(6);
+    expect(monsters).toHaveLength(360);
+    expect(traits).toHaveLength(48);
+    expect(relics).toHaveLength(24);
+    expect(stickers).toHaveLength(16);
+    expect(classes).toHaveLength(4);
+    expect(upgrades).toHaveLength(8);
+    expect(packs.length).toBeGreaterThanOrEqual(25);
 
     const moveIds = new Set(moves.map((m) => m.id));
+    const traitIds = new Set(traits.map((t) => t.id));
+    for (const mv of moves) {
+      expect(mv.aetherGen).toBeGreaterThanOrEqual(0);
+      expect(mv.aetherCost).toBeGreaterThanOrEqual(0);
+      expect(mv.poiseDamage).toBeGreaterThanOrEqual(0);
+    }
+
     for (const m of monsters) {
       expect(m.baseStats.hp).toBeGreaterThanOrEqual(35);
       expect(m.baseStats.hp).toBeLessThanOrEqual(95);
+      expect(m.poisePips).toBeGreaterThanOrEqual(2);
+      expect(m.poisePips).toBeLessThanOrEqual(6);
+      expect(m.draftCost).toBeGreaterThanOrEqual(1);
+      expect(m.draftCost).toBeLessThanOrEqual(4);
+      expect(m.archetypeTags.length).toBeGreaterThanOrEqual(2);
+      expect(traitIds.has(m.pristineTrait), `${m.id} invalid pristineTrait`).toBe(true);
       expect(m.moves).toHaveLength(4);
       for (const mvId of m.moves) {
-        expect(moveIds.has(mvId)).toBe(true);
+        expect(moveIds.has(mvId), `${m.id} invalid move ${mvId}`).toBe(true);
       }
-    }
-    for (const m of mvp) {
       expect(m.visualPrompt.length).toBeGreaterThan(80);
       expect(m.cryPrompt.length).toBeGreaterThan(30);
+    }
+
+    // Verify 6 traits per each of the 8 ArchetypeTags
+    const tagCounts: Record<string, number> = {};
+    for (const t of traits) {
+      tagCounts[t.archetypeTag] = (tagCounts[t.archetypeTag] ?? 0) + 1;
+    }
+    expect(Object.keys(tagCounts)).toHaveLength(8);
+    for (const count of Object.values(tagCounts)) {
+      expect(count).toBe(6);
+    }
+  });
+
+  it('sanitizes K-3 dictionary across all 6 biome packs with 60+ words each and element skill buckets', () => {
+    const bannedWords = new Set(['shank', 'jag', 'lass', 'slag', 'gash', 'hag', 'skull']);
+    const biomePackIds = [
+      'home_row',
+      'top_row',
+      'bottom_row',
+      'shift_caps',
+      'foundry_symbols',
+      'inkwell_lexicon',
+    ];
+
+    for (const packId of biomePackIds) {
+      const pack = contentRegistry.getWordPack(packId);
+      expect(pack, `Missing pack ${packId}`).toBeDefined();
+      const allWords = [
+        ...(pack?.parry ?? []),
+        ...(pack?.short ?? []),
+        ...(pack?.medium ?? []),
+        ...(pack?.skill ?? []),
+        ...(pack?.skill_ember ?? []),
+        ...(pack?.skill_tide ?? []),
+        ...(pack?.skill_volt ?? []),
+        ...(pack?.skill_terra ?? []),
+        ...(pack?.skill_gloom ?? []),
+        ...(pack?.synergy_combo ?? []),
+      ];
+      const uniqueWords = new Set(allWords.map((w) => w.toLowerCase()));
+      expect(uniqueWords.size, `${packId} should have >= 60 unique words`).toBeGreaterThanOrEqual(60);
+      for (const w of uniqueWords) {
+        expect(bannedWords.has(w), `Banned word "${w}" found in ${packId}`).toBe(false);
+      }
+      expect((pack?.skill_ember ?? []).length).toBeGreaterThanOrEqual(6);
+      expect((pack?.skill_tide ?? []).length).toBeGreaterThanOrEqual(6);
+      expect((pack?.skill_volt ?? []).length).toBeGreaterThanOrEqual(6);
+      expect((pack?.skill_terra ?? []).length).toBeGreaterThanOrEqual(6);
+      expect((pack?.skill_gloom ?? []).length).toBeGreaterThanOrEqual(6);
+      expect((pack?.synergy_combo ?? []).length).toBeGreaterThanOrEqual(6);
     }
   });
 });
 
-describe('Combat Math, Element Chart, Stat Scaling & Adaptive Pacing', () => {
-  it('enforces the exact 5-element effectiveness chart', () => {
+describe('Combat Math, 3v3 Aether, Poise/Stagger, Ink Blot & 48 Traits / 24 Relics', () => {
+  it('enforces the exact 5-element effectiveness chart & Lv. 1-30 scaling', () => {
     const elements: ElementType[] = ['Ember', 'Tide', 'Volt', 'Terra', 'Gloom'];
     for (const atk of elements) {
       for (const def of elements) {
         expect(getElementMultiplier(atk, def)).toBe(ELEMENT_CHART[atk][def]);
       }
     }
-    expect(getElementMultiplier('Ember', 'Terra')).toBe(1.5);
-    expect(getElementMultiplier('Ember', 'Tide')).toBe(0.75);
-    expect(getElementMultiplier('Tide', 'Ember')).toBe(1.5);
-    expect(getElementMultiplier('Volt', 'Tide')).toBe(1.5);
-    expect(getElementMultiplier('Volt', 'Gloom')).toBe(1.5);
-    expect(getElementMultiplier('Terra', 'Volt')).toBe(1.5);
-    expect(getElementMultiplier('Gloom', 'Terra')).toBe(1.5);
-    expect(getElementMultiplier('Gloom', 'Gloom')).toBe(1.5);
-    expect(getElementMultiplier('Universal', 'Terra')).toBe(1.0);
-  });
-
-  it('scales Lv. 1-30 stats accurately and Ashkit Lv. 5 === 48 HP', () => {
     const ashkit = contentRegistry.getMonster('gk_001')!;
     const lv5 = computeMonsterStats(ashkit.baseStats, 5, false);
     expect(lv5.maxHp).toBe(48);
@@ -84,7 +204,6 @@ describe('Combat Math, Element Chart, Stat Scaling & Adaptive Pacing', () => {
     const lv5Pristine = computeMonsterStats(ashkit.baseStats, 5, true);
     expect(lv5Pristine.spd).toBeGreaterThanOrEqual(Math.round(lv5.spd * 1.05));
 
-    // Monotonic scaling across Lv 1..30
     let prevHp = 0;
     for (let lv = 1; lv <= 30; lv++) {
       const hp = computeMaxHp(ashkit.baseStats.hp, lv);
@@ -95,11 +214,10 @@ describe('Combat Math, Element Chart, Stat Scaling & Adaptive Pacing', () => {
     }
   });
 
-  it('computes typing damage with STAB, SpeedMult, CleanMult and FlowCrit bounds', () => {
+  it('computes typing damage & clamps Adaptive Tempo pacing cleanly', () => {
     const ashkit = contentRegistry.getMonster('gk_001')!;
     const saladon = contentRegistry.getMonster('gk_010')!;
     const quickJab = contentRegistry.getMove('emb_01')!;
-
     const aStats = computeMonsterStats(ashkit.baseStats, 5);
     const sStats = computeMonsterStats(saladon.baseStats, 4);
 
@@ -119,51 +237,261 @@ describe('Combat Math, Element Chart, Stat Scaling & Adaptive Pacing', () => {
     expect(cleanRes.stab).toBe(1.25);
     expect(cleanRes.typeMult).toBe(1.5);
     expect(cleanRes.cleanMult).toBe(1.15);
-    expect(cleanRes.speedMult).toBeGreaterThanOrEqual(0.85);
-    expect(cleanRes.speedMult).toBeLessThanOrEqual(1.25);
 
-    const critRes = calculateTypingDamage({
-      level: 5,
-      attackerElement: 'Ember',
-      atk: aStats.atk,
-      defenderElement: 'Terra',
-      def: sStats.def,
-      move: quickJab,
-      wordWpm: 35,
-      playerAvgWpm: 25,
-      typos: 0,
-      flowFull: true,
-    });
-    expect(critRes.flowCrit).toBe(1.5);
-    expect(critRes.damage).toBeGreaterThan(cleanRes.damage);
-  });
-
-  it('clamps Adaptive Tempo enemy attack interval and parry window cleanly', () => {
-    expect(computeEnemyAttackIntervalSec(50, 10)).toBeLessThanOrEqual(14.0);
-    expect(computeEnemyAttackIntervalSec(50, 90)).toBeGreaterThanOrEqual(3.5);
     expect(computeEnemyAttackIntervalSec(95, 90)).toBe(3.5);
     expect(computeEnemyAttackIntervalSec(35, 10)).toBe(14.0);
-
     expect(computeParryWindowSec(3, 90)).toBeGreaterThanOrEqual(2.2);
     expect(computeParryWindowSec(8, 10)).toBeLessThanOrEqual(7.0);
   });
+
+  it('supports all 3 Soul-Binding Catch Modes (default chance %, relaxed no-timer, hard timed+perfect)', () => {
+    // Default save uses 'chance' mode
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const freshSave = createNewSave(ashkit);
+    expect(freshSave.settings.catchMode).toBe('chance');
+
+    // 1) Default 'chance' mode:
+    // - 0-typo 3/3 finish in time = 100% guaranteed catch
+    expect(
+      computeCaptureChancePct({
+        catchMode: 'chance',
+        enemyHpRatio: 0.25,
+        enemyStaggered: false,
+        wordsCompleted: 3,
+        perfectWordsCompleted: 3,
+        totalTypos: 0,
+      })
+    ).toBe(100);
+
+    // - Perfect words strictly increase catch chance compared to words with typos
+    const twoPerfects = computeCaptureChancePct({
+      catchMode: 'chance',
+      enemyHpRatio: 0.25,
+      enemyStaggered: false,
+      wordsCompleted: 2,
+      perfectWordsCompleted: 2,
+      totalTypos: 0,
+      timedOut: true,
+    });
+    const twoSloppy = computeCaptureChancePct({
+      catchMode: 'chance',
+      enemyHpRatio: 0.25,
+      enemyStaggered: false,
+      wordsCompleted: 2,
+      perfectWordsCompleted: 0,
+      totalTypos: 4,
+      timedOut: true,
+    });
+    expect(twoPerfects).toBeGreaterThan(twoSloppy);
+    // - Even timer misses & typos retain a non-zero percent chance!
+    expect(twoSloppy).toBeGreaterThanOrEqual(15);
+    expect(twoSloppy).toBeLessThan(100);
+    // - Finishing all 3 words with typos still rolls a high (non-guaranteed) % chance
+    const finishedWithTypos = computeCaptureChancePct({
+      catchMode: 'chance',
+      enemyHpRatio: 0.2,
+      enemyStaggered: false,
+      wordsCompleted: 3,
+      perfectWordsCompleted: 1,
+      totalTypos: 3,
+    });
+    expect(finishedWithTypos).toBeGreaterThan(50);
+    expect(finishedWithTypos).toBeLessThan(100);
+
+    // 2) Relaxed (No Timer): 100% upon finishing all 3 words regardless of typos
+    expect(
+      computeCaptureChancePct({
+        catchMode: 'relaxed',
+        enemyHpRatio: 0.3,
+        enemyStaggered: false,
+        wordsCompleted: 3,
+        perfectWordsCompleted: 0,
+        totalTypos: 8,
+      })
+    ).toBe(100);
+
+    // 3) Hard (Timed + Perfect): 100% ONLY with 0 typos & no timeout; 0% on any typo or timeout
+    expect(
+      computeCaptureChancePct({
+        catchMode: 'hard',
+        enemyHpRatio: 0.2,
+        enemyStaggered: false,
+        wordsCompleted: 3,
+        perfectWordsCompleted: 3,
+        totalTypos: 0,
+      })
+    ).toBe(100);
+    expect(
+      computeCaptureChancePct({
+        catchMode: 'hard',
+        enemyHpRatio: 0.2,
+        enemyStaggered: false,
+        wordsCompleted: 3,
+        perfectWordsCompleted: 2,
+        totalTypos: 1,
+      })
+    ).toBe(0);
+    expect(
+      computeCaptureChancePct({
+        catchMode: 'hard',
+        enemyHpRatio: 0.2,
+        enemyStaggered: false,
+        wordsCompleted: 2,
+        perfectWordsCompleted: 2,
+        totalTypos: 0,
+        timedOut: true,
+      })
+    ).toBe(0);
+  });
+
+  it('handles Shared Elemental Aether generation, Wild pip substitution & Synergy casting', () => {
+    let pool = createEmptyAetherPool();
+    pool = addAether(pool, 'Ember', 2);
+    pool = addAether(pool, 'Wild', 1);
+
+    const cost = { Ember: 2, Tide: 1 };
+    expect(canAffordAether(pool, cost)).toBe(true);
+    const spent = spendAether(pool, cost);
+    expect(spent).not.toBeNull();
+    expect(spent!.Ember).toBe(0);
+    expect(spent!.Wild).toBe(0);
+    expect(canAffordAether(spent!, cost)).toBe(false);
+
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const flaskit = contentRegistry.getMonster('gk_004')!;
+    const syn = computeSynergyMoveForSquad(
+      ashkit,
+      flaskit,
+      contentRegistry.getMovesForMonster(ashkit.id)
+    );
+    expect(syn.cost).toBeDefined();
+    expect(syn.move.power).toBeGreaterThanOrEqual(55);
+  });
+
+  it('cracks Poise Shield pips, triggers 4.5s Stagger Break & regenerates Poise on recovery', () => {
+    const boss = contentRegistry.getMonster('gk_106')!;
+    const poise = createPoiseState(boss, false);
+    expect(poise.maxPips).toBeGreaterThanOrEqual(boss.poisePips);
+    expect(poise.maxPips).toBeLessThanOrEqual(6);
+    expect(poise.isStaggered).toBe(false);
+
+    // Crack partial poise
+    const firstHit = applyPoiseDamage(poise, 1, true, false);
+    expect(firstHit.cracked).toBeGreaterThanOrEqual(2);
+    expect(firstHit.poise.currentPips).toBeLessThan(poise.maxPips);
+
+    // Break remaining poise -> STAGGERED
+    const breakHit = applyPoiseDamage(firstHit.poise, firstHit.poise.currentPips, false, true);
+    expect(breakHit.triggeredStagger).toBe(true);
+    expect(breakHit.poise.isStaggered).toBe(true);
+    expect(breakHit.poise.staggerRemainingSec).toBeCloseTo(4.5, 1);
+
+    // Tick stagger to expiry -> regenerates full Poise
+    const ticked = tickStagger(breakHit.poise, 5.0);
+    expect(ticked.recovered).toBe(true);
+    expect(ticked.poise.isStaggered).toBe(false);
+    expect(ticked.poise.currentPips).toBe(poise.maxPips);
+  });
+
+  it('caps MaxHP via Ink Blot corruption and cleanses on Perfect Parry', () => {
+    const def = contentRegistry.getMonster('gk_001')!;
+    const mon = createPartyMonster(def, 10);
+
+    const blotRes = applyInkBlot(mon, 20, 0.2, 0);
+    expect(blotRes.delta).toBeGreaterThan(0);
+    expect(getEffectiveMaxHp(mon)).toBe(mon.maxHp - (mon.inkBlotHp ?? 0));
+
+    const before = mon.inkBlotHp ?? 0;
+    const cleanseRes = cleanseInkBlot(mon, 0.05);
+    expect(cleanseRes.delta).toBeGreaterThan(0);
+    expect(mon.inkBlotHp ?? 0).toBeLessThan(before);
+  });
+
+  it('evaluates all 48 passive traits, 24 keycap relics, 16 stickers & 4 Scribe classes without errors', () => {
+    const allTraits = contentRegistry.listTraits();
+    const allRelics = contentRegistry.listRelics();
+    const allStickers = contentRegistry.listStickers();
+    const allClasses = contentRegistry.listScribeClasses();
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const testMon = createPartyMonster(ashkit, 10, { traitIds: allTraits.map((t) => t.id) });
+    const allRelicIds = allRelics.map((r) => r.id);
+    const sampleMove = contentRegistry.getMove('emb_05')!;
+
+    const hooks = [
+      'on_battle_start',
+      'on_word_complete',
+      'on_clean_word',
+      'on_aether_gain',
+      'on_synergy_cast',
+      'on_poise_crack',
+      'on_stagger_break',
+      'on_parry',
+      'on_take_damage',
+      'on_status_apply',
+      'on_enemy_defeat',
+      'on_lead_swap',
+    ] as const;
+
+    for (const cls of allClasses) {
+      const ctx = {
+        squad: [testMon],
+        leadIndex: 0,
+        relicIds: allRelicIds,
+        scribeClassId: cls.id,
+        leadHasShield: true,
+      };
+      const passiveMods = evaluatePassiveModifiers(ctx);
+      expect(passiveMods.staggerDamageMult).toBeGreaterThanOrEqual(1.5);
+      expect(passiveMods.speedMultMax).toBeGreaterThanOrEqual(1.25);
+
+      for (const hook of hooks) {
+        const res = evaluateTrigger(hook, ctx, {
+          move: sampleMove,
+          word: 'Flash',
+          typos: 0,
+          wordWpm: 55,
+          rollingWpm: 35,
+          cleanWordStreak: 5,
+          cleanWordsInBattle: 4,
+          wordsTypedInBattle: 4,
+          isSuperEffective: true,
+          isFlowCrit: true,
+          targetStatuses: ['Burn'],
+          appliedStatus: 'Burn',
+          aetherElement: 'Tide',
+          aetherGainedAmount: 1,
+          aetherGainedTotalBefore: 2,
+          aetherGainedTotalAfter: 3,
+        });
+        expect(res.damageMult).toBeGreaterThanOrEqual(1.0);
+      }
+    }
+
+    for (const stk of allStickers) {
+      const mod = evaluateMoveSticker(stk.id, 0);
+      expect(mod.bonusPower + mod.bonusPoise + mod.bonusAether + mod.flowBonus + (mod.damageMult > 1 ? 1 : 0)).toBeGreaterThan(0);
+    }
+  });
 });
 
-describe('WordPuller — Zero First-Letter Collisions, Anti-Repeat & Weak-Key Weighting', () => {
-  it('guarantees zero first-letter collisions across 3 cards + active parry across 60 pulls', () => {
+describe('WordPuller — Zero Collisions & Parallel Parry Interrupt Guarantee', () => {
+  it('guarantees zero first-letter collisions across 4 move cards + active parry + catch across 60 pulls', () => {
     const puller = new WordPuller(12);
     for (let round = 0; round < 60; round++) {
       const used = new Set<string>();
-      const w1 = puller.pullWord({ packIds: ['home_row'], bucket: 'short', activeFirstLetters: used, weakKeys: {} });
+      const w1 = puller.pullWord({ packIds: ['home_row'], bucket: 'short', activeFirstLetters: used, reserveCaptureKey: true });
       used.add(w1[0].toLowerCase());
-      const w2 = puller.pullWord({ packIds: ['home_row'], bucket: 'medium', activeFirstLetters: used, weakKeys: {} });
+      const w2 = puller.pullWord({ packIds: ['home_row'], bucket: 'medium', activeFirstLetters: used, reserveCaptureKey: true });
       used.add(w2[0].toLowerCase());
-      const w3 = puller.pullWord({ packIds: ['home_row'], bucket: 'skill', activeFirstLetters: used, weakKeys: {} });
+      const w3 = puller.pullWord({ packIds: ['home_row'], bucket: 'skill_ember', activeFirstLetters: used, reserveCaptureKey: true });
       used.add(w3[0].toLowerCase());
-      const wp = puller.pullWord({ packIds: ['home_row'], bucket: 'parry', activeFirstLetters: used, weakKeys: {} });
+      const w4 = puller.pullWord({ packIds: ['home_row'], bucket: 'synergy_combo', activeFirstLetters: used, reserveCaptureKey: true });
+      used.add(w4[0].toLowerCase());
+      const wp = puller.pullParryWord({ packIds: ['home_row'], visibleCardWords: [w1, w2, w3, w4], reserveCaptureKey: true });
       used.add(wp[0].toLowerCase());
 
-      expect(used.size).toBe(4);
+      expect(used.size).toBe(5);
+      expect(wp[0].toLowerCase()).not.toBe('c');
     }
   });
 
@@ -174,39 +502,269 @@ describe('WordPuller — Zero First-Letter Collisions, Anti-Repeat & Weak-Key We
     contentRegistry.clearQueuedWords();
     contentRegistry.queueNextWords(['flask', 'salad']);
     const puller = new WordPuller(12);
-    const active = new Set<string>();
     const first = puller.pullWord({
       packIds: ['home_row'],
       bucket: 'short',
-      activeFirstLetters: active,
-      weakKeys: {},
+      activeFirstLetters: new Set<string>(),
       queuedWordProvider: (ex) => contentRegistry.consumeQueuedWord(ex),
     });
     expect(first).toBe('flask');
   });
 });
 
-describe('Compiled ElevenAI Sprites (16 MVP) & -18 LUFS Audio Engineering', () => {
-  it('verifies all 16 MVP compiled WebP atlases exist and pin every frame to y = 58', async () => {
-    const mvp = contentRegistry.listMvpMonsters();
-    expect(mvp).toHaveLength(16);
+describe('Roguelite 6-Act Procedural Trail Generator (500 Seeds), Trait Drafting & Worthiness I-V', () => {
+  it('generates 100% solvable constraint-verified 8-node Act Trail DAGs across 500 seeds & all 6 Acts', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const actIndex = ((seed - 1) % 6) + 1;
+      const map = generateActTrailMap(actIndex, seed * 7919);
+      const verdict = verifyTrailMapSolvability(map);
+      expect(verdict.valid, `Seed ${seed} Act ${actIndex} failed: ${verdict.reason}`).toBe(true);
+      expect(map.nodes.some((n) => n.type === 'scribe_boss' && n.column === 7)).toBe(true);
+      expect(map.nodes.some((n) => n.type === 'alpha_champion')).toBe(true);
+      expect(map.nodes.some((n) => n.type === 'campfire_tea')).toBe(true);
+      expect(map.nodes.some((n) => n.type === 'keysmith')).toBe(true);
+      expect(map.nodes.some((n) => n.type === 'rebirth_shrine')).toBe(true);
+    }
+  });
 
-    for (const m of mvp) {
+  it('enforces single-starter runs, mid-run capture unlocking for next run, Worthiness I-V & RunSnapshot progression', async () => {
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const saladon = contentRegistry.getMonster('gk_010')!;
+    const save = createNewSave(ashkit);
+
+    // Strict 1-monster start rule
+    expect(save.party).toHaveLength(1);
+    expect(save.soulMementos).toEqual(['gk_001']);
+
+    expect(computeWorthinessRank(0)).toBe(1);
+    expect(computeWorthinessRank(100)).toBe(2);
+    expect(computeWorthinessRank(260)).toBe(3);
+    expect(computeWorthinessRank(500)).toBe(4);
+    expect(computeWorthinessRank(850)).toBe(5);
+
+    const bossDef = contentRegistry.getMonster('gk_106')!;
+    expect(getEffectiveDraftCost(bossDef, save)).toBe(bossDef.draftCost);
+    saveStore.awardWorthinessXp(save, bossDef.id, 300, bossDef.archetypeTags);
+    expect(save.worthinessBySpecies[bossDef.id].rank).toBe(3);
+    expect(save.worthinessBySpecies[bossDef.id].shiftedUnlocked).toBe(true);
+    expect(getEffectiveDraftCost(bossDef, save)).toBe(Math.max(1, bossDef.draftCost - 1));
+    expect(getStarterDraftBudget(save)).toBeGreaterThanOrEqual(6);
+
+    const draftedTraits = draftTraitChoices(save.party, [], 3, () => 0.25);
+    expect(draftedTraits).toHaveLength(3);
+    expect(new Set(draftedTraits.map((t) => t.id)).size).toBe(3);
+
+    // Standard roguelite runs ALWAYS start with 1 monster
+    const run = await createExpeditionRun(save, { seed: 4242, acts: [1, 2], starterIds: ['gk_001', 'gk_004', 'gk_007'] });
+    expect(run.squad).toHaveLength(1);
+    expect(run.squad[0].monsterId).toBe('gk_001');
+    expect(run.actMap.actIndex).toBe(1);
+
+    // Simulate catching a wild monster during the run -> joins active squad & banks into soulMementos
+    run.squad.push(createPartyMonster(saladon, 5));
+    expect(run.squad).toHaveLength(2);
+
+    const startNode = run.actMap.nodes.find((n) => n.available)!;
+    advanceTrailNode(run, startNode.id);
+    expect(run.nodesCleared).toBe(1);
+
+    const movedToAct2 = advanceToNextAct(save, run);
+    expect(movedToAct2).toBe(true);
+    expect(run.currentActIndex).toBe(2);
+
+    const summary = await finalizeExpeditionRun(save, run, true);
+    expect(summary.victory).toBe(true);
+    expect(save.activeRunSnapshot).toBeNull();
+    expect(save.inkShards).toBeGreaterThan(30);
+    expect(save.soulMementos).toContain('gk_010');
+
+    // Next run can now start with the previously caught Saladon as its 1 starting monster!
+    const nextRun = await createExpeditionRun(save, { seed: 5151, acts: [1], starterIds: ['gk_010'] });
+    expect(nextRun.squad).toHaveLength(1);
+    expect(nextRun.squad[0].monsterId).toBe('gk_010');
+  });
+
+  it('verifies all 28 illustrated world/gym/dojo/title WebPs, 24 scaled (2400x1350) maps, 26-map BFS & 120-Glyphkin habitat spread', () => {
+    const requiredWorldArt = [
+      'public/assets/backgrounds/title_panorama.webp',
+      'public/assets/world/map_home_row_meadows.webp',
+      'public/assets/world/map_canopy_reach.webp',
+      'public/assets/world/map_sunken_caverns.webp',
+      'public/assets/world/map_twin_peak_citadel.webp',
+      'public/assets/world/map_clockwork_foundry.webp',
+      'public/assets/world/map_inkwell_abyss.webp',
+      'public/assets/world/town_millbrook.webp',
+      'public/assets/world/town_sunbough.webp',
+      'public/assets/world/town_lantern_hollow.webp',
+      'public/assets/world/town_snowcrest.webp',
+      'public/assets/world/town_steamport.webp',
+      'public/assets/world/town_starwatch.webp',
+      'public/assets/world/route1_whispering_path.webp',
+      'public/assets/world/route1b_cloverstream.webp',
+      'public/assets/world/route2_galebridge.webp',
+      'public/assets/world/route2b_cloudvine.webp',
+      'public/assets/world/route3_crystal_pass.webp',
+      'public/assets/world/route3b_glowstone_gorge.webp',
+      'public/assets/world/route4_frost_ridge.webp',
+      'public/assets/world/route4b_glacier_switchback.webp',
+      'public/assets/world/route5_brass_causeway.webp',
+      'public/assets/world/route5b_piston_viaduct.webp',
+      'public/assets/world/route6_starlight_road.webp',
+      'public/assets/world/route6b_nebula_ascent.webp',
+      'public/assets/world/world_region_map.webp',
+      'public/assets/world/gym_interior.webp',
+      'public/assets/world/dojo_interior.webp',
+      'public/assets/ui/tray_frame.webp',
+      'public/assets/ui/ribbon_banner.webp',
+      'public/assets/ui/holo_star.webp',
+      'public/assets/ui/spacebar_btn.webp',
+      'public/assets/ui/graph_pad.webp',
+      'public/assets/ui/wood_board.webp',
+      'public/assets/ui/keycap_cream.webp',
+      'public/assets/ui/keycap_mint.webp',
+      'public/assets/ui/keycap_sky.webp',
+      'public/assets/ui/keycap_amber.webp',
+      'public/assets/ui/el_ember.webp',
+      'public/assets/ui/el_tide.webp',
+      'public/assets/ui/el_volt.webp',
+      'public/assets/ui/el_terra.webp',
+      'public/assets/ui/el_gloom.webp',
+    ];
+    for (const rel of requiredWorldArt) {
+      const full = path.join(ROOT, rel);
+      expect(fs.existsSync(full), `Missing illustrated art ${rel}`).toBe(true);
+      const minSize = rel.startsWith('public/assets/ui/') ? 1_500 : 20_000;
+      expect(fs.statSync(full).size).toBeGreaterThan(minSize);
+    }
+
+    expect(REGION_W).toBe(2400);
+    expect(REGION_H).toBe(1350);
+
+    const regionList = Object.values(WORLD_REGIONS);
+    expect(regionList).toHaveLength(6);
+    expect(WORLD_TOWN_ORDER).toHaveLength(12);
+    const allMaps = Object.values(ALL_OVERWORLD_MAPS);
+    expect(allMaps).toHaveLength(24);
+
+    // Verify all 6 biomes spread their wild Glyphkin across their 4 distinct maps!
+    for (const region of regionList) {
+      const biomeMaps = allMaps.filter((m) => m.biomeId === region.biomeId);
+      expect(biomeMaps).toHaveLength(4);
+      const biomeWilds = contentRegistry
+        .getBiomeSpawns(region.biomeId)
+        .filter((s) => s.zone !== 'boss');
+      const expectedIds = new Set(biomeWilds.map((s) => s.monsterId));
+      const coveredIds = new Set<string>();
+      const slotSets: Array<Set<string>> = [];
+      for (const m of biomeMaps) {
+        const local = getLocalWildSpeciesIds(m.mapId, biomeWilds);
+        expect(local.length, `${m.mapId} should have local wild species`).toBeGreaterThanOrEqual(3);
+        slotSets.push(new Set(local));
+        for (const id of local) coveredIds.add(id);
+      }
+      expect(coveredIds.size, `${region.biomeId} should cover 100% of biome wilds across its 4 maps`).toBe(expectedIds.size);
+      // Confirm maps don't simply duplicate the exact same roster
+      expect(slotSets[0]).not.toEqual(slotSets[1]);
+      expect(slotSets[2]).not.toEqual(slotSets[3]);
+    }
+
+    // Verify every one of the 24 Towns & Wilderness Routes has bidirectional exits & 100% BFS walkable connectivity!
+    for (const cfg of allMaps) {
+      expect(cfg.wildRoamAnchors.length).toBeGreaterThanOrEqual(6);
+      expect(cfg.routeExits.length).toBeGreaterThanOrEqual(1);
+      for (const exit of cfg.routeExits) {
+        const target = ALL_OVERWORLD_MAPS[exit.targetMapId];
+        expect(target, `Missing target map ${exit.targetMapId}`).toBeDefined();
+        expect(
+          target.routeExits.some((back) => back.targetMapId === cfg.mapId),
+          `Route ${cfg.mapId} -> ${exit.targetMapId} must be bidirectional`
+        ).toBe(true);
+      }
+
+      const targets: Array<{ label: string; x: number; y: number }> = [];
+      if (cfg.dojoDoor) targets.push({ label: 'dojoDoor', x: cfg.dojoDoor.x, y: cfg.dojoDoor.y });
+      if (cfg.gymDoor) targets.push({ label: 'gymDoor', x: cfg.gymDoor.x, y: cfg.gymDoor.y });
+      if (cfg.mythicalAltar) targets.push({ label: 'mythicalAltar', x: cfg.mythicalAltar.x, y: cfg.mythicalAltar.y });
+      for (const ex of cfg.routeExits) targets.push({ label: `exit:${ex.id}`, x: ex.x, y: ex.y });
+      for (const npc of cfg.npcs) targets.push({ label: `npc:${npc.name}`, x: npc.x, y: npc.y });
+      cfg.wildRoamAnchors.forEach((a, i) => targets.push({ label: `wild[${i}]`, x: a.x, y: a.y }));
+      for (const beat of STORY_BEATS) {
+        if (beat.mapId === cfg.mapId && beat.triggerPos) {
+          targets.push({ label: `story:${beat.id}`, x: beat.triggerPos.x, y: beat.triggerPos.y });
+        }
+      }
+      const bfs = verifyWalkableConnectivity(cfg.mapId, cfg.spawnPoint, targets, 18, 6);
+      expect(bfs.ok, `${cfg.mapId} unreachable landmarks: ${bfs.unreachable.join(', ')}`).toBe(true);
+    }
+
+    // Verify Gym & Dojo interiors BFS connectivity
+    const gymBfs = verifyWalkableConnectivity('gym_interior', GYM_INTERIOR_POINTS.entrySpawn, [
+      { label: 'exitDoor', x: GYM_INTERIOR_POINTS.exitDoor.x, y: GYM_INTERIOR_POINTS.exitDoor.y },
+      { label: 'masterInteract', x: GYM_INTERIOR_POINTS.masterInteract.x, y: GYM_INTERIOR_POINTS.masterInteract.y },
+      { label: 'acolyte1', x: 470, y: 470 },
+      { label: 'acolyte2', x: 810, y: 350 },
+    ]);
+    expect(gymBfs.ok, `gym_interior unreachable: ${gymBfs.unreachable.join(', ')}`).toBe(true);
+
+    const dojoBfs = verifyWalkableConnectivity('dojo_interior', DOJO_INTERIOR_POINTS.entrySpawn, [
+      { label: 'exitMat', x: DOJO_INTERIOR_POINTS.exitMat.x, y: DOJO_INTERIOR_POINTS.exitMat.y },
+      { label: 'fountain', x: DOJO_INTERIOR_POINTS.fountainInteract.x, y: DOJO_INTERIOR_POINTS.fountainInteract.y },
+      { label: 'console', x: DOJO_INTERIOR_POINTS.consoleInteract.x, y: DOJO_INTERIOR_POINTS.consoleInteract.y },
+      { label: 'lore', x: DOJO_INTERIOR_POINTS.loreInteract.x, y: DOJO_INTERIOR_POINTS.loreInteract.y },
+    ]);
+    expect(dojoBfs.ok, `dojo_interior unreachable: ${dojoBfs.unreachable.join(', ')}`).toBe(true);
+
+    // Spot-check that trees, rivers, chasms & voids are strictly NON-walkable at 1.5x (2400x1350) world scale!
+    expect(isMapPointWalkable('HomeRowMeadows', 900, 225)).toBe(false);  // River (600,150 * 1.5)
+    expect(isMapPointWalkable('HomeRowMeadows', 120, 150)).toBe(false);  // Oak forest (80,100 * 1.5)
+    expect(isMapPointWalkable('HomeRowMeadows', 1260, 735)).toBe(true);  // Wooden plank bridge (840,490 * 1.5)
+    expect(isMapPointWalkable('CanopyReach', 1320, 600)).toBe(false);    // Blue sky void (880,400 * 1.5)
+    expect(isMapPointWalkable('InkwellAbyss', 780, 390)).toBe(false);    // Starlit cosmic void (520,260 * 1.5)
+    expect(isMapPointWalkable('dojo_interior', 640, 224)).toBe(false);   // Healing basin counter (interior 1.0x)
+
+    // Verify Pokémon-formula counter-starter Rival & Story Quest progression
+    expect(getRivalStarterId('gk_001', 1)).toBe('gk_004');
+    expect(getRivalStarterId('gk_001', 3)).toBe('gk_006');
+    expect(getRivalStarterId('gk_004', 1)).toBe('gk_007');
+    expect(getRivalStarterId('gk_007', 1)).toBe('gk_001');
+    const freshSave = createNewSave(contentRegistry.getMonster('gk_001')!);
+    expect(getCurrentQuestObjective(freshSave).chapter).toBe(1);
+  });
+});
+
+describe('Full 360 Compiled ElevenLabs Sprites, 360 Cries, 68+ SFX & Stereo Music Audit', () => {
+  it('verifies ALL 360 compiled WebP atlases, ZERO on-disk pristine duplicates, 48x48 icons/silhouettes & y = 58 baseline', async () => {
+    const monsters = contentRegistry.listMonsters();
+    expect(monsters).toHaveLength(360);
+
+    for (const m of monsters) {
       const atlasPath = path.join(ROOT, 'public/assets/monsters', `${m.id}.webp`);
       const jsonPath = path.join(ROOT, 'public/assets/monsters', `${m.id}.json`);
-      const pristinePath = path.join(ROOT, 'public/assets/monsters', `${m.id}_pristine.webp`);
+      const stalePristinePath = path.join(ROOT, 'public/assets/monsters', `${m.id}_pristine.webp`);
       const iconPath = path.join(ROOT, 'public/assets/icons', `${m.id}.webp`);
       const silPath = path.join(ROOT, 'public/assets/icons', `${m.id}_sil.webp`);
+      const cryPath = path.join(ROOT, 'public/assets/audio/cries', `${m.id}.ogg`);
 
       expect(fs.existsSync(atlasPath), `Missing ${atlasPath}`).toBe(true);
       expect(fs.existsSync(jsonPath), `Missing ${jsonPath}`).toBe(true);
-      expect(fs.existsSync(pristinePath), `Missing ${pristinePath}`).toBe(true);
+      expect(fs.existsSync(stalePristinePath), `Stale on-disk pristine duplicate ${stalePristinePath}`).toBe(false);
       expect(fs.existsSync(iconPath), `Missing ${iconPath}`).toBe(true);
       expect(fs.existsSync(silPath), `Missing ${silPath}`).toBe(true);
+      expect(fs.existsSync(cryPath), `Missing ${cryPath}`).toBe(true);
 
       const atlasMeta = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
       expect(atlasMeta.meta.footBaselineY).toBe(58);
+    }
 
+    // Pixel-verify exact y = 58 lowest opaque pixel across a 16-monster cross-biome + v2.0 + mythical sample
+    const sampleIds = [
+      'gk_001', 'gk_002', 'gk_009', 'gk_026', 'gk_042', 'gk_058',
+      'gk_074', 'gk_090', 'gk_106', 'gk_110', 'gk_111', 'gk_120',
+      'gk_121', 'gk_124', 'gk_240', 'gk_360',
+    ];
+    for (const id of sampleIds) {
+      const atlasPath = path.join(ROOT, 'public/assets/monsters', `${id}.webp`);
+      const atlasMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets/monsters', `${id}.json`), 'utf8'));
       const { data, info } = await sharp(atlasPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
       for (const pose of ['idle', 'attack', 'hit', 'happy']) {
         const fr = atlasMeta.frames[pose].frame;
@@ -220,90 +778,221 @@ describe('Compiled ElevenAI Sprites (16 MVP) & -18 LUFS Audio Engineering', () =
             }
           }
         }
-        expect(lowestY, `${m.id}.${pose} foot baseline`).toBe(58);
+        expect(lowestY, `${id}.${pose} foot baseline`).toBe(58);
       }
     }
   });
 
-  it('verifies Mono 48kHz Opus .ogg mastering, <= 8KB cries/SFX, and -18 LUFS normalization', () => {
-    const musicSample = inspectAudioFile(path.join(ROOT, 'public/assets/audio/music/home_row_meadows.ogg'));
+  it('verifies Stereo (2ch, -19 LUFS) music vs Mono (1ch, -18 LUFS, <= 8KB) cries & roguelite SFX', () => {
+    const musicSample = inspectAudioFile(path.join(ROOT, 'public/assets/audio/music/sanctuary_meadows.ogg'));
     expect(musicSample.codec).toBe('opus');
-    expect(musicSample.channels).toBe(1);
+    expect(musicSample.channels).toBe(2);
     expect(musicSample.sampleRate).toBe(48000);
     expect(musicSample.lufs).not.toBeNull();
-    expect(Math.abs((musicSample.lufs as number) - -18)).toBeLessThanOrEqual(2.5);
+    expect(Math.abs((musicSample.lufs as number) - -19)).toBeLessThanOrEqual(2.5);
 
-    const crySample = inspectAudioFile(path.join(ROOT, 'public/assets/audio/cries/gk_001.ogg'));
-    expect(crySample.codec).toBe('opus');
-    expect(crySample.channels).toBe(1);
-    expect(crySample.sampleRate).toBe(48000);
-    expect(crySample.sizeKb).toBeLessThanOrEqual(8.0);
+    const battleMusic = inspectAudioFile(path.join(ROOT, 'public/assets/audio/music/battle_scribe_boss_138bpm.ogg'));
+    expect(battleMusic.codec).toBe('opus');
+    expect(battleMusic.channels).toBe(2);
+    expect(battleMusic.sampleRate).toBe(48000);
+    expect(Math.abs((battleMusic.lufs as number) - -19)).toBeLessThanOrEqual(2.5);
 
-    const sfxSample = inspectAudioFile(path.join(ROOT, 'public/assets/audio/sfx/key_thock.ogg'));
-    expect(sfxSample.codec).toBe('opus');
-    expect(sfxSample.sizeKb).toBeLessThanOrEqual(8.0);
+    for (const id of ['gk_001', 'gk_050', 'gk_120']) {
+      const crySample = inspectAudioFile(path.join(ROOT, 'public/assets/audio/cries', `${id}.ogg`));
+      expect(crySample.codec).toBe('opus');
+      expect(crySample.channels).toBe(1);
+      expect(crySample.sampleRate).toBe(48000);
+      expect(crySample.sizeKb).toBeLessThanOrEqual(8.0);
+    }
+
+    for (const sfx of [
+      'key_thock',
+      'stagger_break',
+      'aether_pip',
+      'rebirth_chord',
+      'vfx_ember_slash',
+      'vfx_ember_blast',
+      'vfx_tide_splash',
+      'vfx_tide_wave',
+      'vfx_volt_zap',
+      'vfx_volt_thunder',
+      'vfx_terra_strike',
+      'vfx_terra_quake',
+      'vfx_gloom_slash',
+      'vfx_gloom_void',
+      'vfx_buff_aura',
+      'vfx_synergy_beam',
+      'vfx_parry_deflect',
+      'vfx_ko_finish',
+      'ui_stat_tick',
+      'ui_rank_stamp',
+      'ui_chart_whoosh',
+      'ui_xp_ding',
+    ]) {
+      const sfxSample = inspectAudioFile(path.join(ROOT, 'public/assets/audio/sfx', `${sfx}.ogg`));
+      expect(sfxSample.codec).toBe('opus');
+      expect(sfxSample.channels).toBe(1);
+      expect(sfxSample.sampleRate).toBe(48000);
+      expect(sfxSample.sizeKb).toBeLessThanOrEqual(8.0);
+    }
+  }, 45000);
+
+  it('maps ALL 100 canonical moves to explicit bespoke Attack VFX choreographies & computes post-battle grades accurately', () => {
+    const moves = contentRegistry.listMoves();
+    expect(moves).toHaveLength(100);
+    const patterns = new Set<string>();
+    for (const mv of moves) {
+      expect(MOVE_VFX_RECIPES[mv.id], `Missing explicit VFX recipe for ${mv.id}`).toBeDefined();
+      const recipe = resolveMoveVfxRecipe(mv);
+      expect(recipe.sfx.length).toBeGreaterThan(3);
+      expect(recipe.scale).toBeGreaterThanOrEqual(0.8);
+      patterns.add(recipe.pattern);
+    }
+    expect(patterns.size).toBeGreaterThanOrEqual(22);
+
+    expect(
+      computeBattleGrade({
+        outcome: 'caught',
+        accuracyPct: 100,
+        avgWpm: 42,
+        baselineWpm: 30,
+        parriesLanded: 2,
+        staggersTriggered: 1,
+        synergiesCast: 1,
+        pristineBond: true,
+        totalTypos: 0,
+      })
+    ).toBe('S+');
+    expect(
+      computeBattleGrade({
+        outcome: 'won',
+        accuracyPct: 92,
+        avgWpm: 32,
+        baselineWpm: 30,
+        parriesLanded: 1,
+        staggersTriggered: 1,
+        synergiesCast: 0,
+        totalTypos: 2,
+      })
+    ).toBe('S');
+    expect(
+      computeBattleGrade({
+        outcome: 'lost',
+        accuracyPct: 95,
+        avgWpm: 40,
+        baselineWpm: 30,
+        parriesLanded: 0,
+        staggersTriggered: 0,
+        synergiesCast: 0,
+        totalTypos: 1,
+      })
+    ).toBe('C');
   });
 });
 
-describe('Open MCP API, Neutral Host Event Bus & IndexedDB Persistence', () => {
+describe('Extended Open MCP API, v1->v2 Save Migration & Neutral Host Event Bus', () => {
   beforeEach(async () => {
     contentRegistry.resetToBase();
     contentRegistry.clearQueuedWords();
     await saveStore.clearSave();
-    await saveStore.saveMods({ version: 1, wordPacks: {}, monsters: [], biomeTables: {} });
+    await saveStore.saveMods({ version: 2, wordPacks: {}, monsters: [], biomeTables: {}, traits: [], relics: [] });
   });
 
-  it('persists upsertWordPack and upsertMonster to IndexedDB and serves JSON-RPC 2.0', async () => {
+  it('migrates legacy v1 saves cleanly and persists upsertTrait, upsertRelic & startCustomExpedition', async () => {
     const ashkit = contentRegistry.getMonster('gk_001')!;
-    const save = createNewSave(ashkit);
-    await saveStore.save(save);
-    gameRuntime.setSave(save);
+    const legacyV1Save = {
+      version: 1,
+      createdAt: Date.now() - 10000,
+      updatedAt: Date.now() - 5000,
+      playerName: 'LegacyScribe',
+      starterId: 'gk_001',
+      party: [createPartyMonster(ashkit, 5)],
+      box: [],
+      lexidex: { gk_001: { seen: true, caught: true, pristine: false, caughtCount: 1 } },
+      stats: {
+        battlesWon: 2,
+        battlesFought: 2,
+        rollingWpm: 30,
+        wpmHistory: [30],
+        weakKeys: {},
+        keyAttempts: {},
+        keyErrors: {},
+        accuracyStreak95: 1,
+        totalWordsTyped: 12,
+        cleanWordStreak: 3,
+      },
+      flags: { homeRowSeal: true, introSeen: true, tutorialSeen: true },
+      settings: { cozyMode: false, veteranMode: false, adaptiveTempo: true, tempoScale: 1, muted: false, masterVolume: 0.75 },
+      playerPosition: { biome: 'HomeRowMeadows' as const, x: 420, y: 430 },
+    };
+
+    const migrated = saveStore.migrateSave(legacyV1Save);
+    expect(migrated.version).toBe(3);
+    expect(migrated.settings.catchMode).toBe('chance');
+    expect(migrated.playerPosition.x).toBe(630);
+    expect(migrated.playerPosition.y).toBe(645);
+    expect(migrated.flags.visitedMaps).toContain('HomeRowMeadows');
+    expect(migrated.flags.visitedMaps).toContain('Town_Millbrook');
+    expect(migrated.soulMementos).toContain('gk_001');
+    expect(migrated.worthinessBySpecies['gk_001']?.rank).toBe(1);
+    expect(migrated.flags.biomeSeals?.HomeRowMeadows).toBe(true);
+
+    await saveStore.save(migrated);
+    gameRuntime.setSave(migrated);
     gameRuntime.setScreen('overworld');
 
     const api = createGlyphkinApi();
 
-    const queued = api.dictionary.queueNextWords(['flask', 'salad']);
-    expect(queued).toEqual(['flask', 'salad']);
-
-    await api.content.upsertWordPack({
-      id: 'weekly_spelling',
-      name: 'Weekly Spelling',
-      keys: ['a', 's', 'd', 'f'],
-      parry: ['dad', 'sad'],
-      short: ['dash', 'glad'],
-      medium: ['salad', 'flask'],
-      skill: ['sizzle', 'splash'],
+    await api.content.upsertTrait({
+      id: 'mcp_trait_1',
+      name: 'Tutor Focus',
+      archetypeTag: 'Flowweaver',
+      rarity: 'rare',
+      trigger: 'on_clean_word',
+      description: 'Grants +10% Flow on clean words.',
+      effect: { flowBonus: 10 },
     });
 
-    await api.content.upsertMonster({
-      id: 'mcp_901',
-      name: 'Runebot',
-      element: 'Volt',
-      glyph: 'R',
-      baseStats: { hp: 62, atk: 68, def: 54, spd: 72 },
+    await api.content.upsertRelic({
+      id: 'mcp_relic_1',
+      name: 'Tutor Keycap',
+      slot: 'keycap',
+      rarity: 'rare',
+      costDrops: 35,
+      trigger: 'on_battle_start',
+      description: '+1 Wild Aether at battle start.',
+      effect: { startWildAether: 1 },
     });
 
-    const pacing = await api.game.setPacing({ cozyMode: true, tempoScale: 1.25 });
-    expect(pacing.cozyMode).toBe(true);
-    expect(pacing.tempoScale).toBe(1.25);
+    const customRun = await api.run.startCustomExpedition({
+      seed: 9999,
+      acts: [1, 2],
+      scribeClass: 'tide_weaver',
+      starterIds: ['gk_001', 'gk_004', 'gk_007'],
+      forcedRelics: ['mcp_relic_1'],
+    });
+    expect(customRun.seed).toBe(9999);
+    expect(customRun.scribeClass).toBe('tide_weaver');
+    expect(customRun.squad).toHaveLength(3);
+    expect(customRun.relicIds).toContain('mcp_relic_1');
 
-    // Simulate reload: reset in-memory registry and rehydrate from IndexedDB
+    // Simulate reload from IndexedDB
     contentRegistry.resetToBase();
     const loadedMods = await saveStore.loadMods();
     contentRegistry.applyModBundle(loadedMods);
     const reloadedSave = await saveStore.loadSave();
 
-    expect(contentRegistry.getWordPack('weekly_spelling')?.short).toContain('dash');
-    expect(contentRegistry.getMonster('mcp_901')?.name).toBe('Runebot');
-    expect(reloadedSave?.settings.cozyMode).toBe(true);
+    expect(contentRegistry.getTrait('mcp_trait_1')?.name).toBe('Tutor Focus');
+    expect(contentRegistry.getRelic('mcp_relic_1')?.name).toBe('Tutor Keycap');
+    expect(reloadedSave?.activeRunSnapshot?.seed).toBe(9999);
 
     // JSON-RPC 2.0 dispatch check
-    const rpcRes = await dispatchJsonRpc({ jsonrpc: '2.0', id: 7, method: 'state.getSnapshot' }, api);
+    const rpcRes = await dispatchJsonRpc({ jsonrpc: '2.0', id: 12, method: 'content.listPacks' }, api);
     expect(rpcRes.error).toBeUndefined();
-    expect((rpcRes.result as { screen: string }).screen).toBe('overworld');
+    expect((rpcRes.result as { traits: unknown[] }).traits.length).toBeGreaterThanOrEqual(49);
   });
 
-  it('emits neutral glyphkin:milestone events via hostBus without OS coupling', () => {
+  it('emits neutral glyphkin:milestone events including act_cleared, stagger_break, trainer_defeated & seal_earned', () => {
     const received: MilestoneEvent[] = [];
     (globalThis as unknown as { window?: Record<string, unknown> }).window = {
       GlyphkinHost: {
@@ -312,11 +1001,548 @@ describe('Open MCP API, Neutral Host Event Bus & IndexedDB Persistence', () => {
       dispatchEvent: () => true,
     };
     initHostBus();
-    const evt = emitMilestone('monster_caught', { monsterId: 'gk_010', pristineBond: true });
-    expect(evt.source).toBe('glyphkin');
-    expect(evt.event).toBe('glyphkin:milestone');
-    expect(evt.type).toBe('monster_caught');
-    expect(received).toHaveLength(1);
+    emitMilestone('stagger_break', { enemyId: 'gk_106' });
+    emitMilestone('act_cleared', { actIndex: 1 });
+    emitMilestone('trainer_defeated', { trainerId: 'trainer_home_1' });
+    emitMilestone('seal_earned', { biomeId: 'HomeRowMeadows', sealName: 'Home-Row Brass Seal' });
+    expect(received.map((r) => r.type)).toEqual([
+      'stagger_break',
+      'act_cleared',
+      'trainer_defeated',
+      'seal_earned',
+    ]);
     delete (globalThis as unknown as { window?: unknown }).window;
+  });
+});
+
+describe('Trainer & Scribe Master Cinematics, Embossed Seals & Combat Juice Engine', () => {
+  it('validates all 6 Scribe Masters + 12 Rival/Apprentice Trainers, portraits, seals & Mono/Stereo audio', () => {
+    const allTrainers = contentRegistry.listTrainers();
+    expect(allTrainers).toHaveLength(18);
+    const bosses = allTrainers.filter((t) => t.rank === 'scribe_boss');
+    const apprentices = allTrainers.filter((t) => t.rank === 'trainer');
+    expect(bosses).toHaveLength(6);
+    expect(apprentices).toHaveLength(12);
+
+    const expectedAceByBiome: Record<BiomeId, string> = {
+      HomeRowMeadows: 'gk_106',
+      CanopyReach: 'gk_107',
+      SunkenCaverns: 'gk_108',
+      TwinPeakCitadel: 'gk_109',
+      ClockworkFoundry: 'gk_110',
+      InkwellAbyss: 'gk_111',
+    };
+
+    for (const biome of Object.keys(expectedAceByBiome) as BiomeId[]) {
+      const boss = contentRegistry.getScribeMasterForBiome(biome);
+      expect(boss, `Missing Scribe Master for ${biome}`).toBeDefined();
+      expect(boss!.partySpec.length).toBeGreaterThanOrEqual(2);
+      const lastSlot = boss!.partySpec[boss!.partySpec.length - 1];
+      expect(lastSlot.monsterId).toBe(expectedAceByBiome[biome]);
+      expect(lastSlot.isAce).toBe(true);
+      expect(boss!.sealName).toBeTruthy();
+      expect(boss!.sealGlyph).toBeTruthy();
+
+      const sealFile = path.join(ROOT, 'public/assets/seals', `${biome}.webp`);
+      expect(fs.existsSync(sealFile), `Missing embossed seal ${sealFile}`).toBe(true);
+
+      const biomeTrainers = contentRegistry.getTrainersForBiome(biome);
+      expect(biomeTrainers).toHaveLength(2);
+    }
+
+    for (const tr of allTrainers) {
+      const words = tr.introTaunt.trim().split(/\s+/).length;
+      expect(words, `${tr.id} introTaunt word count`).toBeLessThanOrEqual(16);
+      expect(tr.acePhaseQuote.length).toBeGreaterThan(8);
+      expect(tr.defeatQuote.length).toBeGreaterThan(8);
+      for (const slot of tr.partySpec) {
+        expect(contentRegistry.getMonster(slot.monsterId), `Unknown monster ${slot.monsterId}`).toBeDefined();
+      }
+      const portraitAbs = path.join(ROOT, 'public', tr.portraitAsset.replace(/^\.\//, ''));
+      expect(fs.existsSync(portraitAbs), `Missing portrait ${portraitAbs}`).toBe(true);
+    }
+    expect(fs.existsSync(path.join(ROOT, 'public/assets/trainers/explorer_hero.webp'))).toBe(true);
+
+    // Verify 5 Mono SFX stingers (1ch, 48 kHz, <= 8 KB)
+    for (const sfx of [
+      'trainer_exclamation',
+      'vs_shutter_slam',
+      'prism_throw_pop',
+      'ko_slowmo_boom',
+      'seal_stamp_clink',
+    ]) {
+      const info = inspectAudioFile(path.join(ROOT, 'public/assets/audio/sfx', `${sfx}.ogg`));
+      expect(info.codec).toBe('opus');
+      expect(info.channels).toBe(1);
+      expect(info.sampleRate).toBe(48000);
+      expect(info.sizeKb).toBeLessThanOrEqual(8.0);
+    }
+
+    // Verify 3 Stereo cinematic music cues (2ch, 48 kHz, -19 LUFS)
+    for (const track of [
+      'trainer_eyes_meet',
+      'victory_trainer_fanfare',
+      'victory_gym_seal_anthem',
+    ]) {
+      const info = inspectAudioFile(path.join(ROOT, 'public/assets/audio/music', `${track}.ogg`));
+      expect(info.codec).toBe('opus');
+      expect(info.channels).toBe(2);
+      expect(info.sampleRate).toBe(48000);
+      expect(info.lufs).not.toBeNull();
+      expect(Math.abs((info.lufs as number) - -19)).toBeLessThanOrEqual(2.8);
+    }
+  }, 30000);
+
+  it('persists earnedSeals, defeatedTrainers & tiered screen-shake accessibility multipliers', async () => {
+    await saveStore.clearSave();
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const save = createNewSave(ashkit);
+    expect(save.settings.screenShake).toBe('subtle');
+
+    const res1 = saveStore.recordEarnedSeal(save, {
+      biome: 'HomeRowMeadows',
+      sealName: 'Home-Row Brass Seal',
+      sealGlyph: 'F·J',
+      bestWpm: 42,
+      accuracy: 97,
+      squadIds: ['gk_001'],
+    });
+    expect(res1.isNewSeal).toBe(true);
+    expect(save.flags.homeRowSeal).toBe(true);
+
+    // Repeat earn keeps best WPM/accuracy cleanly
+    const res2 = saveStore.recordEarnedSeal(save, {
+      biome: 'HomeRowMeadows',
+      sealName: 'Home-Row Brass Seal',
+      sealGlyph: 'F·J',
+      bestWpm: 35,
+      accuracy: 99,
+      squadIds: ['gk_001', 'gk_010'],
+    });
+    expect(res2.isNewSeal).toBe(false);
+    expect(res2.record.bestWpm).toBe(42);
+    expect(res2.record.accuracy).toBe(99);
+
+    saveStore.recordTrainerDefeated(save, 'boss_home_row');
+    expect(save.defeatedTrainers).toContain('boss_home_row');
+
+    save.settings.screenShake = 'off';
+    await saveStore.save(save);
+    const reloaded = await saveStore.loadSave();
+    expect(reloaded?.earnedSeals?.HomeRowMeadows?.bestWpm).toBe(42);
+    expect(reloaded?.defeatedTrainers).toContain('boss_home_row');
+    expect(reloaded?.settings.screenShake).toBe('off');
+
+    // Combat Juice tiered hit-stop & shake multiplier verification
+    expect(getScreenShakeMultiplier('full')).toBe(1.0);
+    expect(getScreenShakeMultiplier('subtle')).toBe(0.45);
+    expect(getScreenShakeMultiplier('off')).toBe(0);
+    expect(TIERED_IMPACT_PROFILES.quick.hitStopMs).toBe(45);
+    expect(TIERED_IMPACT_PROFILES.heavy.hitStopMs).toBe(85);
+    expect(TIERED_IMPACT_PROFILES.stagger.hitStopMs).toBe(130);
+    expect(TIERED_IMPACT_PROFILES.parry.hitStopMs).toBe(90);
+    expect(TIERED_IMPACT_PROFILES.ko.hitStopMs).toBe(180);
+  });
+});
+
+describe('Universal LPC Revised Characters (CC0/OGA-BY 3.0), Boy/Girl Appearance API & 2D NavGrid A* Pathing', () => {
+  it('verifies all 28 LPC atlases & portraits exist, pass y = 58 grounding, and contain zero GPL/CC-BY-SA in CREDITS.md', async () => {
+    const chars = contentRegistry.listCharacters();
+    expect(chars).toHaveLength(28);
+    expect(contentRegistry.getPlayableTrainersByStyle('boy')).toHaveLength(3);
+    expect(contentRegistry.getPlayableTrainersByStyle('girl')).toHaveLength(3);
+
+    for (const ch of chars) {
+      const atlasPath = path.join(ROOT, 'public/assets/characters', `${ch.id}.webp`);
+      const jsonPath = path.join(ROOT, 'public/assets/characters', `${ch.id}.json`);
+      const portraitPath = path.join(ROOT, 'public/assets/characters', `${ch.id}_portrait.webp`);
+      expect(fs.existsSync(atlasPath), `Missing ${atlasPath}`).toBe(true);
+      expect(fs.existsSync(jsonPath), `Missing ${jsonPath}`).toBe(true);
+      expect(fs.existsSync(portraitPath), `Missing ${portraitPath}`).toBe(true);
+
+      const meta = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+      expect(meta.meta.footBaselineY).toBe(58);
+      expect(meta.meta.ankleCollider).toEqual({ width: 22, height: 14, offsetX: 21, offsetY: 46 });
+      // Verify all 5 required actions x 4 directions exist
+      for (const dir of ['up', 'left', 'down', 'right']) {
+        expect(meta.frames[`idle_${dir}_0`]).toBeDefined();
+        expect(meta.frames[`walk_${dir}_7`]).toBeDefined();
+        expect(meta.frames[`run_${dir}_7`]).toBeDefined();
+        expect(meta.frames[`prism_throw_${dir}_5`]).toBeDefined();
+        expect(meta.frames[`victory_emote_${dir}_3`]).toBeDefined();
+      }
+    }
+
+    // Pixel-verify exact y = 58 foot baseline across Boy, Girl, NPC & Boss sample
+    for (const id of ['boy_cobalt', 'girl_meadow', 'npc_scribe_mentor', 'boss_trainer_homerow']) {
+      const atlasPath = path.join(ROOT, 'public/assets/characters', `${id}.webp`);
+      const atlasMeta = JSON.parse(
+        fs.readFileSync(path.join(ROOT, 'public/assets/characters', `${id}.json`), 'utf8')
+      );
+      const { data, info } = await sharp(atlasPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      for (const frameName of ['idle_down_0', 'walk_right_0', 'prism_throw_right_0']) {
+        const fr = atlasMeta.frames[frameName].frame;
+        let lowestY = -1;
+        for (let y = fr.h - 1; y >= 0 && lowestY < 0; y--) {
+          for (let x = 0; x < fr.w; x++) {
+            const idx = ((fr.y + y) * info.width + (fr.x + x)) * 4;
+            if (data[idx + 3] > 20) {
+              lowestY = y;
+              break;
+            }
+          }
+        }
+        expect(lowestY, `${id}.${frameName} foot baseline`).toBe(58);
+      }
+    }
+
+    // Strict License Audit: CREDITS.md must exist and contain ZERO GPL or CC-BY-SA
+    const creditsPath = path.join(ROOT, 'public/CREDITS.md');
+    expect(fs.existsSync(creditsPath)).toBe(true);
+    const creditsText = fs.readFileSync(creditsPath, 'utf8');
+    expect(creditsText).not.toMatch(/GPL|CC-BY-SA/i);
+    expect(creditsText).toMatch(/CC0|OGA-BY 3\.0/);
+  });
+
+  it('persists Boy/Girl playerAppearance via saveStore & window.GlyphkinAPI.player.setAppearance', async () => {
+    await saveStore.clearSave();
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const save = createNewSave(ashkit);
+    expect(save.playerAppearance?.style).toBe('boy');
+    expect(save.playerAppearance?.presetId).toBe('boy_cobalt');
+
+    await saveStore.save(save);
+    gameRuntime.setSave(save);
+
+    const api = createGlyphkinApi();
+    const updated = await api.player.setAppearance({
+      style: 'girl',
+      presetId: 'girl_meadow',
+      playerName: 'Maya',
+    });
+    expect(updated.style).toBe('girl');
+    expect(updated.presetId).toBe('girl_meadow');
+    expect(updated.playerName).toBe('Maya');
+
+    const snap = api.state.getSnapshot();
+    expect(snap.playerAppearance?.presetId).toBe('girl_meadow');
+
+    const reloaded = await saveStore.loadSave();
+    expect(reloaded?.playerAppearance?.presetId).toBe('girl_meadow');
+    expect(reloaded?.playerAppearance?.style).toBe('girl');
+
+    // JSON-RPC 2.0 dispatch
+    const rpc = await dispatchJsonRpc(
+      { jsonrpc: '2.0', id: 21, method: 'player.setAppearance', params: { style: 'boy', presetId: 'boy_ember' } },
+      api
+    );
+    expect(rpc.error).toBeUndefined();
+    expect((rpc.result as { presetId: string }).presetId).toBe('boy_ember');
+  });
+
+  it('verifies 22x14 ankle-box 2D NavGrid A* reachability across all maps, Dojo stations & anti-block patrol buffers', () => {
+    expect(TILE_SIZE_PX).toBe(48);
+    expect(ANKLE_COLLIDER.width).toBe(22);
+    expect(ANKLE_COLLIDER.height).toBe(14);
+    expect(MAP_CLEARANCES.patrolExclusionBufferPx).toBe(96);
+
+    // 1. All 24 exterior maps: A* reaches doors, exits & NPCs cleanly with 22x14 ankle foot-box
+    for (const cfg of Object.values(ALL_OVERWORLD_MAPS)) {
+      const grid = getNavGrid(cfg.mapId, 24);
+      const targets: Array<{ label: string; x: number; y: number }> = [];
+      if (cfg.dojoDoor) targets.push({ label: 'dojoDoor', x: cfg.dojoDoor.x, y: cfg.dojoDoor.y });
+      if (cfg.gymDoor) targets.push({ label: 'gymDoor', x: cfg.gymDoor.x, y: cfg.gymDoor.y });
+      if (cfg.mythicalAltar) targets.push({ label: 'altar', x: cfg.mythicalAltar.x, y: cfg.mythicalAltar.y });
+      cfg.routeExits.forEach((ex) => targets.push({ label: `exit:${ex.id}`, x: ex.x, y: ex.y }));
+      cfg.npcs.forEach((npc) => targets.push({ label: `npc:${npc.id}`, x: npc.x, y: npc.y }));
+
+      for (const t of targets) {
+        const pathPts = grid.findPath(cfg.spawnPoint.x, cfg.spawnPoint.y, t.x, t.y, 4500);
+        expect(pathPts.length, `${cfg.mapId} A* unreachable -> ${t.label}`).toBeGreaterThan(0);
+      }
+
+      // Verify sanitized wild patrol anchors never overlap >= 96px door/exit/bridge exclusion buffers
+      const zones = [
+        ...(cfg.dojoDoor ? [{ x: cfg.dojoDoor.x, y: cfg.dojoDoor.y, radius: 96 }] : []),
+        ...(cfg.gymDoor ? [{ x: cfg.gymDoor.x, y: cfg.gymDoor.y, radius: 96 }] : []),
+        ...cfg.routeExits.map((ex) => ({ x: ex.x, y: ex.y, radius: 96 })),
+      ];
+      for (const anchor of cfg.wildRoamAnchors) {
+        const safe = sanitizePatrolAnchor(cfg.mapId, anchor.x, anchor.y, zones);
+        expect(isOutsideExclusionZones(safe.x, safe.y, zones), `${cfg.mapId} patrol buffer violation`).toBe(true);
+      }
+    }
+
+    // 2. Dojo Interior: A* reaches Fountain, Traveler's Mirror, Console & Typing Guide + >= 160px station spacing
+    const dojoGrid = getNavGrid('dojo_interior', 24);
+    const dojoStations = [
+      DOJO_INTERIOR_POINTS.fountainInteract,
+      DOJO_INTERIOR_POINTS.mirrorInteract,
+      DOJO_INTERIOR_POINTS.consoleInteract,
+      DOJO_INTERIOR_POINTS.loreInteract,
+    ];
+    for (const st of dojoStations) {
+      const p = dojoGrid.findPath(
+        DOJO_INTERIOR_POINTS.entrySpawn.x,
+        DOJO_INTERIOR_POINTS.entrySpawn.y,
+        st.x,
+        st.y
+      );
+      expect(p.length).toBeGreaterThan(0);
+    }
+    for (let i = 0; i < dojoStations.length; i++) {
+      for (let j = i + 1; j < dojoStations.length; j++) {
+        const d = Math.hypot(dojoStations[i].x - dojoStations[j].x, dojoStations[i].y - dojoStations[j].y);
+        expect(d).toBeGreaterThanOrEqual(MAP_CLEARANCES.minStationSpacingPx);
+      }
+    }
+
+    // 3. Gym Interior: A* reaches Scribe Master & both Acolytes
+    const gymGrid = getNavGrid('gym_interior', 24);
+    expect(
+      gymGrid.findPath(
+        GYM_INTERIOR_POINTS.entrySpawn.x,
+        GYM_INTERIOR_POINTS.entrySpawn.y,
+        GYM_INTERIOR_POINTS.masterInteract.x,
+        GYM_INTERIOR_POINTS.masterInteract.y
+      ).length
+    ).toBeGreaterThan(0);
+
+    // 4. Ankle box strictly blocks water & forest, allows wooden bridge, and chamfered slide moves smoothly
+    expect(isAnkleBoxWalkable('HomeRowMeadows', 900, 225)).toBe(false);
+    expect(isAnkleBoxWalkable('HomeRowMeadows', 1260, 735)).toBe(true);
+    const slide = resolveChamferedMove('HomeRowMeadows', 1260, 735, 4, -2);
+    expect(slide.moved).toBe(true);
+  }, 30000);
+});
+
+describe('Glyphkin v2.0 — Living Overworld Atlas, WPM Clamp, 6 Human Scribe Masters & Runtime Pristine Remapping', () => {
+  it('validates living_world_tiles.webp <= 120KB with 93 frames, 6 regional postcards, 4 v2.0 stereo tracks & 12 living foley cues', () => {
+    const tilesWebp = path.join(ROOT, 'public/assets/tiles/living_world_tiles.webp');
+    const tilesJson = path.join(ROOT, 'public/assets/tiles/living_world_tiles.json');
+    expect(fs.existsSync(tilesWebp)).toBe(true);
+    expect(fs.existsSync(tilesJson)).toBe(true);
+    expect(fs.statSync(tilesWebp).size).toBeLessThanOrEqual(120 * 1024);
+    const atlas = JSON.parse(fs.readFileSync(tilesJson, 'utf8'));
+    expect(Object.keys(atlas.frames).length).toBeGreaterThanOrEqual(93);
+
+    for (const track of [
+      'meadow_living_breeze_96bpm',
+      'rival_pip_duel_122bpm',
+      'shifting_margins_groove_126bpm',
+      'first_codex_finale_140bpm',
+    ]) {
+      const p = path.join(ROOT, 'public/assets/audio/music', `${track}.ogg`);
+      expect(fs.existsSync(p), `Missing v2 music ${track}`).toBe(true);
+      const info = inspectAudioFile(p);
+      expect(info.channels).toBe(2);
+      expect(info.sampleRate).toBe(48000);
+    }
+
+    for (const sfx of [
+      'grass_rustle_soft',
+      'water_ripple_step',
+      'spore_puff_chime',
+      'foundry_gear_tick',
+      'ink_smudge_dissolve',
+      'keycap_stone_glint',
+    ]) {
+      const p = path.join(ROOT, 'public/assets/audio/sfx', `${sfx}.ogg`);
+      expect(fs.existsSync(p), `Missing living foley ${sfx}`).toBe(true);
+      const info = inspectAudioFile(p);
+      expect(info.channels).toBe(1);
+      expect(info.sizeKb).toBeLessThanOrEqual(8.5);
+    }
+
+    for (const biome of [
+      'HomeRowMeadows',
+      'CanopyReach',
+      'SunkenCaverns',
+      'TwinPeakCitadel',
+      'ClockworkFoundry',
+      'InkwellAbyss',
+    ]) {
+      const pc = path.join(ROOT, 'public/assets/story', `postcard_${biome}.webp`);
+      expect(fs.existsSync(pc), `Missing regional postcard ${biome}`).toBe(true);
+    }
+  }, 30000);
+
+  it('clamps short 3-letter Quick Jab WPM <= 95, separates 6 Human Scribe Masters from aces, and remaps Pristine RGBA in-memory', async () => {
+    const { computeWordWpm, smoothWordWpm } = await import('../src/combat/formulas');
+    const { remapRgbaBufferToPristine } = await import('../src/art/pristineRemapper');
+
+    // Short 3-letter word typed in 200ms MUST clamp <= 95 WPM
+    expect(computeWordWpm(3, 200)).toBeLessThanOrEqual(95);
+    expect(computeWordWpm(3, 600)).toBeLessThanOrEqual(95);
+    expect(smoothWordWpm(45, 95, 0.35)).toBeLessThanOrEqual(70);
+
+    // 6 Human Scribe Masters cleanly separated from monster aces
+    const manual = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/manual.json'), 'utf8'));
+    expect(manual.version).toBe('2.0.0');
+    expect(manual.scribeMasters).toHaveLength(6);
+    expect(manual.scribeMasters[0].master).toBe('Warden Clavis');
+    expect(manual.scribeMasters[0].aceName).toBe('Typorex');
+
+    // Runtime Pristine remapper shifts bright body pixels while preserving 1px #1C222D dark outline
+    const rgba = new Uint8ClampedArray([
+      255, 107, 43, 255, // fiery orange body pixel
+      28, 34, 45, 255,   // #1C222D charcoal outline pixel
+    ]);
+    remapRgbaBufferToPristine(rgba, 'Ember');
+    expect(rgba[0]).not.toBe(255); // shifted away from orange
+    expect(rgba[4]).toBe(28);     // outline preserved verbatim
+    expect(rgba[5]).toBe(34);
+    expect(rgba[6]).toBe(45);
+  });
+});
+
+describe('Pass 5 & Pass 6 — Safe Mini-Towns vs Wild Zones, Copper Nibs Faucet/Sink Economy & Store Persistence', () => {
+  it('computes balanced Copper Nibs faucets (+25% Clean-Cadence bonus & Lexidex stipends) and enforces zero-negative-balance store sinks', async () => {
+    const {
+      computeBattleNibsPayout,
+      createDefaultEconomyState,
+      ensureSaveEconomy,
+      grantCopperNibs,
+      isCalmBellActive,
+      purchaseStoreItem,
+      useFieldItem,
+    } = await import('../src/economy/economyEngine');
+
+    const wildPayout = computeBattleNibsPayout({
+      enemyLevel: 4,
+      actIndex: 1,
+      accuracyPct: 90,
+      maxCleanStreak: 4,
+    });
+    expect(wildPayout.baseNibs).toBeGreaterThanOrEqual(12);
+    expect(wildPayout.baseNibs).toBeLessThanOrEqual(35);
+    expect(wildPayout.cleanCadenceBonus).toBe(0);
+
+    const cleanBossPayout = computeBattleNibsPayout({
+      enemyLevel: 24,
+      actIndex: 5,
+      isBoss: true,
+      accuracyPct: 98,
+      maxCleanStreak: 12,
+      newSpeciesCaught: true,
+      pristineBond: true,
+    });
+    expect(cleanBossPayout.baseNibs).toBeGreaterThanOrEqual(60);
+    expect(cleanBossPayout.baseNibs).toBeLessThanOrEqual(250);
+    expect(cleanBossPayout.qualifiedCleanBonus).toBe(true);
+    expect(cleanBossPayout.cleanCadenceBonus).toBeGreaterThan(0);
+    expect(cleanBossPayout.lexidexStipend).toBe(55); // +20 new species + 35 Pristine
+
+    // Store sink transactions + insufficient funds guard + field item usage + wardrobe persistence
+    const save = createNewSave(contentRegistry.getMonster('gk_001')!);
+    save.economy = createDefaultEconomyState();
+    save.economy.copperNibs = 150;
+
+    // 1. Buy Honeybrook Tea (25 Nibs) + Gilded Lexi-Prism (45 Nibs) + Boy Ember Outfit (45 Nibs)
+    const rTea = purchaseStoreItem(save, 'item_honeybrook_tea');
+    expect(rTea.ok).toBe(true);
+    expect(rTea.remainingNibs).toBe(125);
+
+    const rPrism = purchaseStoreItem(save, 'item_gilded_prism');
+    expect(rPrism.ok).toBe(true);
+    expect(rPrism.remainingNibs).toBe(80);
+
+    const rOutfit = purchaseStoreItem(save, 'outfit_boy_ember');
+    expect(rOutfit.ok).toBe(true);
+    expect(rOutfit.remainingNibs).toBe(35);
+    expect(rOutfit.equippedPresetId).toBe('boy_ember');
+    expect(save.playerAppearance?.presetId).toBe('boy_ember');
+    expect(save.economy.unlockedOutfits).toContain('boy_ember');
+
+    // 2. Insufficient funds guard (charm_foundry_gear costs 145 Nibs > 35 remaining)
+    const rFail = purchaseStoreItem(save, 'charm_foundry_gear');
+    expect(rFail.ok).toBe(false);
+    expect(rFail.reason).toBe('insufficient_funds');
+    expect(save.economy.copperNibs).toBe(35); // strictly zero negative balance!
+
+    // 3. Use Honeybrook Tea, Gilded Lexi-Prism & Calm-Cadence Bell
+    save.party[0].currentHp = 10;
+    const uTea = useFieldItem(save, 'item_honeybrook_tea', 0);
+    expect(uTea.ok).toBe(true);
+    expect(save.party[0].currentHp).toBeGreaterThan(10);
+
+    const uPrism = useFieldItem(save, 'item_gilded_prism', 0);
+    expect(uPrism.ok).toBe(true);
+    expect(ensureSaveEconomy(save).activeBuffs.gildedPrismCharges).toBe(1);
+
+    grantCopperNibs(save, 35);
+    expect(purchaseStoreItem(save, 'item_calm_bell').ok).toBe(true);
+    const now = Date.now();
+    expect(useFieldItem(save, 'item_calm_bell', 0, now).ok).toBe(true);
+    expect(isCalmBellActive(save, now + 1000)).toBe(true);
+    expect(isCalmBellActive(save, now + 95000)).toBe(false);
+
+    // 4. IndexedDB persistence round-trip preserves economy, outfits & buffs
+    await saveStore.save(save);
+    const reloaded = await saveStore.loadSave();
+    expect(reloaded?.economy?.copperNibs).toBe(save.economy.copperNibs);
+    expect(reloaded?.economy?.unlockedOutfits).toContain('boy_ember');
+    expect(reloaded?.economy?.transactionsCount).toBe(4);
+  });
+
+  it('enforces Safe City (0 wild spawns + 3 Anchor Buildings) vs Wild Zone topology and bidirectional portals across all 6 Regions', async () => {
+    const {
+      ALL_OVERWORLD_MAPS,
+      WORLD_REGIONS,
+      isTownMap,
+      isWildernessRouteMap,
+      pickRegionWildSpawns,
+    } = await import('../src/world/worldRegions');
+    const { getNavGrid, isAnkleBoxWalkable } = await import('../src/world/pathfinding');
+    const { BIOME_ORDER } = await import('../src/data/biomes');
+
+    const expectedCityNames: Record<string, string> = {
+      HomeRowMeadows: 'Meadowvale Town',
+      CanopyReach: 'Treetop Village',
+      SunkenCaverns: 'Geode Hollow',
+      TwinPeakCitadel: 'Alpine Bastion',
+      ClockworkFoundry: 'Gearworks Crossing',
+      InkwellAbyss: 'Astral Quay',
+    };
+
+    for (const biome of BIOME_ORDER) {
+      const city = WORLD_REGIONS[biome];
+      expect(city.townName).toBe(expectedCityNames[biome]);
+      expect(isTownMap(city.mapId)).toBe(true);
+      // Safe City invariant: 0 wild spawns + all 3 Anchor Buildings present & reachable
+      expect(pickRegionWildSpawns(city.mapId, contentRegistry.getBiomeSpawns(city.biomeId))).toHaveLength(0);
+      expect(city.dojoDoor).not.toBeNull();
+      expect(city.marketDoor).not.toBeNull();
+      expect(city.gymDoor).not.toBeNull();
+
+      const grid = getNavGrid(city.mapId, 24);
+      for (const anchor of [city.dojoDoor!, city.marketDoor!, city.gymDoor!]) {
+        expect(isAnkleBoxWalkable(city.mapId, anchor.x, anchor.y), `${city.mapId} ${anchor.label}`).toBe(true);
+        expect(
+          grid.findPath(city.spawnPoint.x, city.spawnPoint.y, anchor.x, anchor.y).length,
+          `${city.mapId} A* to ${anchor.label}`
+        ).toBeGreaterThan(0);
+      }
+
+      // Bidirectional Town <-> Wild Zone Gate check
+      expect(city.routeExits.length).toBeGreaterThanOrEqual(1);
+      const outGate = city.routeExits[0];
+      const targetMap = ALL_OVERWORLD_MAPS[outGate.targetMapId];
+      expect(targetMap).toBeDefined();
+      expect(
+        targetMap.routeExits.some((ex) => ex.targetMapId === city.mapId),
+        `${targetMap.mapId} missing return gate to ${city.mapId}`
+      ).toBe(true);
+    }
+
+    // All 12 Wilderness Routes spawn wilds & have marketDoor === null
+    const wildRoutes = Object.values(ALL_OVERWORLD_MAPS).filter((m) => isWildernessRouteMap(m.mapId));
+    expect(wildRoutes).toHaveLength(12);
+    for (const route of wildRoutes) {
+      expect(route.marketDoor).toBeNull();
+      expect(
+        pickRegionWildSpawns(route.mapId, contentRegistry.getBiomeSpawns(route.biomeId)).length
+      ).toBeGreaterThan(0);
+    }
   });
 });

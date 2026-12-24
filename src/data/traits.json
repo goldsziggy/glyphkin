@@ -1,0 +1,471 @@
+[
+  {
+    "id": "tr_ign_01",
+    "name": "Cinder Relay",
+    "archetypeTag": "Ignite",
+    "rarity": "common",
+    "trigger": "on_status_apply",
+    "elementAffinity": "Ember",
+    "description": "Whenever any ally applies Burn, gain +1 Ember Aether and deal 4 splash ember damage.",
+    "effect": { "statusMatch": "Burn", "aetherElement": "Ember", "aetherAmount": 1, "bonusDamage": 4 }
+  },
+  {
+    "id": "tr_ign_02",
+    "name": "Kindling Cadence",
+    "archetypeTag": "Ignite",
+    "rarity": "common",
+    "trigger": "on_clean_word",
+    "elementAffinity": "Ember",
+    "description": "0-typo Ember words extend Burn duration by +1 tick and deal +12% damage.",
+    "effect": { "elementMatch": "Ember", "extendBurnTicks": 1, "damageMult": 1.12 }
+  },
+  {
+    "id": "tr_ign_03",
+    "name": "Hearth Spark",
+    "archetypeTag": "Ignite",
+    "rarity": "common",
+    "trigger": "on_battle_start",
+    "elementAffinity": "Ember",
+    "description": "Start every battle with +1 Ember Aether and scorch the enemy lead for 1 Poise.",
+    "effect": { "startAetherElement": "Ember", "startAetherAmount": 1, "startPoiseCrack": 1 }
+  },
+  {
+    "id": "tr_ign_04",
+    "name": "Ember Cascade",
+    "archetypeTag": "Ignite",
+    "rarity": "rare",
+    "trigger": "on_synergy_cast",
+    "elementAffinity": "Ember",
+    "description": "Casting a Synergy Skill inflicts Burn on all surviving enemies and grants +15% Flow.",
+    "effect": { "applyAllStatus": "Burn", "flowBonus": 15 }
+  },
+  {
+    "id": "tr_ign_05",
+    "name": "Pyre Resonance",
+    "archetypeTag": "Ignite",
+    "rarity": "rare",
+    "trigger": "on_stagger_break",
+    "elementAffinity": "Ember",
+    "description": "Staggering an enemy detonates their Burn for +18% Max HP bonus damage.",
+    "effect": { "staggerBurnBurstRatio": 0.18 }
+  },
+  {
+    "id": "tr_ign_06",
+    "name": "Phoenix Ink",
+    "archetypeTag": "Ignite",
+    "rarity": "mythic",
+    "trigger": "on_word_complete",
+    "elementAffinity": "Ember",
+    "description": "Attacks against Burned foes deal +22% damage and generate +1 extra Ember Aether on crits.",
+    "effect": { "vsStatus": "Burn", "damageMult": 1.22, "critAetherElement": "Ember", "critAetherAmount": 1 }
+  },
+
+  {
+    "id": "tr_del_01",
+    "name": "Tidal Mending",
+    "archetypeTag": "Deluge",
+    "rarity": "common",
+    "trigger": "on_clean_word",
+    "elementAffinity": "Tide",
+    "description": "Clean Tide words heal the lowest-HP squad member for 6% Max HP.",
+    "effect": { "elementMatch": "Tide", "healLowestRatio": 0.06 }
+  },
+  {
+    "id": "tr_del_02",
+    "name": "Undertow Drift",
+    "archetypeTag": "Deluge",
+    "rarity": "common",
+    "trigger": "on_status_apply",
+    "elementAffinity": "Tide",
+    "description": "Applying Soak pushes the enemy's attack charge bar back by 1.2s.",
+    "effect": { "statusMatch": "Soak", "pushBackSec": 1.2 }
+  },
+  {
+    "id": "tr_del_03",
+    "name": "Mist Wellspring",
+    "archetypeTag": "Deluge",
+    "rarity": "common",
+    "trigger": "on_battle_start",
+    "elementAffinity": "Tide",
+    "description": "Begin battle with +1 Tide Aether and +1 Wild Aether.",
+    "effect": { "startAetherElement": "Tide", "startAetherAmount": 1, "startWildAmount": 1 }
+  },
+  {
+    "id": "tr_del_04",
+    "name": "Riptide Surge",
+    "archetypeTag": "Deluge",
+    "rarity": "rare",
+    "trigger": "on_synergy_cast",
+    "elementAffinity": "Tide",
+    "description": "Synergy casts apply Soak to all foes and cleanse 4% Ink Blot from the Lead.",
+    "effect": { "applyAllStatus": "Soak", "cleanseBlotRatio": 0.04 }
+  },
+  {
+    "id": "tr_del_05",
+    "name": "Monsoon Rhythm",
+    "archetypeTag": "Deluge",
+    "rarity": "rare",
+    "trigger": "on_word_complete",
+    "elementAffinity": "Tide",
+    "description": "Words of 6+ letters grant +1 Tide Aether and +10% Flow.",
+    "effect": { "minWordLength": 6, "aetherElement": "Tide", "aetherAmount": 1, "flowBonus": 10 }
+  },
+  {
+    "id": "tr_del_06",
+    "name": "Oceanic Crest",
+    "archetypeTag": "Deluge",
+    "rarity": "mythic",
+    "trigger": "on_aether_gain",
+    "elementAffinity": "Tide",
+    "description": "Every 3 Tide Aether gained unleashes a free splash dealing 14 damage to all foes.",
+    "effect": { "elementMatch": "Tide", "everyCount": 3, "aoeDamage": 14 }
+  },
+
+  {
+    "id": "tr_tmp_01",
+    "name": "Static Chain",
+    "archetypeTag": "Tempo",
+    "rarity": "common",
+    "trigger": "on_word_complete",
+    "elementAffinity": "Volt",
+    "description": "Words typed faster than your rolling WPM arc 5 Volt damage to another foe.",
+    "effect": { "aboveWpmArcDamage": 5, "arcElement": "Volt" }
+  },
+  {
+    "id": "tr_tmp_02",
+    "name": "Overclocked Keys",
+    "archetypeTag": "Tempo",
+    "rarity": "common",
+    "trigger": "on_clean_word",
+    "elementAffinity": "Volt",
+    "description": "3+ clean words in a row grant +1 Volt Aether and +12% Attack Speed boost.",
+    "effect": { "minCleanStreak": 3, "aetherElement": "Volt", "aetherAmount": 1, "damageMult": 1.12 }
+  },
+  {
+    "id": "tr_tmp_03",
+    "name": "Quickstep Relay",
+    "archetypeTag": "Tempo",
+    "rarity": "common",
+    "trigger": "on_lead_swap",
+    "elementAffinity": "Volt",
+    "description": "Cycling Lead with Tab grants +10% Flow and +15% damage on your very next word.",
+    "effect": { "flowBonus": 10, "nextWordMult": 1.15 }
+  },
+  {
+    "id": "tr_tmp_04",
+    "name": "Jolt Echo",
+    "archetypeTag": "Tempo",
+    "rarity": "rare",
+    "trigger": "on_status_apply",
+    "elementAffinity": "Volt",
+    "description": "Applying Jolt cracks 1 enemy Poise pip and grants +1 Wild Aether.",
+    "effect": { "statusMatch": "Jolt", "bonusPoise": 1, "aetherElement": "Wild", "aetherAmount": 1 }
+  },
+  {
+    "id": "tr_tmp_05",
+    "name": "Lightning Cadence",
+    "archetypeTag": "Tempo",
+    "rarity": "rare",
+    "trigger": "on_parry",
+    "elementAffinity": "Volt",
+    "description": "Perfect Parries fire a 16-power Volt counter-bolt and grant +1 Volt Aether.",
+    "effect": { "counterPower": 16, "aetherElement": "Volt", "aetherAmount": 1 }
+  },
+  {
+    "id": "tr_tmp_06",
+    "name": "Velocity Storm",
+    "archetypeTag": "Tempo",
+    "rarity": "mythic",
+    "trigger": "on_synergy_cast",
+    "elementAffinity": "Volt",
+    "description": "Synergy Skills delay all enemies' attack bars by 2.2s and refund 1 Wild Aether.",
+    "effect": { "delayAllSec": 2.2, "refundWild": 1 }
+  },
+
+  {
+    "id": "tr_blk_01",
+    "name": "Stone Bastion",
+    "archetypeTag": "Bulwark",
+    "rarity": "common",
+    "trigger": "on_battle_start",
+    "elementAffinity": "Terra",
+    "description": "Grant the entire squad a 12% Max HP Shield and +1 Terra Aether at battle start.",
+    "effect": { "startShieldRatio": 0.12, "startAetherElement": "Terra", "startAetherAmount": 1 }
+  },
+  {
+    "id": "tr_blk_02",
+    "name": "Granite Counter",
+    "archetypeTag": "Bulwark",
+    "rarity": "common",
+    "trigger": "on_parry",
+    "elementAffinity": "Terra",
+    "description": "Successful Parries grant the Lead +10% Shield and crack 1 Poise on the attacker.",
+    "effect": { "parryShieldRatio": 0.10, "parryPoiseCrack": 1 }
+  },
+  {
+    "id": "tr_blk_03",
+    "name": "Mossy Carapace",
+    "archetypeTag": "Bulwark",
+    "rarity": "common",
+    "trigger": "on_take_damage",
+    "elementAffinity": "Terra",
+    "description": "Reduces incoming Ink Blot corruption by 40% and grants +1 Terra Aether when hit.",
+    "effect": { "inkBlotResistRatio": 0.40, "hitAetherElement": "Terra", "hitAetherAmount": 1 }
+  },
+  {
+    "id": "tr_blk_04",
+    "name": "Aegis Wall",
+    "archetypeTag": "Bulwark",
+    "rarity": "rare",
+    "trigger": "on_status_apply",
+    "elementAffinity": "Terra",
+    "description": "Casting Guard shares the shield with all living squad members.",
+    "effect": { "statusMatch": "Guard", "shareSquadShieldRatio": 0.14 }
+  },
+  {
+    "id": "tr_blk_05",
+    "name": "Keycap Plating",
+    "archetypeTag": "Bulwark",
+    "rarity": "rare",
+    "trigger": "on_clean_word",
+    "elementAffinity": "Terra",
+    "description": "Heavy Strikes typed cleanly grant +8% Shield and deal +15% bonus damage.",
+    "effect": { "slotMatch": "Heavy Strike", "shieldRatio": 0.08, "damageMult": 1.15 }
+  },
+  {
+    "id": "tr_blk_06",
+    "name": "Citadel Oath",
+    "archetypeTag": "Bulwark",
+    "rarity": "mythic",
+    "trigger": "passive",
+    "elementAffinity": "Terra",
+    "description": "While the Lead has any Shield active, all squad attacks deal +20% damage and +1 Poise.",
+    "effect": { "shieldedDamageMult": 1.20, "shieldedPoiseBonus": 1 }
+  },
+
+  {
+    "id": "tr_twi_01",
+    "name": "Dusk Echo",
+    "archetypeTag": "Twilight",
+    "rarity": "common",
+    "trigger": "on_word_complete",
+    "elementAffinity": "Gloom",
+    "description": "Gloom attacks echo for +20% damage if the target suffers from any status effect.",
+    "effect": { "elementMatch": "Gloom", "vsAnyStatusMult": 1.20 }
+  },
+  {
+    "id": "tr_twi_02",
+    "name": "Veil of Ink",
+    "archetypeTag": "Twilight",
+    "rarity": "common",
+    "trigger": "on_status_apply",
+    "elementAffinity": "Gloom",
+    "description": "Applying Mist drains 6% Max HP back to the Lead and adds +1 Gloom Aether.",
+    "effect": { "statusMatch": "Mist", "drainRatio": 0.06, "aetherElement": "Gloom", "aetherAmount": 1 }
+  },
+  {
+    "id": "tr_twi_03",
+    "name": "Nightfall Ward",
+    "archetypeTag": "Twilight",
+    "rarity": "common",
+    "trigger": "on_battle_start",
+    "elementAffinity": "Gloom",
+    "description": "Start battle with Mist on all foes for 6 seconds and +1 Gloom Aether.",
+    "effect": { "startApplyAll": "Mist", "startAetherElement": "Gloom", "startAetherAmount": 1 }
+  },
+  {
+    "id": "tr_twi_04",
+    "name": "Phantom Keystroke",
+    "archetypeTag": "Twilight",
+    "rarity": "rare",
+    "trigger": "on_parry",
+    "elementAffinity": "Gloom",
+    "description": "Parrying applies Mist to the attacker and boosts your next attack by +25%.",
+    "effect": { "parryApplyStatus": "Mist", "nextWordMult": 1.25 }
+  },
+  {
+    "id": "tr_twi_05",
+    "name": "Eclipse Siphon",
+    "archetypeTag": "Twilight",
+    "rarity": "rare",
+    "trigger": "on_enemy_defeat",
+    "elementAffinity": "Gloom",
+    "description": "Defeating any foe restores 15% HP, cleanses 6% Ink Blot, and grants +2 Gloom Aether.",
+    "effect": { "healRatio": 0.15, "cleanseBlotRatio": 0.06, "aetherElement": "Gloom", "aetherAmount": 2 }
+  },
+  {
+    "id": "tr_twi_06",
+    "name": "Abyssal Mirror",
+    "archetypeTag": "Twilight",
+    "rarity": "mythic",
+    "trigger": "on_synergy_cast",
+    "elementAffinity": "Gloom",
+    "description": "Synergy casts strike a second time at 40% power as Shadow echo damage.",
+    "effect": { "echoRatio": 0.40 }
+  },
+
+  {
+    "id": "tr_psb_01",
+    "name": "Shatter Rhythm",
+    "archetypeTag": "PoiseBreaker",
+    "rarity": "common",
+    "trigger": "on_poise_crack",
+    "description": "Cracking enemy Poise grants +10% Flow and deals 4 bonus shock damage.",
+    "effect": { "flowBonus": 10, "bonusDamage": 4 }
+  },
+  {
+    "id": "tr_psb_02",
+    "name": "Heavy Cadence",
+    "archetypeTag": "PoiseBreaker",
+    "rarity": "common",
+    "trigger": "on_clean_word",
+    "description": "0-typo Heavy Strikes deal +1 extra Poise damage even on neutral matchups.",
+    "effect": { "slotMatch": "Heavy Strike", "bonusPoise": 1 }
+  },
+  {
+    "id": "tr_psb_03",
+    "name": "Stagger Rupture",
+    "archetypeTag": "PoiseBreaker",
+    "rarity": "common",
+    "trigger": "on_stagger_break",
+    "description": "Triggering Stagger Break grants +2 Wild Aether and extends Stagger by +1.2s.",
+    "effect": { "aetherElement": "Wild", "aetherAmount": 2, "extendStaggerSec": 1.2 }
+  },
+  {
+    "id": "tr_psb_04",
+    "name": "Weakpoint Scribe",
+    "archetypeTag": "PoiseBreaker",
+    "rarity": "rare",
+    "trigger": "on_word_complete",
+    "description": "Super Effective hits crack +1 additional Poise pip and deal +15% damage.",
+    "effect": { "superEffectivePoiseBonus": 1, "superEffectiveDamageMult": 1.15 }
+  },
+  {
+    "id": "tr_psb_05",
+    "name": "Concussive Parry",
+    "archetypeTag": "PoiseBreaker",
+    "rarity": "rare",
+    "trigger": "on_parry",
+    "description": "Perfect Parries crack 2 Poise pips on the attacking enemy.",
+    "effect": { "parryPoiseCrack": 2 }
+  },
+  {
+    "id": "tr_psb_06",
+    "name": "Anvil Crescendo",
+    "archetypeTag": "PoiseBreaker",
+    "rarity": "mythic",
+    "trigger": "passive",
+    "description": "Staggered enemies take 1.85x damage instead of 1.5x and drop +30% bonus Ink Drops.",
+    "effect": { "staggerDamageMult": 1.85, "dropBonusRatio": 0.30 }
+  },
+
+  {
+    "id": "tr_flw_01",
+    "name": "Prismatic Keystroke",
+    "archetypeTag": "Flowweaver",
+    "rarity": "common",
+    "trigger": "on_clean_word",
+    "description": "Every 2nd consecutive 0-typo word generates +1 Wild Aether pip.",
+    "effect": { "everyCleanWords": 2, "aetherElement": "Wild", "aetherAmount": 1 }
+  },
+  {
+    "id": "tr_flw_02",
+    "name": "Harmonic Overflow",
+    "archetypeTag": "Flowweaver",
+    "rarity": "common",
+    "trigger": "on_aether_gain",
+    "description": "Gaining any Aether pip adds +5% Flow to the shared Flow gauge.",
+    "effect": { "flowPerPip": 5 }
+  },
+  {
+    "id": "tr_flw_03",
+    "name": "Dual Resonance",
+    "archetypeTag": "Flowweaver",
+    "rarity": "common",
+    "trigger": "on_synergy_cast",
+    "description": "Synergy Skills deal +25% damage and trigger both participating monsters' clean bonuses.",
+    "effect": { "synergyDamageMult": 1.25 }
+  },
+  {
+    "id": "tr_flw_04",
+    "name": "Flow Conduit",
+    "archetypeTag": "Flowweaver",
+    "rarity": "rare",
+    "trigger": "on_word_complete",
+    "description": "Discharging 100% Flow Crit refunds 30% Flow immediately and grants +1 Wild Aether.",
+    "effect": { "flowCritRefund": 30, "aetherElement": "Wild", "aetherAmount": 1 }
+  },
+  {
+    "id": "tr_flw_05",
+    "name": "Chorus of Runes",
+    "archetypeTag": "Flowweaver",
+    "rarity": "rare",
+    "trigger": "on_battle_start",
+    "description": "Start every battle with +1 Aether of each living squad member's element.",
+    "effect": { "startSquadElementsAether": 1 }
+  },
+  {
+    "id": "tr_flw_06",
+    "name": "Aether Nova",
+    "archetypeTag": "Flowweaver",
+    "rarity": "mythic",
+    "trigger": "on_synergy_cast",
+    "description": "Synergy Skills crack 2 Poise on all enemies and refund 1 random spent Aether pip.",
+    "effect": { "synergyAoePoise": 2, "refundWild": 1 }
+  },
+
+  {
+    "id": "tr_mnd_01",
+    "name": "Pure Calligrapher",
+    "archetypeTag": "Mender",
+    "rarity": "common",
+    "trigger": "on_parry",
+    "description": "Every Perfect Parry cleanses an extra +4% Ink Blot and heals the Lead for 5% HP.",
+    "effect": { "cleanseBlotRatio": 0.04, "healLeadRatio": 0.05 }
+  },
+  {
+    "id": "tr_mnd_02",
+    "name": "Tea Steam",
+    "archetypeTag": "Mender",
+    "rarity": "common",
+    "trigger": "on_battle_start",
+    "description": "At battle start, heal all squad members by 8% HP and cleanse 5% Ink Blot.",
+    "effect": { "startHealSquadRatio": 0.08, "startCleanseBlotRatio": 0.05 }
+  },
+  {
+    "id": "tr_mnd_03",
+    "name": "Sanctuary Grace",
+    "archetypeTag": "Mender",
+    "rarity": "common",
+    "trigger": "on_enemy_defeat",
+    "description": "Defeating an enemy heals the entire living squad by 10% Max HP.",
+    "effect": { "healSquadRatio": 0.10 }
+  },
+  {
+    "id": "tr_mnd_04",
+    "name": "Scribe's Poultice",
+    "archetypeTag": "Mender",
+    "rarity": "rare",
+    "trigger": "on_synergy_cast",
+    "description": "Casting a Synergy Skill heals all squad members for 12% HP and clears debuffs.",
+    "effect": { "healSquadRatio": 0.12, "cleanseStatuses": true }
+  },
+  {
+    "id": "tr_mnd_05",
+    "name": "Pristine Balm",
+    "archetypeTag": "Mender",
+    "rarity": "rare",
+    "trigger": "on_clean_word",
+    "description": "Every 4th clean word in battle cleanses 5% Ink Blot from the whole squad.",
+    "effect": { "everyCleanWords": 4, "cleanseSquadBlotRatio": 0.05 }
+  },
+  {
+    "id": "tr_mnd_06",
+    "name": "Rebirth Feather",
+    "archetypeTag": "Mender",
+    "rarity": "mythic",
+    "trigger": "on_take_damage",
+    "description": "Once per battle, prevent a fatal blow on any ally, restoring them to 35% HP with clean Ink.",
+    "effect": { "preventLethalOnce": true, "reviveHpRatio": 0.35 }
+  }
+]

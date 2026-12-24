@@ -1,24 +1,96 @@
-import type {
-  BiomeId,
-  BiomeSpawnEntry,
-  ModBundle,
-  MonsterDefinition,
-  PartyMonster,
-  PlayerSaveData,
-  PlayerSettings,
-  WordPack,
+import {
+  DEFAULT_PLAYER_APPEARANCE,
+  type ArchetypeTag,
+  type BiomeId,
+  type BiomeSpawnEntry,
+  type CatchMode,
+  type EarnedSealRecord,
+  type KeycapRelicDef,
+  type ModBundle,
+  type MonsterDefinition,
+  type PartyMonster,
+  type PassiveTraitDef,
+  type PlayerAppearanceState,
+  type PlayerSaveData,
+  type PlayerSettings,
+  type RunSnapshot,
+  type ScreenShakeLevel,
+  type ScribeClassId,
+  type WordPack,
+  type WorthinessProgress,
 } from '../types';
 
+import {
+  createDefaultEconomyState,
+  normalizeEconomyState,
+} from '../economy/economyEngine';
+
 const DB_NAME = 'glyphkin_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_SAVES = 'saves';
 const STORE_MODS = 'mods';
+const STORE_RUNS = 'runs';
 const SAVE_KEY = 'primary_save';
 const MODS_KEY = 'active_mods';
-const LS_SAVE_FALLBACK = 'glyphkin_save_v1_fallback';
-const LS_MODS_FALLBACK = 'glyphkin_mods_v1_fallback';
+const ACTIVE_RUN_KEY = 'active_run_snapshot';
+const LS_SAVE_FALLBACK = 'glyphkin_save_v2_fallback';
+const LS_SAVE_V1_FALLBACK = 'glyphkin_save_v1_fallback';
+const LS_MODS_FALLBACK = 'glyphkin_mods_v2_fallback';
 
-export const CURRENT_SAVE_VERSION = 1;
+export const CURRENT_SAVE_VERSION = 3;
+const EXTERIOR_SCALE_UPGRADE = 1.5;
+
+export const WORTHINESS_THRESHOLDS = [0, 100, 260, 500, 850] as const;
+
+export function computeWorthinessRank(xp: number): 1 | 2 | 3 | 4 | 5 {
+  if (xp >= WORTHINESS_THRESHOLDS[4]) return 5;
+  if (xp >= WORTHINESS_THRESHOLDS[3]) return 4;
+  if (xp >= WORTHINESS_THRESHOLDS[2]) return 3;
+  if (xp >= WORTHINESS_THRESHOLDS[1]) return 2;
+  return 1;
+}
+
+export function createDefaultWorthiness(
+  speciesId: string,
+  tags: ArchetypeTag[] = []
+): WorthinessProgress {
+  return {
+    speciesId,
+    xp: 0,
+    rank: 1,
+    unlockedTraitTags: [...tags],
+    shiftedUnlocked: false,
+    runsCompleted: 0,
+  };
+}
+
+export function normalizeCatchMode(raw: unknown): CatchMode {
+  if (raw === 'relaxed' || raw === 'hard' || raw === 'chance') return raw;
+  return 'chance';
+}
+
+export function normalizeScreenShake(raw: unknown): ScreenShakeLevel {
+  if (raw === 'full' || raw === 'subtle' || raw === 'off') return raw;
+  return 'subtle';
+}
+
+export function normalizePlayerAppearance(
+  raw: Partial<PlayerAppearanceState> | undefined | null,
+  fallbackName?: string
+): PlayerAppearanceState {
+  const style = raw?.style === 'girl' ? 'girl' : 'boy';
+  const presetId =
+    typeof raw?.presetId === 'string' && raw.presetId.trim().length > 0
+      ? raw.presetId.trim()
+      : style === 'girl'
+        ? 'girl_meadow'
+        : DEFAULT_PLAYER_APPEARANCE.presetId;
+  const playerName =
+    typeof raw?.playerName === 'string' && raw.playerName.trim().length > 0
+      ? raw.playerName.trim().slice(0, 18)
+      : fallbackName?.trim() || DEFAULT_PLAYER_APPEARANCE.playerName;
+  return { style, presetId, playerName };
+}
 
 export function createDefaultSettings(): PlayerSettings {
   return {
@@ -26,6 +98,8 @@ export function createDefaultSettings(): PlayerSettings {
     veteranMode: false,
     adaptiveTempo: true,
     tempoScale: 1.0,
+    catchMode: 'chance',
+    screenShake: 'subtle',
     muted: false,
     masterVolume: 0.75,
   };
@@ -33,11 +107,13 @@ export function createDefaultSettings(): PlayerSettings {
 
 export function createDefaultModBundle(): ModBundle {
   return {
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     wordPacks: {},
     monsters: [],
     biomeTables: {},
+    traits: [],
+    relics: [],
   };
 }
 
@@ -48,9 +124,20 @@ export function computeMaxHpForSave(baseHp: number, level: number): number {
 export function createPartyMonster(
   def: MonsterDefinition,
   level: number,
-  options?: { pristineBond?: boolean; caughtBiome?: BiomeId }
+  options?: {
+    pristineBond?: boolean;
+    caughtBiome?: BiomeId;
+    shifted?: boolean;
+    worthinessRank?: 1 | 2 | 3 | 4 | 5;
+    traitIds?: string[];
+  }
 ): PartyMonster {
   const maxHp = computeMaxHpForSave(def.baseStats.hp, level);
+  const initialTraits = options?.traitIds
+    ? [...options.traitIds]
+    : options?.pristineBond && def.pristineTrait
+      ? [def.pristineTrait]
+      : [];
   return {
     uid: `${def.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     monsterId: def.id,
@@ -58,7 +145,12 @@ export function createPartyMonster(
     xp: 0,
     currentHp: maxHp,
     maxHp,
+    inkBlotHp: 0,
     pristineBond: options?.pristineBond ?? false,
+    shifted: options?.shifted ?? false,
+    worthinessRank: options?.worthinessRank ?? 1,
+    traitIds: initialTraits,
+    stickerByMoveId: {},
     caughtBiome: options?.caughtBiome ?? 'HomeRowMeadows',
     caughtAt: Date.now(),
     moves: def.moves.slice(0, 4),
@@ -67,12 +159,54 @@ export function createPartyMonster(
 
 export function createNewSave(
   starter: MonsterDefinition,
-  options?: { playerName?: string; cozyMode?: boolean; adaptiveTempo?: boolean }
+  options?: {
+    playerName?: string;
+    playerAppearance?: Partial<PlayerAppearanceState>;
+    cozyMode?: boolean;
+    adaptiveTempo?: boolean;
+    catchMode?: CatchMode;
+    scribeClass?: ScribeClassId;
+    extraStarters?: MonsterDefinition[];
+  }
 ): PlayerSaveData {
   const starterMonster = createPartyMonster(starter, 5, {
     pristineBond: false,
     caughtBiome: 'HomeRowMeadows',
   });
+  const party: PartyMonster[] = [starterMonster];
+  const lexidex: PlayerSaveData['lexidex'] = {
+    [starter.id]: {
+      seen: true,
+      caught: true,
+      pristine: false,
+      caughtCount: 1,
+    },
+  };
+  const soulMementos = new Set<string>([starter.id]);
+  const worthinessBySpecies: Record<string, WorthinessProgress> = {
+    [starter.id]: createDefaultWorthiness(starter.id, starter.archetypeTags ?? []),
+  };
+
+  if (options?.extraStarters) {
+    for (const extra of options.extraStarters) {
+      if (party.length >= 3 || extra.id === starter.id) continue;
+      party.push(
+        createPartyMonster(extra, 5, {
+          pristineBond: false,
+          caughtBiome: 'HomeRowMeadows',
+        })
+      );
+      lexidex[extra.id] = {
+        seen: true,
+        caught: true,
+        pristine: false,
+        caughtCount: 1,
+      };
+      soulMementos.add(extra.id);
+      worthinessBySpecies[extra.id] = createDefaultWorthiness(extra.id, extra.archetypeTags ?? []);
+    }
+  }
+
   const now = Date.now();
   return {
     version: CURRENT_SAVE_VERSION,
@@ -80,16 +214,9 @@ export function createNewSave(
     updatedAt: now,
     playerName: options?.playerName?.trim() || 'Scribe',
     starterId: starter.id,
-    party: [starterMonster],
+    party,
     box: [],
-    lexidex: {
-      [starter.id]: {
-        seen: true,
-        caught: true,
-        pristine: false,
-        caughtCount: 1,
-      },
-    },
+    lexidex,
     stats: {
       battlesWon: 0,
       battlesFought: 0,
@@ -101,22 +228,38 @@ export function createNewSave(
       accuracyStreak95: 0,
       totalWordsTyped: 0,
       cleanWordStreak: 0,
+      staggersTriggered: 0,
+      runsCompleted: 0,
     },
     flags: {
       homeRowSeal: false,
       introSeen: true,
       tutorialSeen: false,
+      biomeSeals: {},
     },
     settings: {
       ...createDefaultSettings(),
       cozyMode: options?.cozyMode ?? false,
       adaptiveTempo: options?.adaptiveTempo ?? true,
+      catchMode: normalizeCatchMode(options?.catchMode),
     },
     playerPosition: {
       biome: 'HomeRowMeadows',
-      x: 420,
-      y: 430,
+      x: 885,
+      y: 720,
     },
+    worthinessBySpecies,
+    soulMementos: Array.from(soulMementos),
+    activeRunSnapshot: null,
+    sanctuaryUpgrades: {},
+    inkShards: 30,
+    activeScribeClass: options?.scribeClass ?? 'ember_cantor',
+    unlockedClasses: ['ember_cantor', 'tide_weaver', 'chrono_typist', 'bastion_scribe'],
+    unlockedActs: [1, 2, 3, 4, 5, 6],
+    earnedSeals: {},
+    defeatedTrainers: [],
+    playerAppearance: normalizePlayerAppearance(options?.playerAppearance, options?.playerName),
+    economy: createDefaultEconomyState(),
   };
 }
 
@@ -138,6 +281,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_MODS)) {
         db.createObjectStore(STORE_MODS);
+      }
+      if (!db.objectStoreNames.contains(STORE_RUNS)) {
+        db.createObjectStore(STORE_RUNS);
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -204,7 +350,13 @@ export class SaveStore {
     try {
       const data = await idbGet<PlayerSaveData>(STORE_SAVES, SAVE_KEY);
       if (data) {
-        this.cachedSave = this.migrateSave(data);
+        const migrated = this.migrateSave(data);
+        // Also hydrate dedicated runs store if activeRunSnapshot was persisted separately
+        if (!migrated.activeRunSnapshot) {
+          const runSnap = await idbGet<RunSnapshot>(STORE_RUNS, ACTIVE_RUN_KEY).catch(() => null);
+          if (runSnap) migrated.activeRunSnapshot = runSnap;
+        }
+        this.cachedSave = migrated;
         return this.cachedSave;
       }
     } catch {
@@ -212,7 +364,9 @@ export class SaveStore {
     }
     try {
       if (typeof globalThis.localStorage !== 'undefined') {
-        const raw = globalThis.localStorage.getItem(LS_SAVE_FALLBACK);
+        const raw =
+          globalThis.localStorage.getItem(LS_SAVE_FALLBACK) ??
+          globalThis.localStorage.getItem(LS_SAVE_V1_FALLBACK);
         if (raw) {
           this.cachedSave = this.migrateSave(JSON.parse(raw) as PlayerSaveData);
           return this.cachedSave;
@@ -229,10 +383,16 @@ export class SaveStore {
   }
 
   async save(data: PlayerSaveData): Promise<void> {
+    data.version = CURRENT_SAVE_VERSION;
     data.updatedAt = Date.now();
     this.cachedSave = data;
     try {
       await idbPut(STORE_SAVES, SAVE_KEY, data);
+      if (data.activeRunSnapshot) {
+        await idbPut(STORE_RUNS, ACTIVE_RUN_KEY, data.activeRunSnapshot);
+      } else {
+        await idbDelete(STORE_RUNS, ACTIVE_RUN_KEY);
+      }
     } catch {
       // Fallback
     }
@@ -245,16 +405,35 @@ export class SaveStore {
     }
   }
 
+  async saveActiveRunSnapshot(run: RunSnapshot | null): Promise<void> {
+    if (this.cachedSave) {
+      this.cachedSave.activeRunSnapshot = run;
+      await this.save(this.cachedSave);
+      return;
+    }
+    try {
+      if (run) {
+        await idbPut(STORE_RUNS, ACTIVE_RUN_KEY, run);
+      } else {
+        await idbDelete(STORE_RUNS, ACTIVE_RUN_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
   async clearSave(): Promise<void> {
     this.cachedSave = null;
     try {
       await idbDelete(STORE_SAVES, SAVE_KEY);
+      await idbDelete(STORE_RUNS, ACTIVE_RUN_KEY);
     } catch {
       // Ignore
     }
     try {
       if (typeof globalThis.localStorage !== 'undefined') {
         globalThis.localStorage.removeItem(LS_SAVE_FALLBACK);
+        globalThis.localStorage.removeItem(LS_SAVE_V1_FALLBACK);
       }
     } catch {
       // Ignore
@@ -266,11 +445,13 @@ export class SaveStore {
       const data = await idbGet<ModBundle>(STORE_MODS, MODS_KEY);
       if (data) {
         this.cachedMods = {
-          version: data.version ?? 1,
+          version: data.version ?? 2,
           exportedAt: data.exportedAt ?? Date.now(),
           wordPacks: data.wordPacks ?? {},
           monsters: Array.isArray(data.monsters) ? data.monsters : [],
           biomeTables: data.biomeTables ?? {},
+          traits: Array.isArray(data.traits) ? data.traits : [],
+          relics: Array.isArray(data.relics) ? data.relics : [],
         };
         return this.cachedMods;
       }
@@ -296,6 +477,7 @@ export class SaveStore {
   }
 
   async saveMods(mods: ModBundle): Promise<void> {
+    mods.version = 2;
     mods.exportedAt = Date.now();
     this.cachedMods = mods;
     try {
@@ -338,6 +520,28 @@ export class SaveStore {
     return mods;
   }
 
+  async upsertModTrait(trait: PassiveTraitDef): Promise<ModBundle> {
+    const mods = await this.loadMods();
+    const list = Array.isArray(mods.traits) ? [...mods.traits] : [];
+    const idx = list.findIndex((t) => t.id === trait.id);
+    if (idx >= 0) list[idx] = trait;
+    else list.push(trait);
+    mods.traits = list;
+    await this.saveMods(mods);
+    return mods;
+  }
+
+  async upsertModRelic(relic: KeycapRelicDef): Promise<ModBundle> {
+    const mods = await this.loadMods();
+    const list = Array.isArray(mods.relics) ? [...mods.relics] : [];
+    const idx = list.findIndex((r) => r.id === relic.id);
+    if (idx >= 0) list[idx] = relic;
+    else list.push(relic);
+    mods.relics = list;
+    await this.saveMods(mods);
+    return mods;
+  }
+
   async exportSaveJson(): Promise<string> {
     const save = (await this.loadSave()) ?? this.cachedSave;
     const mods = await this.loadMods();
@@ -371,11 +575,13 @@ export class SaveStore {
 
     if (parsed.mods) {
       await this.saveMods({
-        version: parsed.mods.version ?? 1,
+        version: parsed.mods.version ?? 2,
         exportedAt: Date.now(),
         wordPacks: parsed.mods.wordPacks ?? {},
         monsters: Array.isArray(parsed.mods.monsters) ? parsed.mods.monsters : [],
         biomeTables: parsed.mods.biomeTables ?? {},
+        traits: Array.isArray(parsed.mods.traits) ? parsed.mods.traits : [],
+        relics: Array.isArray(parsed.mods.relics) ? parsed.mods.relics : [],
       });
     }
 
@@ -391,7 +597,6 @@ export class SaveStore {
     const clampedWpm = Math.max(10, Math.min(90, wordWpm));
     const history = [...save.stats.wpmHistory, clampedWpm].slice(-10);
     save.stats.wpmHistory = history;
-    // Exponential moving average over last 10 words (alpha = 2 / (10 + 1))
     const alpha = 2 / 11;
     save.stats.rollingWpm = Math.max(
       10,
@@ -412,7 +617,6 @@ export class SaveStore {
       save.stats.keyErrors[k] = (save.stats.keyErrors[k] ?? 0) + 1;
     }
 
-    // Recompute normalized weakKeys error rate 0..1
     const nextWeak: Record<string, number> = {};
     for (const [k, attempts] of Object.entries(save.stats.keyAttempts)) {
       const errs = save.stats.keyErrors[k] ?? 0;
@@ -421,6 +625,32 @@ export class SaveStore {
       }
     }
     save.stats.weakKeys = nextWeak;
+  }
+
+  awardWorthinessXp(
+    save: PlayerSaveData,
+    speciesId: string,
+    xpGain: number,
+    defaultTags: ArchetypeTag[] = []
+  ): { progress: WorthinessProgress; rankedUp: boolean; previousRank: number } {
+    if (!save.worthinessBySpecies) {
+      save.worthinessBySpecies = {};
+    }
+    const existing =
+      save.worthinessBySpecies[speciesId] ?? createDefaultWorthiness(speciesId, defaultTags);
+    const previousRank = existing.rank;
+    existing.xp = Math.max(0, existing.xp + Math.floor(xpGain));
+    const nextRank = computeWorthinessRank(existing.xp);
+    existing.rank = nextRank;
+    if (nextRank >= 3) {
+      existing.shiftedUnlocked = true;
+    }
+    save.worthinessBySpecies[speciesId] = existing;
+    return {
+      progress: existing,
+      rankedUp: nextRank > previousRank,
+      previousRank,
+    };
   }
 
   registerLexidexSeen(save: PlayerSaveData, monsterId: string): void {
@@ -445,6 +675,14 @@ export class SaveStore {
       caughtCount: (prev?.caughtCount ?? 0) + 1,
     };
 
+    // Permanently unlock Soul Memento for Soul Draft Pedestal
+    if (!Array.isArray(save.soulMementos)) {
+      save.soulMementos = [];
+    }
+    if (!save.soulMementos.includes(monster.monsterId)) {
+      save.soulMementos.push(monster.monsterId);
+    }
+
     if (save.party.length < 3) {
       save.party.push(monster);
       return { addedTo: 'party', isNewDiscovery };
@@ -458,16 +696,156 @@ export class SaveStore {
     return Object.values(save.lexidex).filter((e) => e.caught).length;
   }
 
-  private migrateSave(raw: PlayerSaveData): PlayerSaveData {
+  recordEarnedSeal(
+    save: PlayerSaveData,
+    entry: Omit<EarnedSealRecord, 'earnedAt'> & { earnedAt?: number }
+  ): { isNewSeal: boolean; record: EarnedSealRecord } {
+    if (!save.earnedSeals) save.earnedSeals = {};
+    if (!save.flags.biomeSeals) save.flags.biomeSeals = {};
+    const prev = save.earnedSeals[entry.biome];
+    const isNewSeal = !prev && !save.flags.biomeSeals[entry.biome];
+    const record: EarnedSealRecord = {
+      biome: entry.biome,
+      sealName: entry.sealName,
+      sealGlyph: entry.sealGlyph,
+      earnedAt: prev?.earnedAt ?? entry.earnedAt ?? Date.now(),
+      bestWpm: Math.max(prev?.bestWpm ?? 0, Math.round(entry.bestWpm)),
+      accuracy: Math.max(prev?.accuracy ?? 0, Math.round(entry.accuracy)),
+      squadIds: entry.squadIds.slice(0, 3),
+    };
+    save.earnedSeals[entry.biome] = record;
+    save.flags.biomeSeals[entry.biome] = true;
+    if (entry.biome === 'HomeRowMeadows') {
+      save.flags.homeRowSeal = true;
+    }
+    return { isNewSeal, record };
+  }
+
+  recordTrainerDefeated(save: PlayerSaveData, trainerId: string): boolean {
+    if (!Array.isArray(save.defeatedTrainers)) {
+      save.defeatedTrainers = [];
+    }
+    if (!save.defeatedTrainers.includes(trainerId)) {
+      save.defeatedTrainers.push(trainerId);
+      return true;
+    }
+    return false;
+  }
+
+  migrateSave(
+    raw: Partial<Omit<PlayerSaveData, 'settings'>> & { settings?: Partial<PlayerSettings> }
+  ): PlayerSaveData {
+    const party = Array.isArray(raw.party)
+      ? raw.party.map((m) => ({
+          ...m,
+          inkBlotHp: typeof m.inkBlotHp === 'number' ? m.inkBlotHp : 0,
+          traitIds: Array.isArray(m.traitIds) ? m.traitIds : [],
+          stickerByMoveId: m.stickerByMoveId ?? {},
+          worthinessRank: m.worthinessRank ?? 1,
+        }))
+      : [];
+    const box = Array.isArray(raw.box)
+      ? raw.box.map((m) => ({
+          ...m,
+          inkBlotHp: typeof m.inkBlotHp === 'number' ? m.inkBlotHp : 0,
+          traitIds: Array.isArray(m.traitIds) ? m.traitIds : [],
+          stickerByMoveId: m.stickerByMoveId ?? {},
+          worthinessRank: m.worthinessRank ?? 1,
+        }))
+      : [];
+    const lexidex = raw.lexidex ?? {};
+
+    // Derive soulMementos only from persisted mementos, caught lexidex entries, party/box, and starterId
+    const starterId = raw.starterId ?? party[0]?.monsterId ?? 'gk_001';
+    const mementos = new Set<string>();
+    if (Array.isArray(raw.soulMementos)) {
+      for (const id of raw.soulMementos) {
+        if (id) mementos.add(id);
+      }
+    }
+    for (const [id, entry] of Object.entries(lexidex)) {
+      if (entry.caught) mementos.add(id);
+    }
+    for (const m of [...party, ...box]) {
+      if (m.monsterId) mementos.add(m.monsterId);
+    }
+    if (starterId) {
+      mementos.add(starterId);
+    }
+
+    const worthinessBySpecies: Record<string, WorthinessProgress> = {
+      ...(raw.worthinessBySpecies ?? {}),
+    };
+    for (const m of [...party, ...box]) {
+      if (!worthinessBySpecies[m.monsterId]) {
+        worthinessBySpecies[m.monsterId] = createDefaultWorthiness(m.monsterId);
+      }
+    }
+
+    const prevVersion = typeof raw.version === 'number' ? raw.version : 1;
+    const rawPos = raw.playerPosition ?? {
+      biome: 'HomeRowMeadows' as BiomeId,
+      x: 590,
+      y: 480,
+    };
+    // Seamlessly upgrade v1/v2 saves (1600x900) into v3 Pokémon-scale outdoor coordinates (2400x1350)!
+    const upgradedPos =
+      prevVersion < 3
+        ? {
+            biome: rawPos.biome,
+            x: Math.round(rawPos.x * EXTERIOR_SCALE_UPGRADE),
+            y: Math.round(rawPos.y * EXTERIOR_SCALE_UPGRADE),
+          }
+        : rawPos;
+
+    // Backfill visitedMaps for existing players who already earned Gym Seals or unlocked towns
+    const mergedBiomeSeals: Partial<Record<BiomeId, boolean>> = {
+      ...(raw.flags?.biomeSeals ?? {}),
+      ...(raw.flags?.homeRowSeal ? { HomeRowMeadows: true } : {}),
+    };
+    const rawFlagsRec = (raw.flags ?? {}) as Record<string, unknown>;
+    const visitedSet = new Set<string>(['HomeRowMeadows']);
+    if (Array.isArray(rawFlagsRec.visitedMaps)) {
+      for (const m of rawFlagsRec.visitedMaps) {
+        if (typeof m === 'string') visitedSet.add(m);
+      }
+    }
+    if (rawPos.biome) visitedSet.add(rawPos.biome);
+    if (typeof rawFlagsRec.currentMapId === 'string') visitedSet.add(rawFlagsRec.currentMapId);
+    if (mergedBiomeSeals.HomeRowMeadows) {
+      visitedSet.add('Route1_WhisperingPath');
+      visitedSet.add('Town_Millbrook');
+    }
+    if (mergedBiomeSeals.CanopyReach) {
+      visitedSet.add('CanopyReach');
+      visitedSet.add('Town_Sunbough');
+    }
+    if (mergedBiomeSeals.SunkenCaverns) {
+      visitedSet.add('SunkenCaverns');
+      visitedSet.add('Town_LanternHollow');
+    }
+    if (mergedBiomeSeals.TwinPeakCitadel) {
+      visitedSet.add('TwinPeakCitadel');
+      visitedSet.add('Town_Snowcrest');
+    }
+    if (mergedBiomeSeals.ClockworkFoundry) {
+      visitedSet.add('ClockworkFoundry');
+      visitedSet.add('Town_Steamport');
+    }
+    if (mergedBiomeSeals.InkwellAbyss) {
+      visitedSet.add('InkwellAbyss');
+      visitedSet.add('Town_Starwatch');
+    }
+
     return {
       version: CURRENT_SAVE_VERSION,
       createdAt: raw.createdAt ?? Date.now(),
       updatedAt: raw.updatedAt ?? Date.now(),
       playerName: raw.playerName ?? 'Scribe',
-      starterId: raw.starterId ?? 'gk_001',
-      party: Array.isArray(raw.party) ? raw.party : [],
-      box: Array.isArray(raw.box) ? raw.box : [],
-      lexidex: raw.lexidex ?? {},
+      starterId,
+      party,
+      box,
+      lexidex,
       stats: {
         battlesWon: raw.stats?.battlesWon ?? 0,
         battlesFought: raw.stats?.battlesFought ?? 0,
@@ -479,22 +857,59 @@ export class SaveStore {
         accuracyStreak95: raw.stats?.accuracyStreak95 ?? 0,
         totalWordsTyped: raw.stats?.totalWordsTyped ?? 0,
         cleanWordStreak: raw.stats?.cleanWordStreak ?? 0,
+        staggersTriggered: raw.stats?.staggersTriggered ?? 0,
+        runsCompleted: raw.stats?.runsCompleted ?? 0,
       },
       flags: {
+        ...(raw.flags ?? {}),
         homeRowSeal: Boolean(raw.flags?.homeRowSeal),
         introSeen: Boolean(raw.flags?.introSeen ?? true),
         tutorialSeen: Boolean(raw.flags?.tutorialSeen),
-      },
+        biomeSeals: mergedBiomeSeals,
+        visitedMaps: Array.from(visitedSet),
+      } as PlayerSaveData['flags'],
       settings: {
         ...createDefaultSettings(),
         ...(raw.settings ?? {}),
+        catchMode: normalizeCatchMode(raw.settings?.catchMode),
+        screenShake: normalizeScreenShake(raw.settings?.screenShake),
       },
-      playerPosition: raw.playerPosition ?? {
-        biome: 'HomeRowMeadows',
-        x: 420,
-        y: 430,
-      },
+      playerPosition: upgradedPos,
+      worthinessBySpecies,
+      soulMementos: Array.from(mementos),
+      activeRunSnapshot: raw.activeRunSnapshot ?? null,
+      sanctuaryUpgrades: { ...(raw.sanctuaryUpgrades ?? {}) },
+      inkShards: typeof raw.inkShards === 'number' ? raw.inkShards : 30,
+      activeScribeClass: raw.activeScribeClass ?? 'ember_cantor',
+      unlockedClasses: Array.isArray(raw.unlockedClasses) && raw.unlockedClasses.length > 0
+        ? raw.unlockedClasses
+        : ['ember_cantor', 'tide_weaver', 'chrono_typist', 'bastion_scribe'],
+      unlockedActs: Array.isArray(raw.unlockedActs) && raw.unlockedActs.length > 0
+        ? raw.unlockedActs
+        : [1, 2, 3, 4, 5, 6],
+      earnedSeals: { ...(raw.earnedSeals ?? {}) },
+      defeatedTrainers: Array.isArray(raw.defeatedTrainers) ? [...raw.defeatedTrainers] : [],
+      playerAppearance: normalizePlayerAppearance(raw.playerAppearance, raw.playerName),
+      economy: normalizeEconomyState(raw.economy),
     };
+  }
+
+  setPlayerAppearance(
+    save: PlayerSaveData,
+    update: Partial<PlayerAppearanceState>
+  ): PlayerAppearanceState {
+    const next = normalizePlayerAppearance(
+      {
+        ...(save.playerAppearance ?? DEFAULT_PLAYER_APPEARANCE),
+        ...update,
+      },
+      update.playerName ?? save.playerName
+    );
+    save.playerAppearance = next;
+    if (update.playerName && update.playerName.trim().length > 0) {
+      save.playerName = next.playerName;
+    }
+    return next;
   }
 }
 

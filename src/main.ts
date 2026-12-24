@@ -10,9 +10,31 @@ import { initGlyphkinApi } from './api/glyphkinApi';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { OverworldScene } from './scenes/OverworldScene';
+import { TrailMapScene } from './scenes/TrailMapScene';
 import { BattleScene } from './scenes/BattleScene';
 
+const VALID_VISUAL_THEMES = new Set(['obsidian', 'toybox', 'fieldcraft', 'maker']);
+
+function applyVisualThemeFromQuery(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  try {
+    const search = window.location?.search;
+    if (!search) return;
+    const raw = new URLSearchParams(search).get('visualTheme');
+    if (!raw) return;
+    const theme = raw.trim().toLowerCase();
+    if (VALID_VISUAL_THEMES.has(theme)) {
+      document.documentElement.dataset.visualTheme = theme;
+    }
+  } catch {
+    // Ignore invalid query string gracefully
+  }
+}
+
 async function bootstrap(): Promise<void> {
+  // 0. Apply optional host visual theme token override (?visualTheme=obsidian|toybox|fieldcraft|maker)
+  applyVisualThemeFromQuery();
+
   // 1. Initialize standalone Host Event Bus and Open MCP Content/Coaching API
   initHostBus();
   initGlyphkinApi();
@@ -53,7 +75,7 @@ async function bootstrap(): Promise<void> {
       width: 1280,
       height: 800,
     },
-    scene: [BootScene, TitleScene, OverworldScene, BattleScene],
+    scene: [BootScene, TitleScene, OverworldScene, TrailMapScene, BattleScene],
   };
 
   const game = new Phaser.Game(config);

@@ -1,0 +1,398 @@
+{
+  "relics": [
+    {
+      "id": "rel_brass_homerow",
+      "name": "Brass Home-Row Caps",
+      "slot": "keycap",
+      "rarity": "common",
+      "costDrops": 45,
+      "trigger": "on_word_complete",
+      "description": "Words using only home-row letters deal +18% bonus damage.",
+      "effect": { "homeRowBonusMult": 1.18 }
+    },
+    {
+      "id": "rel_oring_dampeners",
+      "name": "O-Ring Dampeners",
+      "slot": "switch",
+      "rarity": "common",
+      "costDrops": 40,
+      "trigger": "on_take_damage",
+      "description": "Reduces incoming Ink Blot corruption by 30% across the entire squad.",
+      "effect": { "inkBlotResistRatio": 0.30 }
+    },
+    {
+      "id": "rel_lubed_linears",
+      "name": "Lubed Linear Switches",
+      "slot": "switch",
+      "rarity": "common",
+      "costDrops": 50,
+      "trigger": "on_clean_word",
+      "description": "0-typo words generate +8% extra Flow.",
+      "effect": { "cleanFlowBonus": 8 }
+    },
+    {
+      "id": "rel_split_spacebar",
+      "name": "Split Spacebar",
+      "slot": "keycap",
+      "rarity": "rare",
+      "costDrops": 70,
+      "trigger": "on_lead_swap",
+      "description": "Cycling Lead with Tab heals the incoming Lead for 6% HP and grants +1 Wild Aether (once per 2 words).",
+      "effect": { "swapHealRatio": 0.06, "swapWildAether": 1 }
+    },
+    {
+      "id": "rel_artisan_esc",
+      "name": "Artisan Esc Cap",
+      "slot": "artisan",
+      "rarity": "common",
+      "costDrops": 45,
+      "trigger": "on_parry",
+      "description": "Parry windows last +0.6s longer and perfect Parries cleanse +3% extra Ink Blot.",
+      "effect": { "parryWindowBonusSec": 0.6, "cleanseBlotRatio": 0.03 }
+    },
+    {
+      "id": "rel_coiled_aviator",
+      "name": "Coiled Aviator Cable",
+      "slot": "cable",
+      "rarity": "rare",
+      "costDrops": 75,
+      "trigger": "on_battle_start",
+      "description": "Begin every battle with +2 Wild Aether in the shared pool.",
+      "effect": { "startWildAether": 2 }
+    },
+    {
+      "id": "rel_hotswap_pcb",
+      "name": "Hot-Swap PCB",
+      "slot": "pcb",
+      "rarity": "rare",
+      "costDrops": 65,
+      "trigger": "passive",
+      "description": "Grants +1 extra Trait Draft Reroll per Act and +10% Worthiness XP.",
+      "effect": { "extraRerolls": 1, "worthinessXpMult": 1.10 }
+    },
+    {
+      "id": "rel_tactile_bumps",
+      "name": "F & J Homing Bars",
+      "slot": "keycap",
+      "rarity": "common",
+      "costDrops": 40,
+      "trigger": "on_word_complete",
+      "description": "Words containing 'f' or 'j' deal +1 extra Poise damage.",
+      "effect": { "containsChars": "fj", "bonusPoise": 1 }
+    },
+    {
+      "id": "rel_pbt_doubleshot",
+      "name": "PBT Double-Shot Set",
+      "slot": "keycap",
+      "rarity": "common",
+      "costDrops": 50,
+      "trigger": "on_clean_word",
+      "description": "First typo on any word is forgiven once per battle (preserves 0-typo CleanMult).",
+      "effect": { "forgiveFirstTypoPerBattle": 1 }
+    },
+    {
+      "id": "rel_clicky_jade",
+      "name": "Clicky Jade Switches",
+      "slot": "switch",
+      "rarity": "rare",
+      "costDrops": 65,
+      "trigger": "on_poise_crack",
+      "description": "Cracking enemy Poise deals 6 bonus damage to all enemies.",
+      "effect": { "poiseCrackAoeDamage": 6 }
+    },
+    {
+      "id": "rel_gold_stabilizer",
+      "name": "Gold-Plated Stabilizer",
+      "slot": "pcb",
+      "rarity": "common",
+      "costDrops": 50,
+      "trigger": "on_word_complete",
+      "description": "Long words (6+ letters) deal +15% damage and +1 Poise.",
+      "effect": { "minWordLength": 6, "damageMult": 1.15, "bonusPoise": 1 }
+    },
+    {
+      "id": "rel_amber_wristrest",
+      "name": "Walnut Wrist Rest",
+      "slot": "artisan",
+      "rarity": "common",
+      "costDrops": 45,
+      "trigger": "on_battle_start",
+      "description": "Restore 10% HP to all living squad members after every victory.",
+      "effect": { "postBattleHealRatio": 0.10 }
+    },
+    {
+      "id": "rel_gasket_mount",
+      "name": "Gasket-Mount Case",
+      "slot": "pcb",
+      "rarity": "rare",
+      "costDrops": 70,
+      "trigger": "on_take_damage",
+      "description": "Reduces all incoming unparried enemy damage by 18%.",
+      "effect": { "damageReductionRatio": 0.18 }
+    },
+    {
+      "id": "rel_copper_plate",
+      "name": "Brushed Copper Plate",
+      "slot": "pcb",
+      "rarity": "rare",
+      "costDrops": 75,
+      "trigger": "on_synergy_cast",
+      "description": "Synergy Skills cost 1 fewer Aether pip (minimum 2).",
+      "effect": { "synergyCostReduction": 1 }
+    },
+    {
+      "id": "rel_shift_prism",
+      "name": "Prismatic Shift Cap",
+      "slot": "keycap",
+      "rarity": "common",
+      "costDrops": 50,
+      "trigger": "on_word_complete",
+      "description": "Capitalized or symbol words grant +1 Wild Aether and +20% damage.",
+      "effect": { "shiftSymbolBonusMult": 1.20, "shiftSymbolWildAether": 1 }
+    },
+    {
+      "id": "rel_soul_prism_lens",
+      "name": "Soul-Binding Prism",
+      "slot": "artisan",
+      "rarity": "common",
+      "costDrops": 45,
+      "trigger": "passive",
+      "description": "Raises Soul-Bind catch threshold by +10% HP (40% normal / 50% Staggered).",
+      "effect": { "catchThresholdBonus": 0.10 }
+    },
+    {
+      "id": "rel_braided_usb",
+      "name": "Braided Sync Cord",
+      "slot": "cable",
+      "rarity": "common",
+      "costDrops": 50,
+      "trigger": "on_synergy_cast",
+      "description": "Synergy Skills grant +20% Flow and heal both casters for 6% HP.",
+      "effect": { "flowBonus": 20, "healCastersRatio": 0.06 }
+    },
+    {
+      "id": "rel_rotary_knob",
+      "name": "Brass Rotary Encoder",
+      "slot": "artisan",
+      "rarity": "epic",
+      "costDrops": 95,
+      "trigger": "on_stagger_break",
+      "description": "Stagger Break lasts +1.5s longer and immediately resets Flow to 100%.",
+      "effect": { "extendStaggerSec": 1.5, "setFlowFull": true }
+    },
+    {
+      "id": "rel_silent_tactile",
+      "name": "Silent Tactile Boba",
+      "slot": "switch",
+      "rarity": "rare",
+      "costDrops": 65,
+      "trigger": "on_parry",
+      "description": "Every Perfect Parry pushes all enemy attack bars back by 1.2s.",
+      "effect": { "parryDelayAllSec": 1.2 }
+    },
+    {
+      "id": "rel_ink_reservoir",
+      "name": "Calligrapher's Ink Bottle",
+      "slot": "artisan",
+      "rarity": "common",
+      "costDrops": 45,
+      "trigger": "passive",
+      "description": "Earn +35% more Ink Drops from Wild Packs, Alphas, and Bosses.",
+      "effect": { "inkDropsMult": 1.35 }
+    },
+    {
+      "id": "rel_macro_pad",
+      "name": "4-Key Macro Pad",
+      "slot": "pcb",
+      "rarity": "epic",
+      "costDrops": 90,
+      "trigger": "on_word_complete",
+      "description": "Every 4th typed word fires a free Neutral pulse for 15 damage and 1 Poise.",
+      "effect": { "everyWords": 4, "pulseDamage": 15, "pulsePoise": 1 }
+    },
+    {
+      "id": "rel_poron_foam",
+      "name": "Poron Case Foam",
+      "slot": "pcb",
+      "rarity": "common",
+      "costDrops": 40,
+      "trigger": "on_battle_start",
+      "description": "Start each battle with +25% Flow and +10% Lead Shield.",
+      "effect": { "startFlow": 25, "startShieldRatio": 0.10 }
+    },
+    {
+      "id": "rel_enter_bar",
+      "name": "Golden Return Key",
+      "slot": "keycap",
+      "rarity": "epic",
+      "costDrops": 95,
+      "trigger": "on_clean_word",
+      "description": "Typing 5 consecutive 0-typo words deals 20 bonus damage to all foes and grants +1 Wild Aether.",
+      "effect": { "everyCleanWords": 5, "aoeDamage": 20, "wildAether": 1 }
+    },
+    {
+      "id": "rel_magnetic_hall",
+      "name": "Hall-Effect Magnetic PCB",
+      "slot": "pcb",
+      "rarity": "epic",
+      "costDrops": 100,
+      "trigger": "passive",
+      "description": "SpeedMult floor increases from 0.85x to 1.05x and ceiling increases to 1.40x.",
+      "effect": { "speedMultMin": 1.05, "speedMultMax": 1.40 }
+    }
+  ],
+  "stickers": [
+    { "id": "stk_ember_foil", "name": "Ember Foil", "costDrops": 30, "description": "+10 Power & applies Burn on clean cast.", "bonusPower": 10, "statusApply": "Burn" },
+    { "id": "stk_tidal_glaze", "name": "Tidal Glaze", "costDrops": 30, "description": "+8 Power & applies Soak on clean cast.", "bonusPower": 8, "statusApply": "Soak" },
+    { "id": "stk_volt_spark", "name": "Volt Spark", "costDrops": 32, "description": "+8 Power & applies Jolt on clean cast.", "bonusPower": 8, "statusApply": "Jolt" },
+    { "id": "stk_terra_seal", "name": "Terra Seal", "costDrops": 30, "description": "+8 Power & grants Guard shield.", "bonusPower": 8, "statusApply": "Guard" },
+    { "id": "stk_gloom_ink", "name": "Gloom Ink", "costDrops": 30, "description": "+8 Power & applies Mist on clean cast.", "bonusPower": 8, "statusApply": "Mist" },
+    { "id": "stk_poise_chisel", "name": "Poise Chisel", "costDrops": 35, "description": "+1 Poise Damage on every cast.", "bonusPoise": 1 },
+    { "id": "stk_heavy_anvil", "name": "Anvil Stamp", "costDrops": 45, "description": "+2 Poise Damage and +6 Power.", "bonusPoise": 2, "bonusPower": 6 },
+    { "id": "stk_aether_prism", "name": "Aether Prism", "costDrops": 35, "description": "+1 extra Aether pip generated on clean cast.", "bonusAether": 1 },
+    { "id": "stk_flow_ribbon", "name": "Flow Ribbon", "costDrops": 28, "description": "+12% extra Flow gained on cast.", "flowBonus": 12 },
+    { "id": "stk_clean_gold", "name": "Gilded Nib", "costDrops": 40, "description": "1.20x damage when typed with 0 typos.", "cleanDamageMult": 1.20 },
+    { "id": "stk_swift_feather", "name": "Swift Feather", "costDrops": 30, "description": "+12 Power and +6% Flow.", "bonusPower": 12, "flowBonus": 6 },
+    { "id": "stk_ruby_wax", "name": "Ruby Wax Seal", "costDrops": 38, "description": "+18 Power on this move.", "bonusPower": 18 },
+    { "id": "stk_prism_drop", "name": "Dewdrop Jewel", "costDrops": 36, "description": "+1 Aether pip and +8% Flow.", "bonusAether": 1, "flowBonus": 8 },
+    { "id": "stk_thunder_pin", "name": "Thunder Pin", "costDrops": 42, "description": "+1 Poise Damage and 1.15x clean damage.", "bonusPoise": 1, "cleanDamageMult": 1.15 },
+    { "id": "stk_star_rune", "name": "Starlit Rune", "costDrops": 50, "description": "+14 Power, +1 Poise, +1 Aether on clean cast.", "bonusPower": 14, "bonusPoise": 1, "bonusAether": 1 },
+    { "id": "stk_master_glyph", "name": "Master Calligraphy", "costDrops": 55, "description": "+20 Power and 1.25x damage on 0-typo words.", "bonusPower": 20, "cleanDamageMult": 1.25 }
+  ],
+  "scribeClasses": [
+    {
+      "id": "ember_cantor",
+      "name": "Ember Cantor",
+      "title": "Hearth-Flame Tactician",
+      "primaryElement": "Ember",
+      "favoredTags": ["Ignite", "PoiseBreaker"],
+      "starterBudgetBonus": 0,
+      "startingAether": { "Ember": 2 },
+      "passiveName": "Stoke the Verse",
+      "passiveDescription": "Begin each battle with +2 Ember Aether. 0-typo words deal +10% damage and Burned foes take +1 Poise from Ember moves.",
+      "unlockCondition": "Unlocked by default",
+      "effect": { "cleanDamageMult": 1.10, "burnBonusPoise": 1 }
+    },
+    {
+      "id": "tide_weaver",
+      "name": "Tide Weaver",
+      "title": "Flow & Synergy Conductor",
+      "primaryElement": "Tide",
+      "favoredTags": ["Deluge", "Flowweaver", "Mender"],
+      "starterBudgetBonus": 0,
+      "startingAether": { "Tide": 1, "Wild": 1 },
+      "passiveName": "Cadence of Currents",
+      "passiveDescription": "Begin each battle with +1 Tide & +1 Wild Aether. Synergy Skills heal the whole squad by 8% HP and cleanse 4% Ink Blot.",
+      "unlockCondition": "Unlocked by default",
+      "effect": { "synergySquadHealRatio": 0.08, "synergyCleanseBlotRatio": 0.04 }
+    },
+    {
+      "id": "chrono_typist",
+      "name": "Chrono Typist",
+      "title": "High-Tempo Blitz Specialist",
+      "primaryElement": "Volt",
+      "favoredTags": ["Tempo", "Flowweaver"],
+      "starterBudgetBonus": 1,
+      "startingAether": { "Volt": 2 },
+      "passiveName": "Overdrive Keystroke",
+      "passiveDescription": "+1 Starter Draft Budget. Begin battle with +2 Volt Aether. Words typed above rolling WPM grant +10% Flow and +12% damage.",
+      "unlockCondition": "Clear Act 1 (or unlocked in Sanctuary)",
+      "effect": { "aboveWpmFlowBonus": 10, "aboveWpmDamageMult": 1.12 }
+    },
+    {
+      "id": "bastion_scribe",
+      "name": "Bastion Scribe",
+      "title": "Aegis & Counter-Parry Warden",
+      "primaryElement": "Terra",
+      "favoredTags": ["Bulwark", "Mender", "PoiseBreaker"],
+      "starterBudgetBonus": 1,
+      "startingAether": { "Terra": 2 },
+      "passiveName": "Iron Keycap Ward",
+      "passiveDescription": "+1 Starter Draft Budget. Begin battle with +2 Terra Aether and 12% Shield. Perfect Parries crack 1 enemy Poise and cleanse 5% Ink Blot.",
+      "unlockCondition": "Clear Act 2 (or unlocked in Sanctuary)",
+      "effect": { "startShieldRatio": 0.12, "parryPoiseCrack": 1, "parryCleanseBlotRatio": 0.05 }
+    }
+  ],
+  "sanctuaryUpgrades": [
+    {
+      "id": "upg_draft_budget",
+      "name": "Soul Draft Ledger",
+      "maxRank": 4,
+      "baseCostShards": 25,
+      "costStepShards": 20,
+      "description": "+1 Starter Draft Point budget at the Soul Draft Pedestal per rank.",
+      "effectKey": "starterBudget",
+      "valuePerRank": 1
+    },
+    {
+      "id": "upg_start_aether",
+      "name": "Aether Resonance Well",
+      "maxRank": 3,
+      "baseCostShards": 30,
+      "costStepShards": 25,
+      "description": "+1 starting Wild Aether pip in every expedition battle per rank.",
+      "effectKey": "startWildAether",
+      "valuePerRank": 1
+    },
+    {
+      "id": "upg_reroll_dice",
+      "name": "Scribe's Reroll Dice",
+      "maxRank": 3,
+      "baseCostShards": 20,
+      "costStepShards": 20,
+      "description": "+1 Trait Draft Reroll per Act per rank.",
+      "effectKey": "traitRerolls",
+      "valuePerRank": 1
+    },
+    {
+      "id": "upg_campfire_tea",
+      "name": "Kettle of Pure Ink",
+      "maxRank": 3,
+      "baseCostShards": 20,
+      "costStepShards": 15,
+      "description": "Campfire Tea restores +15% extra HP and cleanses +15% extra Ink Blot per rank.",
+      "effectKey": "campfireCleanseBonus",
+      "valuePerRank": 0.15
+    },
+    {
+      "id": "upg_keysmith_slots",
+      "name": "Keysmith Guild Permit",
+      "maxRank": 3,
+      "baseCostShards": 25,
+      "costStepShards": 20,
+      "description": "+1 extra Keycap Relic slot in Keysmith Peddler shops and 10% discount per rank.",
+      "effectKey": "shopDiscountAndSlot",
+      "valuePerRank": 1
+    },
+    {
+      "id": "upg_worthiness_boost",
+      "name": "Hall of Worthiness",
+      "maxRank": 4,
+      "baseCostShards": 25,
+      "costStepShards": 20,
+      "description": "+20% Worthiness XP earned for all squad members at run end per rank.",
+      "effectKey": "worthinessXpBonus",
+      "valuePerRank": 0.20
+    },
+    {
+      "id": "upg_prism_pouch",
+      "name": "Soul-Binding Pouch",
+      "maxRank": 3,
+      "baseCostShards": 30,
+      "costStepShards": 20,
+      "description": "Start each expedition with +1 extra Soul Prism and +5% catch HP window per rank.",
+      "effectKey": "startSoulPrisms",
+      "valuePerRank": 1
+    },
+    {
+      "id": "upg_ink_reserve",
+      "name": "Gilded Inkwell",
+      "maxRank": 4,
+      "baseCostShards": 20,
+      "costStepShards": 15,
+      "description": "Start every expedition with +25 Ink Drops per rank.",
+      "effectKey": "startInkDrops",
+      "valuePerRank": 25
+    }
+  ]
+}

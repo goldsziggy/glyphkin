@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Glyphkin — Universal LPC Boy/Girl Trainer & NPC Scale QA Bench</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px 20px 32px;
+      background: #131a24;
+      color: #f4ecda;
+      font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: #1d2838;
+      border: 3px solid #c99d56;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0; font-size: 20px; color: #ffe49c; letter-spacing: 0.04em; }
+    .sub { font-size: 12px; color: #9db2c9; margin-top: 3px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select {
+      background: #253447;
+      color: #f4ecda;
+      border: 2px solid #7d643c;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    button.active { background: #1e4d37; border-color: #42e88a; color: #c7ffe0; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: #1c2636;
+      border: 2px solid #4d5f78;
+      border-radius: 9px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .card.role-player { border-color: #46e88a; }
+    .card.role-boss { border-color: #ffd754; }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .card-title { font-size: 13px; font-weight: 900; color: #fff4d4; }
+    .card-role {
+      font-size: 9.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #111822;
+      color: #9ed4ff;
+    }
+    .stage-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 7px;
+      border: 1px solid #35475e;
+      background: #6da34d;
+    }
+    .swatch-obsidian .stage-row { background: #161d29; }
+    .swatch-meadow .stage-row { background: #6da34d; }
+    .swatch-toybox .stage-row { background: #e8dec5; }
+    .swatch-foundry .stage-row { background: #4a3529; }
+    canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .portrait {
+      width: 56px;
+      height: 56px;
+      image-rendering: pixelated;
+      border: 2px solid #c99d56;
+      border-radius: 6px;
+      background: #141c28;
+    }
+    .meta { font-size: 11px; color: #b5c6da; }
+  </style>
+</head>
+<body class="swatch-meadow">
+  <header>
+    <div>
+      <h1>Glyphkin — Universal LPC Revised Character & Scale QA Bench</h1>
+      <div class="sub">CC0 & OGA-BY 3.0 Only · 64×64 Frames · 1px #1C222D Charcoal Outline · y = 58 Foot Pin · 22×14 Ankle Collider vs Ashkit & Flaskit</div>
+    </div>
+    <div class="controls">
+      <select id="actionSel">
+        <option value="walk">walk (8f, 11fps)</option>
+        <option value="idle">idle (2f, 5fps)</option>
+        <option value="run">run (8f, 14fps)</option>
+        <option value="prism_throw">prism_throw (6f, 12fps)</option>
+        <option value="victory_emote">victory_emote (4f, 9fps)</option>
+      </select>
+      <select id="dirSel">
+        <option value="down">dir: down</option>
+        <option value="right">dir: right</option>
+        <option value="left">dir: left</option>
+        <option value="up">dir: up</option>
+      </select>
+      <select id="swatchSel">
+        <option value="swatch-meadow">BG: Sunlit Meadow</option>
+        <option value="swatch-obsidian">BG: Obsidian</option>
+        <option value="swatch-toybox">BG: Toybox Parchment</option>
+        <option value="swatch-foundry">BG: Foundry Brass</option>
+      </select>
+      <button id="toggleCollider" class="active">22×14 Ankle Box + y=58: ON</button>
+    </div>
+  </header>
+
+  <div class="grid" id="grid"></div>
+
+  <script type="module">
+    const FPS = { idle: 5, walk: 11, run: 14, prism_throw: 12, victory_emote: 9 };
+    const COUNTS = { idle: 2, walk: 8, run: 8, prism_throw: 6, victory_emote: 4 };
+
+    let action = 'walk';
+    let dir = 'down';
+    let showGuides = true;
+
+    const actionSel = document.getElementById('actionSel');
+    const dirSel = document.getElementById('dirSel');
+    const swatchSel = document.getElementById('swatchSel');
+    const toggleBtn = document.getElementById('toggleCollider');
+
+    actionSel.addEventListener('change', () => { action = actionSel.value; });
+    dirSel.addEventListener('change', () => { dir = dirSel.value; });
+    swatchSel.addEventListener('change', () => { document.body.className = swatchSel.value; });
+    toggleBtn.addEventListener('click', () => {
+      showGuides = !showGuides;
+      toggleBtn.classList.toggle('active', showGuides);
+      toggleBtn.textContent = `22×14 Ankle Box + y=58: ${showGuides ? 'ON' : 'OFF'}`;
+    });
+
+    const loadImg = (src) => new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = rej;
+      img.src = src;
+    });
+
+    const [chars, ashImg, ashJson, flaskImg, flaskJson] = await Promise.all([
+      fetch('../src/data/characters.json').then(r => r.json()),
+      loadImg('../public/assets/monsters/gk_001.webp'),
+      fetch('../public/assets/monsters/gk_001.json').then(r => r.json()),
+      loadImg('../public/assets/monsters/gk_004.webp'),
+      fetch('../public/assets/monsters/gk_004.json').then(r => r.json()),
+    ]);
+
+    const showcase = chars.filter(c => c.role === 'player_preset' || c.role === 'sanctuary_npc' || c.role === 'scribe_boss' || c.id === 'rival_01' || c.id === 'rival_02');
+    const grid = document.getElementById('grid');
+    const renderers = [];
+
+    for (let idx = 0; idx < showcase.length; idx++) {
+      const ch = showcase[idx];
+      const [img, atlas] = await Promise.all([
+        loadImg(`../public/assets/characters/${ch.id}.webp`),
+        fetch(`../public/assets/characters/${ch.id}.json`).then(r => r.json()),
+      ]);
+
+      const card = document.createElement('div');
+      card.className = `card ${ch.role === 'player_preset' ? 'role-player' : ch.role === 'scribe_boss' ? 'role-boss' : ''}`;
+      card.innerHTML = `
+        <div class="card-head">
+          <div class="card-title">${ch.name}</div>
+          <span class="card-role">${ch.style ? ch.style.toUpperCase() : ch.role.replace('_', ' ')}</span>
+        </div>
+        <div class="stage-row">
+          <canvas width="144" height="80"></canvas>
+          <img class="portrait" src="../public/assets/characters/${ch.id}_portrait.webp" alt="${ch.name}" />
+        </div>
+        <div class="meta">${ch.id} · ${ch.bodyType} · ${ch.title}</div>
+      `;
+      grid.appendChild(card);
+
+      const canvas = card.querySelector('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const monImg = idx % 2 === 0 ? ashImg : flaskImg;
+      const monFrame = (idx % 2 === 0 ? ashJson : flaskJson).frames.idle.frame;
+
+      renderers.push({ ctx, img, atlas, monImg, monFrame });
+    }
+
+    function tick(now) {
+      const count = COUNTS[action];
+      const frameIdx = Math.floor((now / 1000) * FPS[action]) % count;
+      const key = `${action}_${dir}_${frameIdx}`;
+
+      for (const r of renderers) {
+        const { ctx, img, atlas, monImg, monFrame } = r;
+        ctx.clearRect(0, 0, 144, 80);
+
+        // Draw companion Glyphkin (Ashkit/Flaskit) at 0.85x scale next to LPC character
+        const mSize = Math.round(64 * 0.85);
+        const mFootY = 66;
+        ctx.drawImage(
+          monImg,
+          monFrame.x, monFrame.y, monFrame.w, monFrame.h,
+          82, mFootY - Math.round(58 * 0.85), mSize, mSize
+        );
+
+        // Draw LPC character at 1.0x native 64x64 cell pinned to footY = 66
+        const fr = atlas.frames[key]?.frame;
+        if (fr) {
+          ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, 8, mFootY - 58, 64, 64);
+        }
+
+        if (showGuides) {
+          // Red y=58 baseline crosshair
+          ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, mFootY + 0.5);
+          ctx.lineTo(144, mFootY + 0.5);
+          ctx.stroke();
+
+          // Green 22x14 ankle foot-box collider (offsetX: 21, offsetY: 46 inside 64x64)
+          ctx.strokeStyle = '#38ff8c';
+          ctx.fillStyle = 'rgba(56, 255, 140, 0.22)';
+          ctx.fillRect(8 + 21, (mFootY - 58) + 46, 22, 14);
+          ctx.strokeRect(8 + 21 + 0.5, (mFootY - 58) + 46 + 0.5, 22, 14);
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

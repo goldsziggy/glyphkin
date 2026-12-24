@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { ElementType, MonsterDefinition } from '../types';
+import { ensurePristineAtlasTexture } from './pristineRemapper';
 
 const ELEMENT_COLORS: Record<ElementType, { primary: string; accent: string; dark: string }> = {
   Ember: { primary: '#ff7033', accent: '#ffd166', dark: '#5e1a0c' },
@@ -27,17 +28,21 @@ export function ensureMonsterTexture(
   const key = getMonsterTextureKey(monster.id, pristine);
   if (scene.textures.exists(key)) return key;
 
-  // Fall back to base non-pristine texture if already loaded
+  // Runtime Pristine Bond palette remapper (< 1.5ms on canvas — zero duplicate _pristine.webp files!)
   if (pristine && scene.textures.exists(monster.id)) {
-    return monster.id;
+    return ensurePristineAtlasTexture(scene, monster.id, monster.element);
   }
 
-  // Generate clean 128x128 4-frame procedural placeholder for custom MCP monsters without artwork
+  // Never poison the canonical atlas key `key` so assetStreamer can still load the real WebP atlas!
+  const fallbackKey = `${key}__fallback`;
+  if (scene.textures.exists(fallbackKey)) return fallbackKey;
+
+  // Generate clean 128x128 4-frame procedural placeholder for custom MCP monsters or pre-stream ticks
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return key;
+  if (!ctx) return fallbackKey;
 
   const colors = ELEMENT_COLORS[monster.element] ?? ELEMENT_COLORS.Ember;
   const offsets: Array<[number, number]> = [
@@ -80,14 +85,14 @@ export function ensureMonsterTexture(
     ctx.fillText((monster.glyph || monster.name[0] || '?').slice(0, 2), ox + 32 + lungeX, oy + 53 + bounceY);
   }
 
-  const tex = scene.textures.addCanvas(key, canvas);
+  const tex = scene.textures.addCanvas(fallbackKey, canvas);
   if (tex) {
     tex.add('idle', 0, 0, 0, 64, 64);
     tex.add('attack', 0, 64, 0, 64, 64);
     tex.add('hit', 0, 0, 64, 64, 64);
     tex.add('happy', 0, 64, 64, 64, 64);
   }
-  return key;
+  return fallbackKey;
 }
 
 /**

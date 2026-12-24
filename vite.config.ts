@@ -1,7 +1,36 @@
 import { defineConfig } from 'vitest/config';
 
+function stripBuildOnlyJsonPlugin() {
+  return {
+    name: 'glyphkin-strip-build-only-json',
+    apply: 'build' as const,
+    enforce: 'pre' as const,
+    transform(code: string, id: string) {
+      const norm = id.replace(/\\/g, '/');
+      if (norm.endsWith('/src/data/monsters.json')) {
+        const list = JSON.parse(code) as Array<Record<string, unknown>>;
+        const slim = list.map((m) => {
+          const { visualPrompt: _vp, cryPrompt: _cp, paletteSwap: _ps, animations: _an, ...rest } = m;
+          return rest;
+        });
+        return { code: JSON.stringify(slim), map: null };
+      }
+      if (norm.endsWith('/src/data/characters.json')) {
+        const list = JSON.parse(code) as Array<Record<string, unknown>>;
+        const slim = list.map((c) => {
+          const { layers: _l, ...rest } = c;
+          return { ...rest, layers: [] };
+        });
+        return { code: JSON.stringify(slim), map: null };
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
+  plugins: [stripBuildOnlyJsonPlugin()],
   esbuild: {
     legalComments: 'none',
   },

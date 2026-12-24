@@ -1,9 +1,52 @@
-import type { WordPack } from '../types';
+import type { MoveElement, WordPack } from '../types';
 import { contentRegistry } from '../data/registry';
 
-export type WordBucket = 'parry' | 'short' | 'medium' | 'skill';
+export type WordBucket =
+  | 'parry'
+  | 'short'
+  | 'medium'
+  | 'skill'
+  | 'skill_ember'
+  | 'skill_tide'
+  | 'skill_volt'
+  | 'skill_terra'
+  | 'skill_gloom'
+  | 'synergy_combo';
 
-const ALL_BUCKETS: WordBucket[] = ['short', 'medium', 'skill', 'parry'];
+const CORE_BUCKETS: WordBucket[] = ['short', 'medium', 'skill', 'parry'];
+
+const ELEMENTAL_SKILL_BUCKETS = new Set<WordBucket>([
+  'skill_ember',
+  'skill_tide',
+  'skill_volt',
+  'skill_terra',
+  'skill_gloom',
+  'synergy_combo',
+]);
+
+/**
+ * Resolves the themed dictionary bucket for a Skill or Dual-Monster Synergy move.
+ */
+export function getElementSkillBucket(
+  element: MoveElement,
+  isSynergy = false
+): WordBucket {
+  if (isSynergy) return 'synergy_combo';
+  switch (element) {
+    case 'Ember':
+      return 'skill_ember';
+    case 'Tide':
+      return 'skill_tide';
+    case 'Volt':
+      return 'skill_volt';
+    case 'Terra':
+      return 'skill_terra';
+    case 'Gloom':
+      return 'skill_gloom';
+    default:
+      return 'skill';
+  }
+}
 
 /**
  * Emergency fallback pool covering every letter a-z so first-letter uniqueness
@@ -47,7 +90,7 @@ export interface PullWordOptions {
   rng?: () => number;
   /** Optional pack resolver override for isolated tests */
   getWordPack?: (packId: string) => WordPack | undefined;
-  /** When wild capture prompt "CATCH" is active, avoid 'c' starts if alternatives exist */
+  /** When wild capture prompt "CATCH" is active, avoid 'c' starts so catch never collides */
   reserveCaptureKey?: boolean;
 }
 
@@ -113,8 +156,8 @@ export class WordPuller {
       ? new Set<string>([...excludedBase, 'c'])
       : excludedBase;
 
-    // 1. Priority MCP queued tutor words
-    if (options.queuedWordProvider) {
+    // 1. Priority MCP queued tutor words (skip for parry so parries stay snappy & non-colliding)
+    if (options.queuedWordProvider && options.bucket !== 'parry') {
       const queuedPreferred = options.queuedWordProvider(excludedWithCapture);
       if (queuedPreferred) {
         this.recordRecent(queuedPreferred);
@@ -132,7 +175,10 @@ export class WordPuller {
     const recentSet = new Set(this.recentWords);
     const primaryPacks = options.packIds.length > 0 ? options.packIds : ['home_row'];
     const expandedPacks = Array.from(new Set([...primaryPacks, 'home_plus_vowels', 'home_row']));
-    const otherBuckets = [options.bucket, ...ALL_BUCKETS.filter((b) => b !== options.bucket)];
+    const isElementalSkill = ELEMENTAL_SKILL_BUCKETS.has(options.bucket);
+    const fallbackBuckets: WordBucket[] = isElementalSkill
+      ? [options.bucket, 'skill', ...CORE_BUCKETS.filter((b) => b !== 'skill')]
+      : [options.bucket, ...CORE_BUCKETS.filter((b) => b !== options.bucket)];
 
     const collect = (
       packIds: string[],
@@ -165,21 +211,26 @@ export class WordPuller {
     };
 
     // Progressive fallback stages while ALWAYS preserving activeFirstLetters uniqueness
+    // and strictly reserving 'c' whenever catch is active (especially for Parry!)
     const stages: Array<() => string[]> = [
       // Stage 1: exact requested packs + requested bucket + anti-repeat + capture 'c' reserve
       () => collect(primaryPacks, [options.bucket], excludedWithCapture, true),
-      // Stage 2: expanded packs (adds home_plus_vowels) + requested bucket + anti-repeat + capture 'c' reserve
+      // Stage 1b: if elemental/synergy skill bucket was empty in primary packs, try generic 'skill' in primary packs
+      () => (isElementalSkill ? collect(primaryPacks, ['skill'], excludedWithCapture, true) : []),
+      // Stage 2: expanded packs + requested bucket + anti-repeat + capture 'c' reserve
       () => collect(expandedPacks, [options.bucket], excludedWithCapture, true),
-      // Stage 3: expanded packs + all buckets + anti-repeat + capture 'c' reserve
-      () => collect(expandedPacks, otherBuckets, excludedWithCapture, true),
-      // Stage 4: if capture 'c' reserve blocked all candidates, allow 'c' while preserving anti-repeat
+      // Stage 3: expanded packs + fallback buckets + anti-repeat + capture 'c' reserve
+      () => collect(expandedPacks, fallbackBuckets, excludedWithCapture, true),
+      // Stage 4: relax 12-word anti-repeat while STILL enforcing first-letter uniqueness & 'c' reserve
+      () => collect(primaryPacks, [options.bucket], excludedWithCapture, false),
+      () => collect(expandedPacks, fallbackBuckets, excludedWithCapture, false),
+      // Stage 5: safe alphabet fallback respecting both activeFirstLetters AND capture 'c' reserve
+      () => SAFE_ALPHABET_FALLBACK.filter((w) => !excludedWithCapture.has(normalizeFirstLetter(w))),
+      // Stage 6 (last resort if all 25 non-'c' letters somehow excluded): allow 'c'
       () =>
         options.reserveCaptureKey
-          ? collect(expandedPacks, otherBuckets, excludedBase, true)
+          ? collect(expandedPacks, fallbackBuckets, excludedBase, false)
           : [],
-      // Stage 5: relax 12-word anti-repeat while STILL enforcing first-letter uniqueness
-      () => collect(primaryPacks, [options.bucket], excludedWithCapture, false),
-      () => collect(expandedPacks, otherBuckets, excludedBase, false),
     ];
 
     let candidates: string[] = [];
@@ -190,13 +241,8 @@ export class WordPuller {
 
     if (candidates.length === 0) {
       candidates = SAFE_ALPHABET_FALLBACK.filter(
-        (w) => !excludedWithCapture.has(normalizeFirstLetter(w))
+        (w) => !excludedBase.has(normalizeFirstLetter(w))
       );
-      if (candidates.length === 0) {
-        candidates = SAFE_ALPHABET_FALLBACK.filter(
-          (w) => !excludedBase.has(normalizeFirstLetter(w))
-        );
-      }
       if (candidates.length === 0) {
         candidates = ['ash'];
       }
@@ -205,6 +251,42 @@ export class WordPuller {
     const chosen = this.weightedPick(candidates, weakKeys, rng);
     this.recordRecent(chosen);
     return chosen;
+  }
+
+  /**
+   * Dedicated helper guaranteeing activeParryWord[0] is NEVER shared with any visible move card
+   * (cards[0..3]) or 'c' when catch is available.
+   */
+  pullParryWord(options: {
+    packIds: string[];
+    visibleCardWords: string[];
+    reserveCaptureKey: boolean;
+    extraExcludedFirstLetters?: Iterable<string>;
+    weakKeys?: Record<string, number>;
+    rng?: () => number;
+    getWordPack?: (packId: string) => WordPack | undefined;
+  }): string {
+    const activeFirstLetters = new Set<string>();
+    for (const word of options.visibleCardWords) {
+      const first = normalizeFirstLetter(word);
+      if (first) activeFirstLetters.add(first);
+    }
+    if (options.extraExcludedFirstLetters) {
+      for (const ch of options.extraExcludedFirstLetters) {
+        const first = normalizeFirstLetter(ch);
+        if (first) activeFirstLetters.add(first);
+      }
+    }
+
+    return this.pullWord({
+      packIds: options.packIds,
+      bucket: 'parry',
+      activeFirstLetters,
+      weakKeys: options.weakKeys,
+      rng: options.rng,
+      getWordPack: options.getWordPack,
+      reserveCaptureKey: options.reserveCaptureKey,
+    });
   }
 
   pullCaptureChant(options: {

@@ -1,0 +1,332 @@
+[
+  {
+    "id": "boss_home_row",
+    "name": "Warden Clavis",
+    "title": "Scribe Master of the Home-Row",
+    "rank": "scribe_boss",
+    "biome": "HomeRowMeadows",
+    "actIndex": 1,
+    "sealName": "Home-Row Brass Seal",
+    "sealGlyph": "F·J",
+    "sealAsset": "./assets/seals/HomeRowMeadows.webp",
+    "portraitAsset": "./assets/trainers/boss_home_row.webp",
+    "accentColor": "#f0b443",
+    "introTaunt": "Rest your fingers on F and J! Show me steady Home-Row cadence!",
+    "acePhaseQuote": "Typorex, roar! Let the brass keystones test every clean stroke!",
+    "defeatQuote": "Magnificent posture and crisp rhythm! You have earned the Home-Row Brass Seal!",
+    "partySpec": [
+      { "monsterId": "gk_011", "level": 8 },
+      { "monsterId": "gk_013", "level": 9 },
+      { "monsterId": "gk_106", "level": 10, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_canopy",
+    "name": "Cantor Zephra",
+    "title": "Scribe Master of the Top-Row Gale",
+    "rank": "scribe_boss",
+    "biome": "CanopyReach",
+    "actIndex": 2,
+    "sealName": "Canopy Feather Seal",
+    "sealGlyph": "Q·P",
+    "sealAsset": "./assets/seals/CanopyReach.webp",
+    "portraitAsset": "./assets/trainers/boss_canopy.webp",
+    "accentColor": "#4cc3ff",
+    "introTaunt": "Reach high to Q through P! Only swift fingers ride the canopy wind!",
+    "acePhaseQuote": "Vanegriff, take flight! Ride the top-row gusts at full tempo!",
+    "defeatQuote": "Your reach across the top row soared effortlessly! Take the Canopy Feather Seal!",
+    "partySpec": [
+      { "monsterId": "gk_027", "level": 12 },
+      { "monsterId": "gk_029", "level": 13 },
+      { "monsterId": "gk_107", "level": 14, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_caverns",
+    "name": "Delver Balthazar",
+    "title": "Scribe Master of the Bottom-Row Deep",
+    "rank": "scribe_boss",
+    "biome": "SunkenCaverns",
+    "actIndex": 3,
+    "sealName": "Cavern Geode Seal",
+    "sealGlyph": "Z·M",
+    "sealAsset": "./assets/seals/SunkenCaverns.webp",
+    "portraitAsset": "./assets/trainers/boss_caverns.webp",
+    "accentColor": "#ff8a3d",
+    "introTaunt": "From Z to M, dig deep and strike true! These crystals never crack easy!",
+    "acePhaseQuote": "Jackwyrm, shatter the cavern floor! Show them bedrock Poise!",
+    "defeatQuote": "Not a single tremor shook your bottom-row strikes! Claim the Cavern Geode Seal!",
+    "partySpec": [
+      { "monsterId": "gk_043", "level": 16 },
+      { "monsterId": "gk_048", "level": 17 },
+      { "monsterId": "gk_108", "level": 18, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_citadel",
+    "name": "Dame Aurelia",
+    "title": "Scribe Master of the Shift Spire",
+    "rank": "scribe_boss",
+    "biome": "TwinPeakCitadel",
+    "actIndex": 4,
+    "sealName": "Citadel Crown-Shift Seal",
+    "sealGlyph": "⇧",
+    "sealAsset": "./assets/seals/TwinPeakCitadel.webp",
+    "portraitAsset": "./assets/trainers/boss_citadel.webp",
+    "accentColor": "#a78bfa",
+    "introTaunt": "Hold Shift with royal poise! Every Capital letter demands precision!",
+    "acePhaseQuote": "Sceptrion, raise the alpine crest! Let every Shift-stroke shine!",
+    "defeatQuote": "Impeccable capitals and noble calm! The Citadel Crown-Shift Seal is yours!",
+    "partySpec": [
+      { "monsterId": "gk_059", "level": 19 },
+      { "monsterId": "gk_063", "level": 20 },
+      { "monsterId": "gk_109", "level": 21, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_foundry",
+    "name": "Foreman Cogsworth",
+    "title": "Scribe Master of Digits & Symbols",
+    "rank": "scribe_boss",
+    "biome": "ClockworkFoundry",
+    "actIndex": 5,
+    "sealName": "Foundry Gear Seal",
+    "sealGlyph": "0·9",
+    "sealAsset": "./assets/seals/ClockworkFoundry.webp",
+    "portraitAsset": "./assets/trainers/boss_foundry.webp",
+    "accentColor": "#ffd147",
+    "introTaunt": "Calibrate 0 through 9 and every symbol! My clockwork never misses a beat!",
+    "acePhaseQuote": "Clocktitan, overdrive! Maximum steam pressure on every keystroke!",
+    "defeatQuote": "Your digits and punctuation ran like Swiss brass! Take the Foundry Gear Seal!",
+    "partySpec": [
+      { "monsterId": "gk_075", "level": 23 },
+      { "monsterId": "gk_079", "level": 24 },
+      { "monsterId": "gk_110", "level": 25, "isAce": true }
+    ]
+  },
+  {
+    "id": "boss_abyss",
+    "name": "Archivist Nyx",
+    "title": "Grand Scribe Master of the Inkwell",
+    "rank": "scribe_boss",
+    "biome": "InkwellAbyss",
+    "actIndex": 6,
+    "sealName": "Abyssal Quill Seal",
+    "sealGlyph": "✒",
+    "sealAsset": "./assets/seals/InkwellAbyss.webp",
+    "portraitAsset": "./assets/trainers/boss_abyss.webp",
+    "accentColor": "#7ef7ff",
+    "introTaunt": "Every key on the board converges here! Write your legend in starlit ink!",
+    "acePhaseQuote": "Inkraken, rise from the starlit deep! Unleash the Grand Lexicon!",
+    "defeatQuote": "Your fingers weave pure starlight! Receive the Abyssal Quill Seal, Champion Scribe!",
+    "partySpec": [
+      { "monsterId": "gk_091", "level": 26 },
+      { "monsterId": "gk_096", "level": 27 },
+      { "monsterId": "gk_111", "level": 28, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act1_toby",
+    "name": "Apprentice Toby",
+    "title": "Home-Row Scout",
+    "rank": "trainer",
+    "biome": "HomeRowMeadows",
+    "actIndex": 1,
+    "portraitAsset": "./assets/trainers/apprentice_scout.webp",
+    "accentColor": "#63e089",
+    "introTaunt": "Hey! Our eyes met — let's test our Home-Row speed right now!",
+    "acePhaseQuote": "Whoa, you're quick! My partner won't back down now!",
+    "defeatQuote": "Awesome typing! Your zero-typo rhythm completely outpaced me!",
+    "partySpec": [
+      { "monsterId": "gk_010", "level": 4 },
+      { "monsterId": "gk_011", "level": 5, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act1_clara",
+    "name": "Miller Clara",
+    "title": "Millbrook Cadence Keeper",
+    "rank": "trainer",
+    "biome": "HomeRowMeadows",
+    "actIndex": 1,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#f0b443",
+    "introTaunt": "The waterwheel keeps a steady beat — can your fingers match it?",
+    "acePhaseQuote": "Time to turn the wheel faster! Go, final partner!",
+    "defeatQuote": "Smooth as millstream water! Keep that clean streak rolling!",
+    "partySpec": [
+      { "monsterId": "gk_015", "level": 6 },
+      { "monsterId": "gk_018", "level": 7, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act2_lena",
+    "name": "Sky Scout Lena",
+    "title": "Top-Row Glider",
+    "rank": "trainer",
+    "biome": "CanopyReach",
+    "actIndex": 2,
+    "portraitAsset": "./assets/trainers/apprentice_scout.webp",
+    "accentColor": "#4cc3ff",
+    "introTaunt": "Eyes up on the treetops! Let's race across Q through P!",
+    "acePhaseQuote": "Catching a fresh updraft! Here comes my fastest flyer!",
+    "defeatQuote": "Breezy accuracy! You barely broke a sweat on those top-row words!",
+    "partySpec": [
+      { "monsterId": "gk_027", "level": 9 },
+      { "monsterId": "gk_031", "level": 10, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act2_wren",
+    "name": "Cloud Glider Wren",
+    "title": "Sunbough Duelist",
+    "rank": "trainer",
+    "biome": "CanopyReach",
+    "actIndex": 2,
+    "portraitAsset": "./assets/trainers/apprentice_rival.webp",
+    "accentColor": "#63d8ff",
+    "introTaunt": "Nobody crosses Cloudvine Canopy without proving their top-row flow!",
+    "acePhaseQuote": "Full wind speed! Show me your best parry timing!",
+    "defeatQuote": "What a gale of clean words! You're ready for Canopy Gym!",
+    "partySpec": [
+      { "monsterId": "gk_036", "level": 11 },
+      { "monsterId": "gk_038", "level": 12, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act3_cora",
+    "name": "Spelunker Cora",
+    "title": "Bottom-Row Delver",
+    "rank": "trainer",
+    "biome": "SunkenCaverns",
+    "actIndex": 3,
+    "portraitAsset": "./assets/trainers/apprentice_scout.webp",
+    "accentColor": "#ff8a3d",
+    "introTaunt": "Lanterns lit! Let's see how steady your Z-to-M reach really is!",
+    "acePhaseQuote": "Deep cavern echo! Sending out my crystal heavyweight!",
+    "defeatQuote": "Solid as quartz! Your bottom-row typing didn't slip once!",
+    "partySpec": [
+      { "monsterId": "gk_044", "level": 13 },
+      { "monsterId": "gk_047", "level": 14, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act3_cole",
+    "name": "Lanternsmith Cole",
+    "title": "Hollow Forger",
+    "rank": "trainer",
+    "biome": "SunkenCaverns",
+    "actIndex": 3,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#ffa35c",
+    "introTaunt": "By the glowing falls, only crisp scribes earn safe passage!",
+    "acePhaseQuote": "Spark the crystal core! Give it everything!",
+    "defeatQuote": "Dazzling precision! Your combo flow lit up the whole cavern!",
+    "partySpec": [
+      { "monsterId": "gk_050", "level": 15 },
+      { "monsterId": "gk_053", "level": 16, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act4_astrid",
+    "name": "Sentinel Astrid",
+    "title": "Citadel Banner Guard",
+    "rank": "trainer",
+    "biome": "TwinPeakCitadel",
+    "actIndex": 4,
+    "portraitAsset": "./assets/trainers/apprentice_rival.webp",
+    "accentColor": "#a78bfa",
+    "introTaunt": "Halt, traveler! Mind your Shift key or shiver on the ridge!",
+    "acePhaseQuote": "Raise the alpine standard! My ace enters the duel!",
+    "defeatQuote": "Crisp capitals and fearless speed! Pass with honor, Scribe!",
+    "partySpec": [
+      { "monsterId": "gk_060", "level": 17 },
+      { "monsterId": "gk_064", "level": 18, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act4_soren",
+    "name": "Bellringer Soren",
+    "title": "Snowcrest Scholar",
+    "rank": "trainer",
+    "biome": "TwinPeakCitadel",
+    "actIndex": 4,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#c4b0ff",
+    "introTaunt": "Ring the silver bell with flawless uppercase strikes!",
+    "acePhaseQuote": "One final chime! Brace for my ace's frost flurry!",
+    "defeatQuote": "Your Shift rhythm rang clear across the peaks! Well typed!",
+    "partySpec": [
+      { "monsterId": "gk_067", "level": 18 },
+      { "monsterId": "gk_070", "level": 19, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act5_tinker",
+    "name": "Tinkerer Pippa",
+    "title": "Brassworks Machinist",
+    "rank": "trainer",
+    "biome": "ClockworkFoundry",
+    "actIndex": 5,
+    "portraitAsset": "./assets/trainers/apprentice_scout.webp",
+    "accentColor": "#ffd147",
+    "introTaunt": "Gears spinning! Let's see your number-row reflexes under steam!",
+    "acePhaseQuote": "Cranking the boiler to 11! Go, clockwork ace!",
+    "defeatQuote": "Spot-on calibration! Not a single jammed key in your whole set!",
+    "partySpec": [
+      { "monsterId": "gk_076", "level": 21 },
+      { "monsterId": "gk_080", "level": 22, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act5_gideon",
+    "name": "Foreman Gideon",
+    "title": "Viaduct Inspector",
+    "rank": "trainer",
+    "biome": "ClockworkFoundry",
+    "actIndex": 5,
+    "portraitAsset": "./assets/trainers/apprentice_rival.webp",
+    "accentColor": "#f5b841",
+    "introTaunt": "Symbols and digits separate apprentices from true Foundry masters!",
+    "acePhaseQuote": "Full piston power! Let's test your Poise-break speed!",
+    "defeatQuote": "First-class engineering! Your typing speed runs hotter than our furnaces!",
+    "partySpec": [
+      { "monsterId": "gk_083", "level": 22 },
+      { "monsterId": "gk_086", "level": 23, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act6_lyra",
+    "name": "Stargazer Lyra",
+    "title": "Starwatch Astronomer",
+    "rank": "trainer",
+    "biome": "InkwellAbyss",
+    "actIndex": 6,
+    "portraitAsset": "./assets/trainers/apprentice_scholar.webp",
+    "accentColor": "#7ef7ff",
+    "introTaunt": "The constellations spell your challenge! Ready for full-lexicon flight?",
+    "acePhaseQuote": "A shooting star descends! Meet my astral ace!",
+    "defeatQuote": "Pure poetry in motion! You're ready to face Grand Archivist Noctis!",
+    "partySpec": [
+      { "monsterId": "gk_092", "level": 24 },
+      { "monsterId": "gk_097", "level": 25, "isAce": true }
+    ]
+  },
+  {
+    "id": "trn_act6_rook",
+    "name": "Rival Rook",
+    "title": "Crimson Scribe Rival",
+    "rank": "trainer",
+    "biome": "InkwellAbyss",
+    "actIndex": 6,
+    "portraitAsset": "./assets/trainers/apprentice_rival.webp",
+    "accentColor": "#ff6b6b",
+    "introTaunt": "We started on Home-Row together — now let's settle who's fastest!",
+    "acePhaseQuote": "No holding back! Full synergy, full speed, right to the finish!",
+    "defeatQuote": "Haha, you really are the Champion Scribe! What a legendary duel!",
+    "partySpec": [
+      { "monsterId": "gk_099", "level": 26 },
+      { "monsterId": "gk_103", "level": 27, "isAce": true }
+    ]
+  }
+]

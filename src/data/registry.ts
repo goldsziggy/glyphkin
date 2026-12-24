@@ -1,24 +1,51 @@
 import type {
   BiomeId,
   BiomeSpawnEntry,
+  CharacterAppearancePreset,
   DictionaryData,
+  KeycapRelicDef,
   ModBundle,
   MonsterDefinition,
   MoveDefinition,
+  MoveStickerDef,
+  PassiveTraitDef,
+  SanctuaryUpgradeDef,
+  ScribeClassDef,
+  ScribeClassId,
+  TrainerGenderStyle,
+  TrainerPersonaDef,
   WordPack,
 } from '../types';
 import baseMonstersJson from './monsters.json';
 import baseMovesJson from './moves.json';
 import baseDictionaryJson from './dictionary.json';
+import baseTraitsJson from './traits.json';
+import baseRelicsJson from './relics.json';
+import baseTrainersJson from './trainers.json';
+import baseCharactersJson from './characters.json';
 import { DEFAULT_BIOME_SPAWNS } from './biomes';
 
 type MonsterHotRegisterHook = (monster: MonsterDefinition) => Promise<void> | void;
+
+interface RelicsCatalogJson {
+  relics: KeycapRelicDef[];
+  stickers: MoveStickerDef[];
+  scribeClasses: ScribeClassDef[];
+  sanctuaryUpgrades: SanctuaryUpgradeDef[];
+}
 
 export class ContentRegistry {
   private monsters = new Map<string, MonsterDefinition>();
   private moves = new Map<string, MoveDefinition>();
   private wordPacks = new Map<string, WordPack>();
   private biomeSpawns = new Map<string, BiomeSpawnEntry[]>();
+  private traits = new Map<string, PassiveTraitDef>();
+  private relics = new Map<string, KeycapRelicDef>();
+  private stickers = new Map<string, MoveStickerDef>();
+  private scribeClasses = new Map<ScribeClassId, ScribeClassDef>();
+  private sanctuaryUpgrades = new Map<string, SanctuaryUpgradeDef>();
+  private trainers = new Map<string, TrainerPersonaDef>();
+  private characters = new Map<string, CharacterAppearancePreset>();
   private queuedWords: string[] = [];
   private monsterHooks = new Set<MonsterHotRegisterHook>();
 
@@ -31,6 +58,13 @@ export class ContentRegistry {
     this.moves.clear();
     this.wordPacks.clear();
     this.biomeSpawns.clear();
+    this.traits.clear();
+    this.relics.clear();
+    this.stickers.clear();
+    this.scribeClasses.clear();
+    this.sanctuaryUpgrades.clear();
+    this.trainers.clear();
+    this.characters.clear();
 
     for (const m of baseMonstersJson as MonsterDefinition[]) {
       this.monsters.set(m.id, m);
@@ -47,6 +81,28 @@ export class ContentRegistry {
         biomeId,
         spawns.map((s) => ({ ...s }))
       );
+    }
+    for (const tr of baseTraitsJson as unknown as PassiveTraitDef[]) {
+      this.traits.set(tr.id, tr);
+    }
+    const catalog = baseRelicsJson as unknown as RelicsCatalogJson;
+    for (const rel of catalog.relics) {
+      this.relics.set(rel.id, rel);
+    }
+    for (const stk of catalog.stickers) {
+      this.stickers.set(stk.id, stk);
+    }
+    for (const cls of catalog.scribeClasses) {
+      this.scribeClasses.set(cls.id, cls);
+    }
+    for (const upg of catalog.sanctuaryUpgrades) {
+      this.sanctuaryUpgrades.set(upg.id, upg);
+    }
+    for (const trn of baseTrainersJson as TrainerPersonaDef[]) {
+      this.trainers.set(trn.id, trn);
+    }
+    for (const ch of baseCharactersJson as CharacterAppearancePreset[]) {
+      this.characters.set(ch.id, ch);
     }
   }
 
@@ -69,6 +125,16 @@ export class ContentRegistry {
         );
       }
     }
+    if (Array.isArray(bundle.traits)) {
+      for (const tr of bundle.traits) {
+        this.traits.set(tr.id, tr);
+      }
+    }
+    if (Array.isArray(bundle.relics)) {
+      for (const rel of bundle.relics) {
+        this.relics.set(rel.id, rel);
+      }
+    }
   }
 
   onMonsterUpserted(hook: MonsterHotRegisterHook): () => void {
@@ -86,6 +152,10 @@ export class ContentRegistry {
 
   listMvpMonsters(): MonsterDefinition[] {
     return this.listMonsters().filter((m) => m.mvp);
+  }
+
+  listMonstersByBiome(biomeId: BiomeId): MonsterDefinition[] {
+    return this.listMonsters().filter((m) => m.biome === biomeId);
   }
 
   listStarters(): MonsterDefinition[] {
@@ -121,6 +191,56 @@ export class ContentRegistry {
     return resolved;
   }
 
+  getTrait(id: string): PassiveTraitDef | undefined {
+    return this.traits.get(id);
+  }
+
+  listTraits(): PassiveTraitDef[] {
+    return Array.from(this.traits.values());
+  }
+
+  upsertTrait(trait: PassiveTraitDef): PassiveTraitDef {
+    this.traits.set(trait.id, trait);
+    return trait;
+  }
+
+  getRelic(id: string): KeycapRelicDef | undefined {
+    return this.relics.get(id);
+  }
+
+  listRelics(): KeycapRelicDef[] {
+    return Array.from(this.relics.values());
+  }
+
+  upsertRelic(relic: KeycapRelicDef): KeycapRelicDef {
+    this.relics.set(relic.id, relic);
+    return relic;
+  }
+
+  getSticker(id: string): MoveStickerDef | undefined {
+    return this.stickers.get(id);
+  }
+
+  listStickers(): MoveStickerDef[] {
+    return Array.from(this.stickers.values());
+  }
+
+  getScribeClass(id: ScribeClassId): ScribeClassDef | undefined {
+    return this.scribeClasses.get(id);
+  }
+
+  listScribeClasses(): ScribeClassDef[] {
+    return Array.from(this.scribeClasses.values());
+  }
+
+  getSanctuaryUpgrade(id: string): SanctuaryUpgradeDef | undefined {
+    return this.sanctuaryUpgrades.get(id);
+  }
+
+  listSanctuaryUpgrades(): SanctuaryUpgradeDef[] {
+    return Array.from(this.sanctuaryUpgrades.values());
+  }
+
   getWordPack(id: string): WordPack | undefined {
     return this.wordPacks.get(id);
   }
@@ -138,6 +258,12 @@ export class ContentRegistry {
       short: Array.isArray(pack.short) ? pack.short : [],
       medium: Array.isArray(pack.medium) ? pack.medium : [],
       skill: Array.isArray(pack.skill) ? pack.skill : [],
+      ...(Array.isArray(pack.skill_ember) ? { skill_ember: pack.skill_ember } : {}),
+      ...(Array.isArray(pack.skill_tide) ? { skill_tide: pack.skill_tide } : {}),
+      ...(Array.isArray(pack.skill_volt) ? { skill_volt: pack.skill_volt } : {}),
+      ...(Array.isArray(pack.skill_terra) ? { skill_terra: pack.skill_terra } : {}),
+      ...(Array.isArray(pack.skill_gloom) ? { skill_gloom: pack.skill_gloom } : {}),
+      ...(Array.isArray(pack.synergy_combo) ? { synergy_combo: pack.synergy_combo } : {}),
     };
     this.wordPacks.set(normalized.id, normalized);
     return normalized;
@@ -187,6 +313,57 @@ export class ContentRegistry {
 
   clearQueuedWords(): void {
     this.queuedWords = [];
+  }
+
+  listTrainers(): TrainerPersonaDef[] {
+    return Array.from(this.trainers.values());
+  }
+
+  getTrainer(id: string): TrainerPersonaDef | undefined {
+    return this.trainers.get(id);
+  }
+
+  getScribeMasterForBiome(biome: BiomeId): TrainerPersonaDef | undefined {
+    for (const t of this.trainers.values()) {
+      if (t.rank === 'scribe_boss' && t.biome === biome) return t;
+    }
+    return undefined;
+  }
+
+  getTrainersForBiome(biome: BiomeId): TrainerPersonaDef[] {
+    return Array.from(this.trainers.values()).filter(
+      (t) => t.rank === 'trainer' && t.biome === biome
+    );
+  }
+
+  listCharacters(): CharacterAppearancePreset[] {
+    return Array.from(this.characters.values());
+  }
+
+  getCharacter(id: string): CharacterAppearancePreset | undefined {
+    return this.characters.get(id);
+  }
+
+  listPlayableTrainers(): CharacterAppearancePreset[] {
+    return Array.from(this.characters.values()).filter((c) => c.role === 'player_preset');
+  }
+
+  getPlayableTrainersByStyle(style: TrainerGenderStyle): CharacterAppearancePreset[] {
+    return Array.from(this.characters.values()).filter(
+      (c) => c.role === 'player_preset' && c.style === style
+    );
+  }
+
+  getBossCharacterForBiome(biome: BiomeId): CharacterAppearancePreset | undefined {
+    const map: Record<BiomeId, string> = {
+      HomeRowMeadows: 'boss_trainer_homerow',
+      CanopyReach: 'boss_trainer_canopy',
+      SunkenCaverns: 'boss_trainer_caverns',
+      TwinPeakCitadel: 'boss_trainer_citadel',
+      ClockworkFoundry: 'boss_trainer_foundry',
+      InkwellAbyss: 'boss_trainer_inkwell',
+    };
+    return this.characters.get(map[biome]);
   }
 }
 

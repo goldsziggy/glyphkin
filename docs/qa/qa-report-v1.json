@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-23T00:16:50.604Z",
+  "pass1_spriteBench120": {
+    "cardsRendered": 120,
+    "missingAtlases": 0,
+    "consoleErrors": [],
+    "passed": true
+  },
+  "pass2_rogueliteLoop": {
+    "hudHiddenWhenModalOpen": true,
+    "hasVirtualKb": false,
+    "parriesSeen": 0,
+    "staggersSeen": 0,
+    "traitDraftVisible": 3,
+    "customExpeditionAct2Seed": 2026,
+    "customExpeditionAct5Seed": 5050,
+    "consoleErrors": [],
+    "externalRequests": [],
+    "passed": true
+  },
+  "frameMetrics": {
+    "avgMs": 16.46,
+    "p95Ms": 16.8,
+    "fps": 60.7
+  },
+  "visualThemeCheck": {
+    "requested": "obsidian",
+    "applied": "obsidian",
+    "passed": true
+  }
+}

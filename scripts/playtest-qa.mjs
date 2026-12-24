@@ -1,106 +1,160 @@
-#!/usr/bin/env node
 /**
- * Glyphkin Phase 5 Live Playtest QA Driver (1280x800 Viewport)
- * Runs Pass 1 (16-MVP Sprite Bench), Pass 2 (Full Production Playable Loop + MCP API + Reload),
- * and Pass 3 (Optional XploreOS 192.168.1.156:8443 reachability check).
+ * Glyphkin v2.0 Live Playtest & Hardening QA Driver (1280x800 Viewport)
+ * - Pass 1: Paginated 360-Monster Sprite Bench (15 pages x 24, live canvas Pristine, zero _pristine.webp fetches)
+ * - Pass 2: Full v2.0 Gameplay & Hardening Audit on production vite preview (:4173):
+ *     * 5 Home-Row Starters Picker (gk_001, gk_004, gk_007, gk_121, gk_124)
+ *     * Living Overworld Tiles: grassRustlesTriggered >= 3, waterFramesAdvanced >= 4
+ *     * Zero "Scribe Mar" text truncation anywhere in DOM
+ *     * Virtualized 360-Entry Lexidex: openMs < 4ms, queryLexidex() === 360, zero _pristine.webp fetches
+ *     * Sub-Route Lazy VRAM Streaming: <= 24 resident monster atlases across 1B -> 3B -> 5B
+ *     * Active Typing Combat: parriesSeen >= 1, staggersSeen >= 1, peakWpm <= 95 on 3-letter Quick Jabs
+ *     * 60fps Profiler, ?visualTheme token check, zero console errors, zero external requests
  */
 
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { chromium } from 'playwright-core';
 
-const ROOT = 'C:/Users/Z/.gemini/antigravity/scratch/glyphkin';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
 const QA_DIR = path.join(ROOT, 'docs', 'qa');
 const CHROME_PATH = 'C:/Users/Z/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe';
 
 fs.mkdirSync(QA_DIR, { recursive: true });
 
-function checkTcp(host, port, timeoutMs = 2000) {
-  return new Promise((resolve) => {
-    const sock = new net.Socket();
-    let settled = false;
-    const done = (ok) => {
-      if (settled) return;
-      settled = true;
-      sock.destroy();
-      resolve(ok);
-    };
-    sock.setTimeout(timeoutMs);
-    sock.once('connect', () => done(true));
-    sock.once('timeout', () => done(false));
-    sock.once('error', () => done(false));
-    sock.connect(port, host);
-  });
-}
-
-async function holdKey(page, key, ms) {
-  await page.keyboard.down(key);
-  await page.waitForTimeout(ms);
-  await page.keyboard.up(key);
-}
-
-async function typeSlow(page, word, delayMs = 65) {
+async function typeWord(page, word, delayMs = 85) {
   for (const ch of word) {
-    await page.keyboard.press(ch);
+    if (ch !== ch.toLowerCase() && ch === ch.toUpperCase()) {
+      await page.keyboard.down('Shift');
+      await page.keyboard.press(ch);
+      await page.keyboard.up('Shift');
+    } else {
+      await page.keyboard.press(ch);
+    }
     await page.waitForTimeout(delayMs);
   }
 }
 
+async function holdKey(page, code, durationMs) {
+  await page.keyboard.down(code);
+  await page.waitForTimeout(durationMs);
+  await page.keyboard.up(code);
+}
+
+async function measureFrameTime(page, sampleFrames = 90) {
+  return page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        const deltas = [];
+        let last = performance.now();
+        function step(now) {
+          deltas.push(now - last);
+          last = now;
+          if (deltas.length >= count) {
+            const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+            const sorted = [...deltas].sort((a, b) => a - b);
+            const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? avg;
+            resolve({
+              avgMs: Number(avg.toFixed(2)),
+              p95Ms: Number(p95.toFixed(2)),
+              fps: Number((1000 / Math.max(1, avg)).toFixed(1)),
+            });
+          } else {
+            requestAnimationFrame(step);
+          }
+        }
+        requestAnimationFrame(step);
+      }),
+    sampleFrames
+  );
+}
+
 async function run() {
-  const browser = await chromium.launch({ executablePath: CHROME_PATH });
+  const browser = await chromium.launch({
+    executablePath: CHROME_PATH,
+    args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-webgl'],
+  });
+
   const report = {
-    pass1_spriteBench: {},
-    pass2_playableLoop: {},
-    pass3_xploreos: {},
+    generatedAt: new Date().toISOString(),
+    version: '2.0.0',
+    pass1_spriteBench360: {},
+    pass2_v2Playtest: {},
+    v2Assertions: {},
+    frameMetrics: {},
+    visualThemeCheck: {},
   };
 
   try {
     // =========================================================================
-    // PASS 1: SPRITE BENCH AUDIT (ALL 16 MVP MONSTERS)
+    // PASS 1: PAGINATED 360-MONSTER SPRITE BENCH AUDIT (15 pages x 24)
     // =========================================================================
     {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const errors = [];
-      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      const pristineFetches = [];
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors.push(m.text());
+      });
       page.on('pageerror', (e) => errors.push(e.message));
-
-      await page.goto('http://127.0.0.1:5173/tests/sprite-bench.html', { waitUntil: 'networkidle' });
-      await page.waitForTimeout(600);
-      const cardCount = await page.locator('.card').count();
-
-      // Cycle all 4 poses + Pristine toggle
-      for (const pose of ['attack', 'hit', 'happy', 'idle']) {
-        await page.click(`button[data-pose="${pose}"]`);
-        await page.waitForTimeout(200);
-      }
-      await page.click('#toggle-pristine');
-      await page.waitForTimeout(200);
-      await page.click('#toggle-pristine');
-      await page.waitForTimeout(300);
-
-      await page.screenshot({
-        path: path.join(QA_DIR, '03_Glyphkin_Sprite_Bench_16MVP.png'),
-        fullPage: true,
+      page.on('request', (req) => {
+        if (/_pristine\.webp/i.test(req.url())) pristineFetches.push(req.url());
       });
 
-      report.pass1_spriteBench = {
-        cardsRendered: cardCount,
+      await page.goto('http://127.0.0.1:5173/tests/sprite-bench.html', { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => document.querySelectorAll('.card').length === 24, { timeout: 25000 });
+      await page.waitForTimeout(500);
+
+      const benchState = await page.evaluate(() => window.__spriteBench?.getState?.());
+      const page1Cards = await page.locator('.card').count();
+      const pageButtonsCount = await page.locator('button[data-page]').count();
+
+      // Cycle all 4 poses + live Pristine canvas toggle (verify zero _pristine.webp requests!)
+      for (const pose of ['attack', 'hit', 'happy', 'idle']) {
+        await page.click(`button[data-pose="${pose}"]`);
+        await page.waitForTimeout(160);
+      }
+      await page.click('#toggle-pristine');
+      await page.waitForTimeout(260);
+      await page.screenshot({ path: path.join(QA_DIR, 'v2_01_sprite_bench_p1.png') });
+      await page.click('#toggle-pristine');
+      await page.waitForTimeout(200);
+
+      // Jump to page 15 to verify final page (#337-#360) renders 24 cards
+      await page.click('button[data-page="15"]');
+      await page.waitForTimeout(400);
+      const page15Cards = await page.locator('.card').count();
+
+      report.pass1_spriteBench360 = {
+        totalMonsters: benchState?.totalMonsters ?? 0,
+        totalPages: pageButtonsCount,
+        page1Cards,
+        page15Cards,
+        pristineWebpFetches: pristineFetches.length,
         consoleErrors: errors,
-        passed: cardCount === 16 && errors.length === 0,
+        passed:
+          (benchState?.totalMonsters ?? 0) === 360 &&
+          pageButtonsCount === 15 &&
+          page1Cards === 24 &&
+          page15Cards === 24 &&
+          pristineFetches.length === 0 &&
+          errors.length === 0,
       };
       await page.close();
-      console.log('[Pass 1 Sprite Bench]', report.pass1_spriteBench);
+      console.log('[Pass 1 — 360-Sprite Bench]', report.pass1_spriteBench360);
     }
 
     // =========================================================================
-    // PASS 2: END-TO-END PLAYABLE LOOP ON PRODUCTION BUILD (vite preview :4173)
+    // PASS 2: FULL v2.0 PLAYTEST, LIVING WORLD, 360-LEXIDEX, VRAM & COMBAT QA
     // =========================================================================
     {
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await context.newPage();
       const consoleErrors = [];
       const externalRequests = [];
+      const pristineFetches = [];
 
       page.on('console', (m) => {
         if (m.type() === 'error') consoleErrors.push(m.text());
@@ -108,295 +162,264 @@ async function run() {
       page.on('pageerror', (e) => consoleErrors.push(e.message));
       page.on('request', (req) => {
         const u = req.url();
+        if (/_pristine\.webp/i.test(u)) pristineFetches.push(u);
         if (!u.startsWith('http://127.0.0.1:4173') && !u.startsWith('data:') && !u.startsWith('blob:')) {
           externalRequests.push(u);
         }
       });
 
-      await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
-      await page.waitForSelector('[data-action="new-adventure"]', { timeout: 10000 });
+      // Verify ?visualTheme token inheritance on load
+      await page.goto('http://127.0.0.1:4173/?visualTheme=obsidian', { waitUntil: 'networkidle' });
+      await page.waitForSelector('[data-action="new-adventure"]', { timeout: 15000 });
+      const appliedTheme = await page.evaluate(() => document.documentElement.dataset.visualTheme);
+      report.visualThemeCheck = {
+        requested: 'obsidian',
+        applied: appliedTheme,
+        passed: appliedTheme === 'obsidian',
+      };
 
-      // Enter Starter Pick screen, select Ashkit (triggers cry), capture screenshot 04
+      // 1. Step 1 Trainer Picker -> Step 2 (5 Home-Row Starters Picker)
       await page.click('[data-action="new-adventure"]');
-      await page.waitForSelector('[data-starter-card="gk_001"]', { timeout: 5000 });
+      await page.waitForSelector('[data-action="next-starter"]', { timeout: 8000 });
+      await page.click('[data-action="next-starter"]');
+      await page.waitForSelector('[data-starter-card="gk_001"]', { timeout: 8000 });
+
+      const starterIdsPresent = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('[data-starter-card]')).map((el) => el.dataset.starterCard)
+      );
+      await page.screenshot({ path: path.join(QA_DIR, 'v2_02_5_starters_picker.png') });
+
       await page.click('[data-starter-card="gk_001"]');
-      await page.waitForTimeout(450);
-
-      await page.screenshot({ path: path.join(QA_DIR, '04_Glyphkin_Starter_Pick.png') });
-
-      // Start adventure -> OverworldScene
+      await page.waitForTimeout(200);
       await page.click('[data-action="begin-adventure"]');
-      await page.waitForSelector('.gk-biome-pill', { timeout: 10000 });
+      await page.waitForSelector('.gk-biome-pill', { timeout: 12000 });
+      await page.waitForTimeout(900);
+
+      // 2. Living Overworld Tiles: walk through tall grass & let water animate
+      await holdKey(page, 'KeyD', 750);
+      await holdKey(page, 'KeyS', 750);
+      await holdKey(page, 'KeyA', 750);
+      await holdKey(page, 'KeyW', 650);
+      await holdKey(page, 'KeyD', 650);
       await page.waitForTimeout(500);
 
-      // Walk with WASD + Arrow keys toward Scribe Dojo (starts at 420,430; Dojo interact is at 350,390)
-      await holdKey(page, 'KeyA', 420);
-      await holdKey(page, 'KeyW', 320);
+      const livingStats = await page.evaluate(() => window.GlyphkinAPI?.world.getLivingTileStats());
+      const grassRustlesTriggered = livingStats?.rustleCount ?? 0;
+      const waterFramesAdvanced = livingStats?.waterFramesAdvanced ?? 0;
+
+      // Zero "Scribe Mar" truncation audit on visible DOM
+      const scribeMarTruncationFound = await page.evaluate(() => {
+        const text = document.body?.innerText || '';
+        return /\bScribe Mar\b(?!k|a|i|t|c|s|y)/i.test(text) || text.includes('Scribe Mar...');
+      });
+
+      await page.screenshot({ path: path.join(QA_DIR, 'v2_03_living_overworld.png') });
+
+      // 3. Virtualized < 4ms 360-Entry Lexidex audit
+      const lexBtn = page.locator('[data-action="open-lexidex"]').first();
+      await lexBtn.click();
+      await page.waitForSelector('[data-role="lex-vscroll"]', { timeout: 6000 });
       await page.waitForTimeout(200);
 
-      // Interact with Scribe Dojo via SPACE
-      await page.keyboard.press('Space');
-      await page.waitForTimeout(450);
-      const dojoOpened = await page.locator('.gk-modal-backdrop, .gk-dialog-card, .gk-overlay-card').count();
-      if (dojoOpened > 0) {
-        await page.keyboard.press('Escape');
+      const lexidexOpenMs = await page.evaluate(() => window.__glyphkinLexidexOpenMs ?? 999);
+      const lexidexQueryCount = await page.evaluate(
+        () => window.GlyphkinAPI?.content.queryLexidex()?.length ?? 0
+      );
+
+      // Click Toggle Pristine inside Lexidex detail card to verify live in-memory canvas remap
+      const togglePristineBtn = page.locator('[data-action="toggle-pristine-preview"]').first();
+      if ((await togglePristineBtn.count()) > 0) {
+        await togglePristineBtn.click();
         await page.waitForTimeout(250);
       }
-
-      // Walk south-east slightly with Arrow keys to frame Dojo, keycap stones, Ashkit follower, and Saladon!
-      await holdKey(page, 'ArrowRight', 280);
-      await holdKey(page, 'ArrowDown', 220);
-      await page.waitForTimeout(250);
-
-      // Capture screenshot 05 (Overworld Live)
-      await page.screenshot({ path: path.join(QA_DIR, '05_Glyphkin_Overworld_Live.png') });
-
-      // Walk diagonally right+down directly into Saladon Lv.2 (anchored at 520, 540, right below-right of player!)
-      let enteredBattle = false;
-      const walkSteps = [
-        ['KeyD', 'KeyS', 520],
-        ['KeyS', 'KeyD', 320],
-        ['KeyD', null, 280],
-        ['KeyS', null, 280],
-        ['KeyA', null, 300],
-        ['KeyW', null, 280],
-        ['KeyD', 'KeyS', 350],
-        ['KeyD', 'KeyW', 450],
-        ['KeyD', null, 380],
-        ['KeyW', null, 380],
-      ];
-      for (const [k1, k2, dur] of walkSteps) {
-        const snap = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
-        if (snap?.screen === 'battle') {
-          enteredBattle = true;
-          break;
-        }
-        await page.keyboard.down(k1);
-        if (k2) await page.keyboard.down(k2);
-        await page.waitForTimeout(dur);
-        if (k2) await page.keyboard.up(k2);
-        await page.keyboard.up(k1);
-        await page.waitForTimeout(120);
-      }
-      if (!enteredBattle) {
-        const snap = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
-        enteredBattle = snap?.screen === 'battle';
-      }
-
-      const snapBattleStart = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
-      console.log('Battle started:', enteredBattle, 'Enemy:', snapBattleStart?.enemyMonster);
-
-      // Wait until red PARRY telegraph activates (~3.5s) so screenshot 06 shows BOTH Emerald typed progress AND active PARRY!
-      let parryWord = null;
-      for (let t = 0; t < 45; t++) {
-        const s = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
-        if (s?.activeParryWord) {
-          parryWord = s.activeParryWord;
-          break;
-        }
-        await page.waitForTimeout(200);
-      }
-
-      // Pick Slot 0 (Quick Jab) if >= 4 letters, else Slot 1 (Heavy Strike, which hits Terra Stone Armor safely for ~24 dmg on 50 HP Saladon!)
-      const snapForShot = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
-      const words = snapForShot?.visibleMoveWords ?? [];
-      const targetMove =
-        (words[0] && words[0].length >= 4 ? words[0] : null) ??
-        (words[1] && words[1].length >= 4 ? words[1] : null) ??
-        words[0] ??
-        'flash';
-      await typeSlow(page, targetMove.slice(0, 3), 35);
-      await page.waitForTimeout(80);
-
-      // Verify NO virtual keyboard exists on screen
-      const hasVirtualKb = await page.evaluate(() => Boolean(document.querySelector('[data-virtual-keyboard], .virtual-keyboard')));
-
-      // Capture screenshot 06 (Battle Live: Emerald progress + red PARRY + real sprites + meadow backdrop!)
-      await page.screenshot({ path: path.join(QA_DIR, '06_Glyphkin_Battle_Live.png') });
-
-      // Finish typing that move card cleanly
-      await typeSlow(page, targetMove.slice(3), 35);
-      await page.waitForTimeout(120);
-
-      // Now complete a clean PARRY, weaken Saladon (50 HP) into <= 30% HP (<= 15 HP), and execute CATCH + 3-word Soul-Binding!
-      let parriedCleanly = false;
-      let capturedCleanly = false;
-      let battleLoops = 0;
-
-      while (battleLoops < 110) {
-        battleLoops++;
-        const s = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
-        if (!s) break;
-        if (battleLoops <= 18 || s.screen === 'capture' || s.screen === 'overworld') {
-          console.log(`[turn ${battleLoops}] screen=${s.screen} hp=${s.enemyMonster?.hp}/${s.enemyMonster?.maxHp} parry=${s.activeParryWord} words=${JSON.stringify(s.visibleMoveWords)}`);
-        }
-        if (s.screen === 'overworld') {
-          break;
-        }
-
-        if (s.screen === 'capture' && Array.isArray(s.captureWords)) {
-          for (let wi = 0; wi < 6; wi++) {
-            const curSnap = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
-            if (curSnap?.screen !== 'capture') break;
-            const activeChant = await page.evaluate(() => {
-              const rem = document.querySelector('[data-ref="capture-remain"]')?.textContent ?? '';
-              return rem.trim();
-            });
-            if (activeChant) {
-              if (wi === 0) {
-                // Type first 2 letters and grab a bonus live Soul-Binding Ring proof screenshot!
-                await typeSlow(page, activeChant.slice(0, 2), 45);
-                await page.waitForTimeout(80);
-                await page.screenshot({ path: path.join(QA_DIR, '06b_Glyphkin_SoulBinding_Live.png') });
-                await typeSlow(page, activeChant.slice(2), 45);
-              } else {
-                await typeSlow(page, activeChant, 50);
-              }
-              await page.waitForTimeout(260);
-            } else {
-              await page.waitForTimeout(160);
-            }
-          }
-          capturedCleanly = true;
-          await page.waitForTimeout(2200);
-          continue;
-        }
-
-        if (s.activeParryWord) {
-          await typeSlow(page, s.activeParryWord, 40);
-          parriedCleanly = true;
-          await page.waitForTimeout(260);
-          continue;
-        }
-
-        const enemyHp = s.enemyMonster?.hp ?? 0;
-        const enemyMax = s.enemyMonster?.maxHp ?? 1;
-        const hpRatio = enemyHp / Math.max(1, enemyMax);
-
-        // Wait for our clean Parry before catching if not yet parried
-        if (!parriedCleanly && hpRatio <= 0.45) {
-          await page.waitForTimeout(220);
-          continue;
-        }
-
-        if (hpRatio > 0 && hpRatio <= 0.30 && !s.enemyMonster?.isBoss) {
-          await typeSlow(page, 'catch', 50);
-          await page.waitForTimeout(380);
-          continue;
-        }
-
-        // Prefer Quick Jab (slot 0) to safely drop 50 HP Saladon into <= 15 HP (<= 30%) without KO
-        const curWords = s.visibleMoveWords ?? [];
-        if (curWords.length > 0) {
-          const chosen = curWords[0];
-          await typeSlow(page, chosen, 65);
-          await page.waitForTimeout(360);
-        } else {
-          await page.waitForTimeout(220);
-        }
-      }
-
-      // Wait for return to Overworld & Post-Battle Summary Card
-      await page.waitForTimeout(1400);
-      const summaryVisible = await page.locator('.gk-modal-backdrop, .gk-summary-card, [data-action="dismiss-summary"]').count();
-      if (summaryVisible > 0) {
-        await page.keyboard.press('Space');
-        await page.waitForTimeout(450);
-      }
-
-      // Open Esc Pause menu -> Lexidex tab -> Click #010 Saladon -> Screenshot 07!
+      await page.screenshot({ path: path.join(QA_DIR, 'v2_04_lexidex_360.png') });
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(400);
-      const lexTab = page.locator('[data-tab="lexidex"]');
-      if (await lexTab.count()) {
-        await lexTab.click();
-        await page.waitForTimeout(350);
+      await page.waitForTimeout(300);
+
+      // 4. Sub-Route Lazy VRAM Streaming <= 24 check across 1B -> 3B -> 5B
+      const vramSteps = [];
+      for (const sr of ['1B', '3B', '5B']) {
+        const res = await page.evaluate(
+          (id) => window.GlyphkinAPI?.world.streamSubRoute(id),
+          sr
+        );
+        vramSteps.push(res);
       }
-      const saladonCell = page.locator('[data-dex-id="gk_010"]');
-      if (await saladonCell.count()) {
-        await saladonCell.click();
-        await page.waitForTimeout(250);
+      const maxResidentAtlases = Math.max(
+        0,
+        ...vramSteps.map((s) => Number(s?.residentMonsterAtlases ?? 999))
+      );
+
+      // 5. Launch Expedition with subRoutes & test 3v3 Combat (Parry, Stagger, Quick-Jab WPM <= 95)
+      const expRun = await page.evaluate(() =>
+        window.GlyphkinAPI?.run.startCustomExpedition({
+          seed: 2026,
+          subRoutes: ['1B', '3B', '5B'],
+          scribeClass: 'chrono_typist',
+          starterIds: ['gk_001', 'gk_004', 'gk_007'],
+          forcedRelics: ['rel_coiled_aviator'],
+        })
+      );
+      await page.waitForFunction(
+        () => window.GlyphkinAPI?.state.getSnapshot()?.screen === 'trail',
+        { timeout: 12000 }
+      );
+      await page.waitForTimeout(600);
+
+      // Enter first Wild Pack node
+      await page.keyboard.press('Space');
+      await page.waitForFunction(
+        () => window.GlyphkinAPI?.state.getSnapshot()?.screen === 'battle',
+        { timeout: 15000 }
+      );
+      await page.waitForTimeout(700);
+
+      const hasVirtualKb = await page.evaluate(() =>
+        Boolean(document.querySelector('[data-virtual-keyboard], .virtual-keyboard'))
+      );
+
+      const battleFps = await measureFrameTime(page, 90);
+      report.frameMetrics = battleFps;
+
+      let parriesSeen = 0;
+      let staggersSeen = 0;
+      let peakQuickJabWpm = 0;
+      let capturedBattleShot = false;
+
+      for (let loop = 0; loop < 75; loop++) {
+        const snap = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
+        if (!snap || snap.screen !== 'battle') break;
+
+        if (snap.enemies?.some((e) => e.isStaggered)) {
+          staggersSeen++;
+        }
+
+        if (snap.activeParryWord) {
+          await typeWord(page, snap.activeParryWord, 65);
+          parriesSeen++;
+          if (!capturedBattleShot) {
+            await page.screenshot({ path: path.join(QA_DIR, 'v2_05_battle_parry_stagger.png') });
+            capturedBattleShot = true;
+          }
+          await page.waitForTimeout(180);
+          continue;
+        }
+
+        const words = snap.visibleMoveWords ?? [];
+        if (words.length > 0) {
+          // Alternate 3-letter Quick Jab (slot 0) to sample peakWpm and Heavy Strike (slot 1) to crack Poise!
+          const quickJab = words.find((w) => w.length === 3) ?? words[0];
+          const heavyOrSynergy = words[3] || words[1] || words[0];
+          const useQuickJab = loop < 2;
+          const chosen = useQuickJab ? quickJab : heavyOrSynergy;
+
+          await typeWord(page, chosen, useQuickJab ? 95 : 55);
+          await page.waitForTimeout(180);
+
+          if (useQuickJab) {
+            const afterSnap = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
+            const wpm = Number(afterSnap?.rollingWpm ?? 0);
+            if (wpm > peakQuickJabWpm) peakQuickJabWpm = wpm;
+          }
+
+          if (!capturedBattleShot && (staggersSeen > 0 || loop >= 3)) {
+            await page.screenshot({ path: path.join(QA_DIR, 'v2_05_battle_parry_stagger.png') });
+            capturedBattleShot = true;
+          }
+        } else {
+          await page.waitForTimeout(180);
+        }
       }
-      await page.screenshot({ path: path.join(QA_DIR, '07_Glyphkin_Capture_And_Lexidex.png') });
 
-      const snapAfterCapture = await page.evaluate(() => window.GlyphkinAPI?.state.getSnapshot());
+      if (!capturedBattleShot) {
+        await page.screenshot({ path: path.join(QA_DIR, 'v2_05_battle_parry_stagger.png') });
+      }
 
-      // Live MCP API test: queueNextWords + upsertWordPack + RELOAD persistence!
-      const mcpResult = await page.evaluate(async () => {
-        const api = window.GlyphkinAPI;
-        if (!api) return { ok: false, reason: 'GlyphkinAPI missing' };
-        const q = api.dictionary.queueNextWords(['flask', 'salad']);
-        const pack = await api.content.upsertWordPack({
-          id: 'qa_custom_pack',
-          name: 'QA Custom Spelling Pack',
-          keys: ['a', 's', 'd', 'f', 'j', 'k', 'l'],
-          parry: ['ask', 'all'],
-          short: ['dash', 'glad'],
-          medium: ['flask', 'salad'],
-          skill: ['sizzle', 'splash'],
-        });
-        return { ok: true, queued: q, packId: pack.id };
-      });
+      // 6. Multi-SubRoute visual proof (3B + 5B)
+      await page.evaluate(() =>
+        window.GlyphkinAPI?.run.startCustomExpedition({
+          seed: 3030,
+          subRoutes: ['3B'],
+          scribeClass: 'tide_weaver',
+          starterIds: ['gk_001', 'gk_121', 'gk_124'],
+        })
+      );
+      await page.waitForTimeout(1200);
+      const buf3B = await page.screenshot();
 
-      // Reload page and verify IndexedDB persistence!
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.waitForSelector('[data-action="continue"]', { timeout: 10000 });
-      await page.waitForTimeout(400);
+      await page.evaluate(() =>
+        window.GlyphkinAPI?.run.startCustomExpedition({
+          seed: 5050,
+          subRoutes: ['5B'],
+          scribeClass: 'bastion_scribe',
+          starterIds: ['gk_001', 'gk_121', 'gk_124'],
+        })
+      );
+      await page.waitForTimeout(1200);
+      const buf5B = await page.screenshot();
 
-      const postReload = await page.evaluate(() => {
-        const api = window.GlyphkinAPI;
-        const packs = api?.content.listPacks().wordPacks.map((p) => p.id) ?? [];
-        const snap = api?.state.getSnapshot();
-        return {
-          hasCustomPack: packs.includes('qa_custom_pack'),
-          lexidexCaughtCount: snap?.lexidexCaughtCount ?? 0,
-          continueVisible: Boolean(document.querySelector('[data-action="continue"]')),
-        };
-      });
+      const topHalf = await sharp(buf3B).resize(1280, 400, { fit: 'cover' }).toBuffer();
+      const botHalf = await sharp(buf5B).resize(1280, 400, { fit: 'cover' }).toBuffer();
+      await sharp({
+        create: { width: 1280, height: 800, channels: 4, background: { r: 16, g: 22, b: 31, alpha: 1 } },
+      })
+        .composite([
+          { input: topHalf, top: 0, left: 0 },
+          { input: botHalf, top: 400, left: 0 },
+        ])
+        .png()
+        .toFile(path.join(QA_DIR, 'v2_06_multi_subroute.png'));
 
-      report.pass2_playableLoop = {
-        enteredBattle,
-        enemyName: snapBattleStart?.enemyMonster?.name,
-        parryTelegraphObserved: Boolean(parryWord),
-        parriedCleanly,
-        capturedCleanly,
-        hasVirtualKeyboard: hasVirtualKb,
-        lexidexAfterCapture: snapAfterCapture?.lexidexCaughtCount,
-        mcpResult,
-        postReload,
+      const v2Assertions = {
+        fiveHomeRowStarters:
+          starterIdsPresent.length === 5 &&
+          ['gk_001', 'gk_004', 'gk_007', 'gk_121', 'gk_124'].every((id) =>
+            starterIdsPresent.includes(id)
+          ),
+        parriesSeen: { value: parriesSeen, min: 1, passed: parriesSeen >= 1 },
+        staggersSeen: { value: staggersSeen, min: 1, passed: staggersSeen >= 1 },
+        peakWpmQuickJab: { value: peakQuickJabWpm, max: 95, passed: peakQuickJabWpm <= 95 },
+        grassRustlesTriggered: { value: grassRustlesTriggered, min: 3, passed: grassRustlesTriggered >= 3 },
+        waterFramesAdvanced: { value: waterFramesAdvanced, min: 4, passed: waterFramesAdvanced >= 4 },
+        zeroScribeMarTruncation: { found: scribeMarTruncationFound, passed: !scribeMarTruncationFound },
+        lexidex360OpenMs: { value: lexidexOpenMs, max: 4, queryCount: lexidexQueryCount, passed: lexidexOpenMs < 4 && lexidexQueryCount === 360 },
+        vramResidentCap24: { maxResidentAtlases, cap: 24, steps: vramSteps, passed: maxResidentAtlases <= 24 },
+        zeroPristineWebpFetches: { count: pristineFetches.length, passed: pristineFetches.length === 0 },
+      };
+
+      report.v2Assertions = v2Assertions;
+      report.pass2_v2Playtest = {
+        hasVirtualKb,
+        customExpeditionSeed: expRun?.seed ?? null,
         consoleErrors,
         externalRequests,
         passed:
-          enteredBattle &&
-          Boolean(parryWord) &&
-          parriedCleanly &&
-          capturedCleanly &&
           !hasVirtualKb &&
-          (snapAfterCapture?.lexidexCaughtCount ?? 0) >= 2 &&
-          postReload.hasCustomPack &&
-          postReload.lexidexCaughtCount >= 2 &&
-          postReload.continueVisible &&
           consoleErrors.length === 0 &&
-          externalRequests.length === 0,
+          externalRequests.length === 0 &&
+          v2Assertions.fiveHomeRowStarters &&
+          v2Assertions.parriesSeen.passed &&
+          v2Assertions.staggersSeen.passed &&
+          v2Assertions.peakWpmQuickJab.passed &&
+          v2Assertions.grassRustlesTriggered.passed &&
+          v2Assertions.waterFramesAdvanced.passed &&
+          v2Assertions.zeroScribeMarTruncation.passed &&
+          v2Assertions.lexidex360OpenMs.passed &&
+          v2Assertions.vramResidentCap24.passed &&
+          v2Assertions.zeroPristineWebpFetches.passed,
       };
-      console.log('[Pass 2 Playable Loop]', JSON.stringify(report.pass2_playableLoop, null, 2));
+
+      console.log('[Pass 2 — v2.0 Assertions]', JSON.stringify(v2Assertions, null, 2));
       await context.close();
     }
-
-    // =========================================================================
-    // PASS 3: OPTIONAL XPLOREOS SIDELOAD REACHABILITY CHECK
-    // =========================================================================
-    const xploreReachable = await checkTcp('192.168.1.156', 8443, 2000);
-    report.pass3_xploreos = {
-      target: '192.168.1.156:8443',
-      reachable: xploreReachable,
-      status: xploreReachable ? 'REACHABLE (ready for sideload)' : 'UNREACHABLE (skipped gracefully)',
-    };
-    console.log('[Pass 3 XploreOS]', report.pass3_xploreos);
-
-    fs.writeFileSync(path.join(QA_DIR, 'qa-report.json'), JSON.stringify(report, null, 2) + '\n');
   } finally {
     await browser.close();
+  }
+
+  fs.writeFileSync(path.join(QA_DIR, 'qa-report-v2.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log('[QA Report Written]', path.join(QA_DIR, 'qa-report-v2.json'));
+  if (!report.pass1_spriteBench360.passed || !report.pass2_v2Playtest.passed) {
+    process.exitCode = 1;
   }
 }
 
