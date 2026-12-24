@@ -82,6 +82,9 @@ pnpm run build:zip
 
 # Preview the production bundle locally (http://127.0.0.1:4173)
 pnpm run preview
+
+# Sync source tree + git archive snapshot to Google Drive (XploreOS/Glyphkin/Code/)
+pnpm run sync:gdrive
 ```
 
 ---
