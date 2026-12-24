@@ -47,11 +47,14 @@ import {
 } from '../art/livingWorldPlugin';
 import { emitMilestone } from '../api/hostBus';
 import {
+  ALL_OVERWORLD_MAP_PATHS,
   ALL_OVERWORLD_MAPS,
   ALL_WORLD_TOWNS,
   DOJO_INTERIOR_KEY,
+  DOJO_INTERIOR_PATH,
   DOJO_INTERIOR_POINTS,
   GYM_INTERIOR_KEY,
+  GYM_INTERIOR_PATH,
   GYM_INTERIOR_POINTS,
   INTERIOR_H,
   INTERIOR_W,
@@ -834,15 +837,67 @@ export class OverworldScene extends Phaser.Scene {
     this.initData = data ?? {};
   }
 
+  private resolveInitialMapId(save: PlayerSaveData | null): OverworldMapId {
+    const savedBiome: BiomeId =
+      save?.playerPosition?.biome && WORLD_REGIONS[save.playerPosition.biome]
+        ? save.playerPosition.biome
+        : 'HomeRowMeadows';
+    const savedFlagMap = (save?.flags as unknown as Record<string, unknown> | undefined)?.currentMapId;
+    if (this.initData.targetMapId && this.initData.targetMapId in ALL_OVERWORLD_MAP_PATHS) {
+      return this.initData.targetMapId;
+    }
+    if (this.initData.targetBiome && WORLD_REGIONS[this.initData.targetBiome]) {
+      return this.initData.targetBiome;
+    }
+    if (typeof savedFlagMap === 'string' && savedFlagMap in ALL_OVERWORLD_MAP_PATHS) {
+      return savedFlagMap as OverworldMapId;
+    }
+    return savedBiome;
+  }
+
   preload(): void {
-    // Ensure Region 1 map is available if BootScene didn't run (e.g. direct dev scene launch)
+    const activeSave = gameRuntime.save ?? saveStore.getCachedSave();
+    // Preload the existing player's exact saved map BEFORE create() so frame 1 NEVER shows a dark fallback!
+    const initialMapId = this.resolveInitialMapId(activeSave);
+    const initialMapAsset = ALL_OVERWORLD_MAP_PATHS[initialMapId];
+    if (initialMapAsset && !this.hasValidTexture(initialMapAsset.key)) {
+      this.load.image(initialMapAsset.key, initialMapAsset.path);
+    }
+
+    // Also ensure Region 1 map is available if BootScene didn't run (e.g. direct dev scene launch)
     const homeMap = WORLD_REGIONS.HomeRowMeadows;
     if (!this.hasValidTexture(homeMap.mapTextureKey)) {
       this.load.image(homeMap.mapTextureKey, homeMap.mapImagePath);
     }
+
+    // Preload interiors if returning from a blackout or gym battle
+    if (this.initData.battleResult) {
+      if (!this.hasValidTexture(DOJO_INTERIOR_KEY)) {
+        this.load.image(DOJO_INTERIOR_KEY, DOJO_INTERIOR_PATH);
+      }
+      if (!this.hasValidTexture(GYM_INTERIOR_KEY)) {
+        this.load.image(GYM_INTERIOR_KEY, GYM_INTERIOR_PATH);
+      }
+    }
+
+    // Preload active party + initial route wild monster atlases so frame 1 has real sprites & zero blocks
+    const preloadMonsterIds = new Set<string>();
+    for (const member of activeSave?.party ?? []) {
+      if (member.monsterId) preloadMonsterIds.add(member.monsterId);
+    }
+    const initialCfg = getOverworldMapConfig(initialMapId);
+    for (const spec of pickRegionWildSpawns(initialMapId, contentRegistry.getBiomeSpawns(initialCfg.biomeId))) {
+      if (spec.monsterId) preloadMonsterIds.add(spec.monsterId);
+    }
+    for (const id of preloadMonsterIds) {
+      const def = contentRegistry.getMonster(id);
+      if (def && !def.spriteUrl && !this.textures.exists(def.id)) {
+        this.load.atlas(def.id, `./assets/monsters/${def.id}.webp`, `./assets/monsters/${def.id}.json`);
+      }
+    }
+
     queueLivingWorldAtlas(this);
-    const preset =
-      (gameRuntime.save ?? saveStore.getCachedSave())?.playerAppearance?.presetId ?? 'boy_cobalt';
+    const preset = activeSave?.playerAppearance?.presetId ?? 'boy_cobalt';
     queueCharacterAtlas(this, preset);
     queueCharacterAtlas(this, 'npc_scribe_mentor');
     queueCharacterAtlas(this, 'boss_trainer_homerow');
@@ -1209,8 +1264,14 @@ export class OverworldScene extends Phaser.Scene {
       }
     }
 
+    // Load map texture first & reveal immediately (never block map background behind 20+ monster atlases!)
+    await assetStreamer.ensureWorldMapLoaded(this, mapAtCall);
+    if (this.cleanedUp) return;
+    if (this.currentMapId === mapAtCall && this.viewMode === viewAtCall) {
+      this.applyActiveMapTexture();
+    }
+
     const baseTasks: Array<Promise<void>> = [
-      assetStreamer.ensureWorldMapLoaded(this, mapAtCall),
       assetStreamer.ensureBiomeLoaded(this, biomeAtCall),
     ];
     if (viewAtCall === 'gym' || viewAtCall === 'dojo') {
@@ -1959,10 +2020,12 @@ export class OverworldScene extends Phaser.Scene {
           .setOrigin(0, 0)
           .setDisplaySize(w, h)
           .setDepth(-100);
-        this.worldContainer.add(this.mapImage);
+        // Always insert at index 0 (or right above mapFallbackRect) so mapImage NEVER covers ground tiles or beacons!
+        this.worldContainer.addAt(this.mapImage, 0);
       }
       if (this.mapFallbackRect) {
         this.mapFallbackRect.setVisible(false);
+        this.worldContainer.sendToBack(this.mapFallbackRect);
       }
     }
   }
@@ -2994,11 +3057,10 @@ export class OverworldScene extends Phaser.Scene {
           );
         }
 
-        // Prefetch adjacent connected route/town maps cleanly in the background
+        // Prefetch adjacent connected route/town map WebPs cleanly in the background
         for (const exit of targetCfg.routeExits) {
           if (this.isRouteExitUnlocked(exit)) {
             void assetStreamer.ensureWorldMapLoaded(this, exit.targetMapId);
-            assetStreamer.prefetchBiomeInBackground(this, exit.targetBiome);
           }
         }
 

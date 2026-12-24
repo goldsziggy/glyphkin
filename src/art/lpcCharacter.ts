@@ -61,26 +61,32 @@ export function loadCharacterAtlasLive(
     onReady?.(key);
     return;
   }
-  scene.load.atlas(
-    key,
-    `./assets/characters/${charId}.webp`,
-    `./assets/characters/${charId}.json`
-  );
-  scene.load.once(`filecomplete-atlasjson-${key}`, () => {
+  const notifyIfReady = () => {
     if (scene.textures.exists(key)) {
       ensureCharacterAnimations(scene, charId);
       onReady?.(key);
     }
-  });
-  scene.load.once('complete', () => {
+  };
+  const startAtlasLoad = () => {
+    if (!scene?.load || !scene?.textures || !scene?.sys) return;
     if (scene.textures.exists(key)) {
-      ensureCharacterAnimations(scene, charId);
-      onReady?.(key);
+      notifyIfReady();
+      return;
     }
-  });
-  if (!scene.load.isLoading()) {
+    if (scene.load.isLoading()) {
+      scene.load.once('complete', () => setTimeout(startAtlasLoad, 0));
+      return;
+    }
+    scene.load.atlas(
+      key,
+      `./assets/characters/${charId}.webp`,
+      `./assets/characters/${charId}.json`
+    );
+    scene.load.once(`filecomplete-atlasjson-${key}`, notifyIfReady);
+    scene.load.once('complete', notifyIfReady);
     scene.load.start();
-  }
+  };
+  startAtlasLoad();
 }
 
 /**

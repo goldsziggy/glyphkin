@@ -288,6 +288,18 @@ export class BiomeAssetStreamer {
             }
 
             const runBatch = () => {
+              if (!scene?.load || !scene?.textures || !scene?.sys) {
+                onProgress?.(1);
+                resolve();
+                return;
+              }
+              if (scene.load.isLoading()) {
+                scene.load.once('complete', () => {
+                  setTimeout(runBatch, 0);
+                });
+                return;
+              }
+
               const queuedKeys = new Set<string>();
               const onFileAdd = (file: Phaser.Loader.File) => {
                 if (file?.key) queuedKeys.add(file.key);
@@ -312,7 +324,12 @@ export class BiomeAssetStreamer {
               };
 
               const onLoadError = (file: Phaser.Loader.File) => {
-                if (file?.key && (queuedKeys.size === 0 || queuedKeys.has(file.key))) {
+                // Never permanently blacklist overworld map textures so transient glitches always recover
+                if (
+                  file?.key &&
+                  !file.key.startsWith('ow_map_') &&
+                  (queuedKeys.size === 0 || queuedKeys.has(file.key))
+                ) {
                   this.missingAssetKeys.add(file.key);
                 }
               };
@@ -330,11 +347,7 @@ export class BiomeAssetStreamer {
               scene.load.start();
             };
 
-            if (scene.load.isLoading()) {
-              scene.load.once('complete', runBatch);
-            } else {
-              runBatch();
-            }
+            runBatch();
           })
       );
 
@@ -400,7 +413,7 @@ export class BiomeAssetStreamer {
     await this.enqueueSceneLoad(
       scene,
       () => {
-        if (!scene.textures.exists(entry.key) && !this.missingAssetKeys.has(entry.key)) {
+        if (!scene.textures.exists(entry.key)) {
           scene.load.image(entry.key, entry.path);
           return 1;
         }
