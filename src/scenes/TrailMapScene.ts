@@ -21,8 +21,16 @@ import {
   saveStore,
 } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
-import { soundManager } from '../audio/soundManager';
+import { soundManager, type MusicTrackId } from '../audio/soundManager';
 import { emitMilestone } from '../api/hostBus';
+import {
+  applyMonsterEvolution,
+  resolveEvolutionTarget,
+} from '../data/evolutionCatalog';
+import {
+  playEvolutionCutscene,
+  playEvolutionSequence,
+} from '../ui/EvolutionCutscene';
 import {
   getCharacterTextureKey,
   loadCharacterAtlasLive,
@@ -339,7 +347,7 @@ export class TrailMapScene extends Phaser.Scene {
 
     soundManager.setMuted(this.save.settings.muted);
     soundManager.setVolume(this.save.settings.masterVolume);
-    void soundManager.playMusic('home_row_meadows');
+    this.playActBiomeMusic();
 
     this.backdropContainer = this.add.container(0, 0).setDepth(0);
     this.graphContainer = this.add.container(0, 0).setDepth(10);
@@ -362,6 +370,22 @@ export class TrailMapScene extends Phaser.Scene {
       this.selectFirstAvailableNode();
       this.refreshHud();
     }
+  }
+
+  private playActBiomeMusic(): void {
+    const track = (BIOME_METADATA[this.run.actMap.biomeId]?.exploreMusicTrack ||
+      'home_row_meadows') as MusicTrackId;
+    void soundManager.playMusic(track);
+  }
+
+  private getRunReceiptMeta() {
+    const classDef = contentRegistry.getScribeClass(this.run.scribeClass);
+    return {
+      seed: this.run.seed,
+      scribeClass: classDef?.name ?? this.run.scribeClass,
+      squadIds: this.run.squad.map((m) => m.monsterId),
+      relicCount: this.run.relicIds.length,
+    };
   }
 
   private ensureBiomeAssetsLoaded(biomeId: BiomeId): void {
@@ -1139,10 +1163,12 @@ export class TrailMapScene extends Phaser.Scene {
     this.run.parriesLanded += result.parriesLanded ?? 0;
 
     if (result.outcome === 'lost') {
+      const receiptMeta = this.getRunReceiptMeta();
       const summary = finalizeExpeditionRun(this.save, this.run, false);
       this.setHudVisible(false);
       this.activeOverlay = openRunSummaryOverlay({
         summary,
+        receiptMeta,
         onReturnToSanctuary: () => {
           this.activeOverlay = null;
           this.scene.start('TitleScene');
@@ -1210,6 +1236,7 @@ export class TrailMapScene extends Phaser.Scene {
         if (hasNextAct) {
           const nextBiome = BIOME_METADATA[this.run.actMap.biomeId];
           this.ensureBiomeAssetsLoaded(nextBiome.id);
+          this.playActBiomeMusic();
           this.rebuildVisualMap();
           this.selectFirstAvailableNode();
           this.setHudVisible(true);
@@ -1217,11 +1244,13 @@ export class TrailMapScene extends Phaser.Scene {
           soundManager.playSfx('capture_fanfare');
           this.showToast(`Act Cleared! Welcome to Act ${this.run.currentActIndex}: ${nextBiome.name}!`, 4400);
         } else {
+          const receiptMeta = this.getRunReceiptMeta();
           const summary = finalizeExpeditionRun(this.save, this.run, true);
           soundManager.playSfx('capture_fanfare');
           this.setHudVisible(false);
           this.activeOverlay = openRunSummaryOverlay({
             summary,
+            receiptMeta,
             onReturnToSanctuary: () => {
               this.activeOverlay = null;
               this.scene.start('TitleScene');
@@ -1306,7 +1335,17 @@ export class TrailMapScene extends Phaser.Scene {
       });
     };
 
-    processNextTraitDraft();
+    if (result.evolutions && result.evolutions.length > 0) {
+      this.setHudVisible(false);
+      void playEvolutionSequence(result.evolutions).then(() => {
+        if (!this.cleanedUp) {
+          this.spawnTrailWalkers();
+          processNextTraitDraft();
+        }
+      });
+    } else {
+      processNextTraitDraft();
+    }
   }
 
   private completeUtilityNode(node: TrailNodeDef, toastMessage: string): void {
@@ -1446,13 +1485,13 @@ export class TrailMapScene extends Phaser.Scene {
     }
 
     const modal = this.createSimpleModal('Campfire Tea');
-    let subView: 'choice' | 'sticker' = 'choice';
+    let subView: 'choice' | 'sticker' | 'train' = 'choice';
     let selectedSticker: MoveStickerDef | null = offeredStickers[0] ?? null;
 
     const render = () => {
       if (subView === 'choice') {
         modal.backdrop.innerHTML = `
-          <div class="gk-panel gk-modal-compact" style="width:min(620px,94vw);gap:14px;">
+          <div class="gk-panel gk-modal-compact" style="width:min(760px,95vw);gap:14px;">
             <div class="gk-modal-header" style="margin-bottom:0;">
               <div>
                 <h2 class="gk-modal-title">CAMPFIRE TEA REST</h2>
@@ -1461,9 +1500,9 @@ export class TrailMapScene extends Phaser.Scene {
               <button class="gk-btn gk-btn-sm" data-action="cancel">Back</button>
             </div>
 
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;">
               <div style="background:#172722;border:2px solid var(--gk-emerald);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;">
-                <strong style="font-size:16px;color:var(--gk-emerald);">♨ Brew Campfire Tea</strong>
+                <strong style="font-size:15.5px;color:var(--gk-emerald);">♨ Brew Campfire Tea</strong>
                 <div style="font-size:12.5px;line-height:1.45;color:#d6f5e3;flex:1;">
                   Restore <strong>${healPct}% Max HP</strong> and cleanse <strong>${cleansePct}% Ink Blot</strong> corruption across every living squad member.
                 </div>
@@ -1471,11 +1510,19 @@ export class TrailMapScene extends Phaser.Scene {
               </div>
 
               <div style="background:#262119;border:2px solid var(--gk-amber);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;">
-                <strong style="font-size:16px;color:var(--gk-amber);">✦ Apply Move Sticker</strong>
+                <strong style="font-size:15.5px;color:var(--gk-amber);">✦ Apply Move Sticker</strong>
                 <div style="font-size:12.5px;line-height:1.45;color:#f7e4c1;flex:1;">
                   Choose 1 of 3 free calligraphy stickers and affix it directly to any move on your squad!
                 </div>
                 <button class="gk-btn gk-btn-amber" data-action="choose-sticker">Browse Free Stickers</button>
+              </div>
+
+              <div style="background:#1c2235;border:2px solid #7ce8ff;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;">
+                <strong style="font-size:15.5px;color:#7ce8ff;">⬆ Partner Ascension Drill</strong>
+                <div style="font-size:12.5px;line-height:1.45;color:#dceeff;flex:1;">
+                  Train 1 partner <strong>+2 Levels</strong> by firelight—immediately triggering <strong>Mid-Run Evolution</strong> if they reach their threshold!
+                </div>
+                <button class="gk-btn" style="border-color:#7ce8ff;color:#e4f7ff;" data-action="choose-train">Train &amp; Ascend</button>
               </div>
             </div>
           </div>
@@ -1503,6 +1550,113 @@ export class TrailMapScene extends Phaser.Scene {
           soundManager.playSfx('ui_click');
           subView = 'sticker';
           render();
+        });
+
+        modal.backdrop.querySelector('[data-action="choose-train"]')?.addEventListener('click', () => {
+          soundManager.playSfx('ui_click');
+          subView = 'train';
+          render();
+        });
+      } else if (subView === 'train') {
+        const trainRows = this.run.squad
+          .map((m, mIdx) => {
+            const def = contentRegistry.getMonster(m.monsterId);
+            const nextLv = Math.min(50, m.level + 2);
+            const previewMon: PartyMonster = { ...m, level: nextLv };
+            const evoTarget = def ? resolveEvolutionTarget(previewMon, def) : null;
+            const evoDef = evoTarget ? contentRegistry.getMonster(evoTarget.toId) : undefined;
+            const evoHint = evoDef
+              ? `<span style="color:#ffd754;font-weight:800;">✦ Evolves into ${escapeHtml(evoDef.name)}!</span>`
+              : def?.evolution
+                ? `<span style="color:var(--gk-muted);">Evolves at Lv.${def.evolution.minLevel}</span>`
+                : `<span style="color:var(--gk-muted);">Peak Form</span>`;
+            return `
+              <div style="background:#17212e;border:1.5px solid ${
+                evoDef ? '#ffd754' : '#3c5068'
+              };border-radius:7px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:13.5px;font-weight:800;">${escapeHtml(
+                    def?.name ?? m.monsterId
+                  )} <span class="gk-mono" style="color:#7ce8ff;">Lv.${m.level} → Lv.${nextLv}</span></div>
+                  <div style="font-size:11.5px;margin-top:2px;">${evoHint}</div>
+                </div>
+                <button class="gk-btn gk-btn-sm ${evoDef ? 'gk-btn-amber' : 'gk-btn-primary'}" data-train-midx="${mIdx}">
+                  ${evoDef ? `✦ Ascend to ${escapeHtml(evoDef.name)}` : 'Train +2 Levels'}
+                </button>
+              </div>
+            `;
+          })
+          .join('');
+
+        modal.backdrop.innerHTML = `
+          <div class="gk-panel gk-modal-compact" style="width:min(620px,94vw);gap:12px;">
+            <div class="gk-modal-header" style="margin-bottom:0;">
+              <div>
+                <h2 class="gk-modal-title">PARTNER ASCENSION DRILL</h2>
+                <div style="font-size:12px;color:var(--gk-muted);">Select 1 squad partner to train +2 Levels (and evolve if ready):</div>
+              </div>
+              <button class="gk-btn gk-btn-sm" data-action="back-choice">Back</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">${trainRows}</div>
+          </div>
+        `;
+
+        modal.backdrop.querySelector('[data-action="back-choice"]')?.addEventListener('click', () => {
+          subView = 'choice';
+          render();
+        });
+
+        modal.backdrop.querySelectorAll<HTMLButtonElement>('[data-train-midx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mIdx = Number(btn.dataset.trainMidx ?? 0);
+            const target = this.run.squad[mIdx];
+            if (!target) return;
+            const fromDef = contentRegistry.getMonster(target.monsterId);
+            const oldMax = target.maxHp;
+            target.level = Math.min(50, target.level + 2);
+            if (fromDef) {
+              target.maxHp = computeMaxHpForSave(fromDef.baseStats.hp, target.level);
+              const hpGain = Math.max(4, target.maxHp - oldMax);
+              if (target.currentHp > 0) {
+                const effMax = Math.max(1, target.maxHp - (target.inkBlotHp ?? 0));
+                target.currentHp = Math.min(effMax, target.currentHp + hpGain);
+              }
+            }
+            const evoTarget = fromDef ? resolveEvolutionTarget(target, fromDef) : null;
+            const toDef = evoTarget ? contentRegistry.getMonster(evoTarget.toId) : undefined;
+            if (fromDef && evoTarget && toDef) {
+              const rec = applyMonsterEvolution(target, fromDef, toDef, mIdx, evoTarget.isSplit);
+              const prevLex = this.save.lexidex[toDef.id];
+              this.save.lexidex[toDef.id] = {
+                seen: true,
+                caught: true,
+                pristine: Boolean(prevLex?.pristine || target.pristineBond),
+                caughtCount: Math.max(1, (prevLex?.caughtCount ?? 0) + 1),
+              };
+              if (!this.save.soulMementos.includes(toDef.id)) {
+                this.save.soulMementos.push(toDef.id);
+              }
+              soundManager.playSfx('level_up');
+              modal.close();
+              this.setHudVisible(false);
+              void playEvolutionCutscene(rec).then(() => {
+                if (!this.cleanedUp) {
+                  this.spawnTrailWalkers();
+                  this.completeUtilityNode(
+                    node,
+                    `✦ ${fromDef.name} evolved into ${toDef.name} (Lv.${target.level}) at Campfire!`
+                  );
+                }
+              });
+              return;
+            }
+            soundManager.playSfx('level_up');
+            modal.close();
+            this.completeUtilityNode(
+              node,
+              `${fromDef?.name ?? target.monsterId} trained to Lv.${target.level} by the campfire!`
+            );
+          });
         });
       } else {
         const stickerBtns = offeredStickers
@@ -2009,16 +2163,16 @@ export class TrailMapScene extends Phaser.Scene {
                   </div>
                   <div style="background:#1a2b24;border:2px solid var(--gk-emerald);border-radius:8px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                     <div>
-                      <strong style="font-size:14px;color:var(--gk-emerald);">Option B: +30% Starting Flow Every Battle</strong>
-                      <div style="font-size:12px;color:#d6ffe3;">Begin every remaining battle in this run with +30% extra Flow charge!</div>
+                      <strong style="font-size:14px;color:var(--gk-emerald);">Option B: +2 Starting Wild Aether Every Battle</strong>
+                      <div style="font-size:12px;color:#d6ffe3;">Begin every remaining battle in this run with +2 Wild Aether to fuel Dual-Synergy casts!</div>
                     </div>
-                    <button class="gk-btn gk-btn-primary" data-action="take-wild-2">Claim +30% Starting Flow</button>
+                    <button class="gk-btn gk-btn-primary" data-action="take-wild-2">Claim +2 Wild Aether</button>
                   </div>
                 `
                 : `
                   <div style="background:#1b2634;border:2px solid var(--gk-amber);border-radius:8px;padding:12px;text-align:center;">
                     <div style="font-size:13px;color:#f5e5c4;margin-bottom:10px;">
-                      The spring still honors your cadence! Claim <strong>+15% Starting Flow</strong> for the rest of the run &amp; restore 15% squad HP.
+                      The spring still honors your cadence! Claim <strong>+1 Starting Wild Aether</strong> for the rest of the run &amp; restore 15% squad HP.
                     </div>
                     <button class="gk-btn gk-btn-amber" data-action="take-consolation">Claim Spring Blessing</button>
                   </div>
@@ -2058,7 +2212,7 @@ export class TrailMapScene extends Phaser.Scene {
           this.run.activeAetherBonus.Wild = (this.run.activeAetherBonus.Wild ?? 0) + 2;
           soundManager.playSfx('level_up');
           modal.close();
-          this.completeUtilityNode(node, 'Blessed with +30% Starting Flow at battle start for this run!');
+          this.completeUtilityNode(node, 'Blessed with +2 Starting Wild Aether at battle start for this run!');
         });
 
         modal.backdrop.querySelector('[data-action="take-consolation"]')?.addEventListener('click', () => {
@@ -2071,7 +2225,7 @@ export class TrailMapScene extends Phaser.Scene {
           }
           soundManager.playSfx('dojo_heal');
           modal.close();
-          this.completeUtilityNode(node, 'Claimed +15% Starting Flow & 15% squad recovery!');
+          this.completeUtilityNode(node, 'Claimed +1 Starting Wild Aether & 15% squad recovery!');
         });
       }
     };
@@ -2371,10 +2525,12 @@ export class TrailMapScene extends Phaser.Scene {
     });
     modal.backdrop.querySelector('[data-action="abandon-run"]')?.addEventListener('click', () => {
       modal.close();
+      const receiptMeta = this.getRunReceiptMeta();
       const summary = finalizeExpeditionRun(this.save, this.run, false);
       this.setHudVisible(false);
       this.activeOverlay = openRunSummaryOverlay({
         summary,
+        receiptMeta,
         onReturnToSanctuary: () => {
           this.activeOverlay = null;
           this.scene.start('TitleScene');

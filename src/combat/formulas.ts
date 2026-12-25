@@ -526,6 +526,8 @@ export interface BattleGradeInput {
   synergiesCast: number;
   pristineBond?: boolean;
   totalTypos: number;
+  /** True in Roguelite Expeditions (scores Staggers & Synergies); false in Story Campaign (scores pure Flow, WPM, Accuracy & Parries). Defaults to true. */
+  aetherMode?: boolean;
 }
 
 /**
@@ -534,18 +536,26 @@ export interface BattleGradeInput {
 export function computeBattleGrade(input: BattleGradeInput): 'S+' | 'S' | 'A' | 'B' | 'C' {
   if (input.outcome === 'lost' || input.outcome === 'fled') return 'C';
 
-  let score = 0;
-  // Accuracy weight (up to 55 pts)
-  score += clamp(input.accuracyPct, 0, 100) * 0.55;
-  // Speed relative to personal rolling WPM (up to 25 pts)
   const wpmRatio = input.avgWpm / Math.max(12, input.baselineWpm || 20);
-  score += clamp(wpmRatio, 0.5, 1.35) * 18.5;
-  // Combat mastery bonuses
-  score += Math.min(10, input.parriesLanded * 4);
-  score += Math.min(8, input.staggersTriggered * 4);
-  score += Math.min(6, input.synergiesCast * 3);
-  if (input.pristineBond) score += 10;
-  if (input.totalTypos === 0) score += 6;
+  let score = 0;
+
+  if (input.aetherMode === false) {
+    // Streamlined Story Campaign formula: S+ achievable through clean typing, WPM rhythm, and Parries
+    score += clamp(input.accuracyPct, 0, 100) * 0.6;
+    score += clamp(wpmRatio, 0.5, 1.35) * 21.5;
+    score += Math.min(10, input.parriesLanded * 4);
+    if (input.pristineBond) score += 10;
+    if (input.totalTypos === 0) score += 8;
+  } else {
+    // Roguelite Expedition formula: rewards Accuracy, WPM, Parries, Poise Staggers & Dual Synergies
+    score += clamp(input.accuracyPct, 0, 100) * 0.55;
+    score += clamp(wpmRatio, 0.5, 1.35) * 18.5;
+    score += Math.min(10, input.parriesLanded * 4);
+    score += Math.min(8, input.staggersTriggered * 4);
+    score += Math.min(6, input.synergiesCast * 3);
+    if (input.pristineBond) score += 10;
+    if (input.totalTypos === 0) score += 6;
+  }
 
   if (score >= 92 && input.accuracyPct >= 97) return 'S+';
   if (score >= 78 && input.accuracyPct >= 90) return 'S';

@@ -3,7 +3,7 @@ import type { BiomeId, ElementType, MonsterDefinition } from './monster';
 import type { MoveDefinition, WordPack } from './move';
 import type { CustomExpeditionOptions, RunSnapshot } from './roguelike';
 import type { ArchetypeTag, KeycapRelicDef, PassiveTraitDef } from './traits';
-import type { BiomeSpawnEntry, CatchMode, ModBundle, PlayerSettings } from './world';
+import type { BiomeSpawnEntry, CatchMode, KeyboardLayoutId, ModBundle, PlayerSettings } from './world';
 import type { PlayerAppearanceState, TrainerGenderStyle } from './character';
 import type { EconomyState, ZoneInfoSnapshot } from './economy';
 import type { SubRouteId } from '../data/subRoutes';
@@ -114,6 +114,8 @@ export interface PacingUpdate {
   adaptiveTempo?: boolean;
   tempoScale?: number;
   catchMode?: CatchMode;
+  keyboardLayout?: KeyboardLayoutId;
+  fingerGuideHints?: boolean;
 }
 
 export interface LexidexQueryFilter {

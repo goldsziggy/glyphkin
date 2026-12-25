@@ -4,6 +4,7 @@ import type {
   BiomeId,
   ElementType,
   ExpeditionMode,
+  KeyboardLayoutId,
   MonsterDefinition,
   MoveElement,
   PartyMonster,
@@ -20,10 +21,28 @@ import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
 import { getBossGateProgress } from '../world/meadowMap';
 import {
+  draftTraitChoices,
   getEffectiveDraftCost,
   getSquadArchetypeTags,
 } from '../roguelike/traitDrafter';
 import { getDailySeed, type RunFinalizationSummary } from '../roguelike/runManager';
+import {
+  KEYBOARD_LAYOUTS,
+  KEYBOARD_LAYOUT_ORDER,
+  normalizeKeyboardLayout,
+} from '../combat/keyboardLayout';
+import {
+  filterAndSortReserveBox,
+  getUnclaimedMilestoneTraitLevels,
+  markMilestoneTraitClaimed,
+  openMoveLoadoutModal,
+  type BoxFilterState,
+} from './MoveLoadoutModal';
+import {
+  downloadRunReceiptPng,
+  formatRunReceiptText,
+  type RunReceiptMeta,
+} from './RunReceiptCard';
 import {
   STORE_CATALOG,
   consumeEvolutionCatalyst,
@@ -1235,6 +1254,12 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
   let exportPreviewText = '';
   let satchelToast: { text: string; isError: boolean } | null = null;
   let satchelTargetIdx = 0;
+  const boxFilter: BoxFilterState = {
+    query: '',
+    element: 'all',
+    status: 'all',
+    sort: 'recent',
+  };
   let closed = false;
 
   ensureSaveEconomy(opts.save);
@@ -1312,14 +1337,30 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
       const moveChips = (m.moves ?? [])
         .map((mid) => {
           const mv = contentRegistry.getMove(mid);
-          return `<span class="gk-move-chip">${escapeHtml(mv?.word ?? mid)}</span>`;
+          const stkId = m.stickerByMoveId?.[mid];
+          const stk = stkId ? contentRegistry.getSticker(stkId) : undefined;
+          return `<span class="gk-move-chip" ${stk ? `title="Sticker: ${escapeHtml(stk.name)} — ${escapeHtml(stk.description)}" style="border-color:#ebb952;color:#fff0b8;"` : ''}>${escapeHtml(mv?.word ?? mid)}${stk ? ' ✦' : ''}</span>`;
         })
+        .join(' ');
+      const traitChips = (m.traitIds ?? [])
+        .map((tid) => contentRegistry.getTrait(tid))
+        .filter((t): t is PassiveTraitDef => Boolean(t))
+        .map(
+          (t) =>
+            `<span class="gk-tag-chip match" title="${escapeHtml(t.description)}">✦ ${escapeHtml(t.name)}</span>`
+        )
         .join(' ');
 
       const actions: string[] = [];
       const ownedCatalysts = getOwnedEvolutionCatalysts(save).map((c) => c.item.id);
       const readyEvo = def ? resolveEvolutionTarget(m, def) : null;
       const catalystEvo = def ? findCatalystEvolutionTarget(m, def, ownedCatalysts) : null;
+      const unclaimedMilestones = location === 'party' ? getUnclaimedMilestoneTraitLevels(m) : [];
+      if (unclaimedMilestones.length > 0) {
+        actions.push(
+          `<button class="gk-btn gk-btn-sm gk-btn-amber" data-action="claim-milestone-trait" data-pidx="${idx}" title="Draft a free Campaign Milestone Passive Trait!">✦ Lv.${unclaimedMilestones[0]} TRAIT!</button>`
+        );
+      }
       if (readyEvo && location === 'party') {
         const evoToDef = contentRegistry.getMonster(readyEvo.toId);
         actions.push(
@@ -1347,6 +1388,9 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         );
       }
       if (location === 'party') {
+        actions.push(
+          `<button class="gk-btn gk-btn-sm" data-action="open-move-loadout" data-pidx="${idx}" title="Customize 4-move loadout &amp; emboss Move Stickers">⚔ Moves &amp; Stickers</button>`
+        );
         if (!isLead) {
           actions.push(
             `<button class="gk-btn gk-btn-sm gk-btn-primary" data-action="make-lead" data-uid="${escapeHtml(
@@ -1362,12 +1406,23 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           );
         }
       } else {
-        const disabled = save.party.length >= 3;
-        actions.push(
-          `<button class="gk-btn gk-btn-sm gk-btn-primary" data-action="to-party" data-uid="${escapeHtml(
-            m.uid
-          )}" ${disabled ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>Add to Party</button>`
-        );
+        if (save.party.length < 3) {
+          actions.push(
+            `<button class="gk-btn gk-btn-sm gk-btn-primary" data-action="to-party" data-uid="${escapeHtml(
+              m.uid
+            )}">Add to Party</button>`
+          );
+        } else {
+          save.party.forEach((pm, pSlot) => {
+            const pDef = contentRegistry.getMonster(pm.monsterId);
+            const pName = pm.nickname || pDef?.name || `Slot ${pSlot + 1}`;
+            actions.push(
+              `<button class="gk-btn gk-btn-sm gk-btn-primary" data-action="swap-box-party" data-box-idx="${idx}" data-party-idx="${pSlot}" title="Directly swap with ${escapeHtml(
+                pName
+              )} (Slot ${pSlot + 1})">⇄ Slot ${pSlot + 1}</button>`
+            );
+          });
+        }
       }
       actions.push(
         `<button class="gk-btn gk-btn-sm" data-action="play-cry" data-id="${escapeHtml(
@@ -1414,6 +1469,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             </div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">${moveChips}</div>
+          ${traitChips ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${traitChips}</div>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">${actions.join('')}</div>
         </div>
       `;
@@ -1433,11 +1489,55 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
       )
       .join('');
 
+    const filteredBox = filterAndSortReserveBox(save.box, save, boxFilter);
+    const boxToolbarHtml =
+      save.box.length > 0
+        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+             <input
+               type="search"
+               class="gk-lex-search"
+               data-role="box-search"
+               value="${escapeHtml(boxFilter.query)}"
+               placeholder="Search Reserve Box (name, #dex)..."
+               aria-label="Search Reserve Box"
+               style="min-width:190px;"
+             />
+             <select class="gk-lex-select" data-role="box-element" aria-label="Filter Box by Element">
+               <option value="all" ${boxFilter.element === 'all' ? 'selected' : ''}>All Elements</option>
+               ${(['Ember', 'Tide', 'Volt', 'Terra', 'Gloom'] as const)
+                 .map(
+                   (el) =>
+                     `<option value="${el}" ${boxFilter.element === el ? 'selected' : ''}>${el}</option>`
+                 )
+                 .join('')}
+             </select>
+             <select class="gk-lex-select" data-role="box-status" aria-label="Filter Box by Status">
+               <option value="all" ${boxFilter.status === 'all' ? 'selected' : ''}>All Status</option>
+               <option value="pristine" ${boxFilter.status === 'pristine' ? 'selected' : ''}>★ Pristine Only</option>
+               <option value="evo_ready" ${boxFilter.status === 'evo_ready' ? 'selected' : ''}>✦ Evolution Ready</option>
+             </select>
+             <select class="gk-lex-select" data-role="box-sort" aria-label="Sort Reserve Box">
+               <option value="recent" ${boxFilter.sort === 'recent' ? 'selected' : ''}>Sort: Recent</option>
+               <option value="level" ${boxFilter.sort === 'level' ? 'selected' : ''}>Sort: Highest Lv.</option>
+               <option value="dex" ${boxFilter.sort === 'dex' ? 'selected' : ''}>Sort: Lexidex #</option>
+             </select>
+           </div>`
+        : '';
+
     const boxHtml =
       save.box.length > 0
-        ? `<div class="gk-party-grid">${save.box
-            .map((m, i) => renderCard(m, i, 'box'))
-            .join('')}</div>`
+        ? `${boxToolbarHtml}
+           <div data-role="box-grid-wrap">
+             ${
+               filteredBox.length > 0
+                 ? `<div class="gk-party-grid">${filteredBox
+                     .map((entry) => renderCard(entry.mon, entry.boxIndex, 'box'))
+                     .join('')}</div>`
+                 : `<div style="background:#161f2b;border:1px dashed #3d4f66;border-radius:6px;padding:14px;text-align:center;color:var(--gk-muted);font-size:12.5px;">
+                      No Reserve Box Glyphkin match your current search or filter.
+                    </div>`
+             }
+           </div>`
         : `<div style="background:#161f2b;border:1px dashed #3d4f66;border-radius:6px;padding:16px;text-align:center;color:var(--gk-muted);font-size:13px;">
              Your Reserve Box is currently empty. Extra caught Glyphkin beyond 3 active slots are safely stored here.
            </div>`;
@@ -1557,11 +1657,11 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           ${satchelGridHtml}
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;flex-wrap:wrap;gap:6px;">
           <h3 class="gk-section-heading" style="margin:0;">Reserve Box (${save.box.length})</h3>
           ${
             save.party.length >= 3 && save.box.length > 0
-              ? '<span style="font-size:11px;color:var(--gk-amber);">Move a party member to Box first to add from Reserve</span>'
+              ? '<span style="font-size:11px;color:var(--gk-emerald);">Click ⇄ Slot 1–3 on any Box partner for an instant 1-click swap!</span>'
               : ''
           }
         </div>
@@ -1848,8 +1948,19 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
     }
 
     const biomeFilterBtns = BIOME_ORDER.map((bId, idx) => {
-      const shortNames = ['1:Meadows', '2:Canopy', '3:Caverns', '4:Citadel', '5:Foundry', '6:Abyss'];
-      return `<button type="button" class="gk-tab-btn ${lexFilter === bId ? 'active' : ''}" style="padding:3px 7px;font-size:10.5px;" data-action="lex-filter" data-filter="${bId}">${shortNames[idx]}</button>`;
+      const shortNames = [
+        '1:Meadows',
+        '2:Canopy',
+        '3:Caverns',
+        '4:Citadel',
+        '5:Foundry',
+        '6:Abyss',
+        '7:Reef',
+        '8:Dunes',
+        '9:Scriptorium',
+        '10:Spire',
+      ];
+      return `<button type="button" class="gk-tab-btn ${lexFilter === bId ? 'active' : ''}" style="padding:3px 7px;font-size:10.5px;" data-action="lex-filter" data-filter="${bId}">${shortNames[idx] ?? `${idx + 1}:${bId}`}</button>`;
     }).join('');
 
     const subRouteOptions = lexSubRouteFilter
@@ -1903,9 +2014,15 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
                 aria-label="Search Lexidex"
               />
               <select class="gk-lex-select" data-action="lex-subroute" aria-label="Filter by Sub-Route">
-                <option value="">All Sub-Routes (1A–6C)</option>
+                <option value="">All Sub-Routes (1A–10C)</option>
                 ${subRouteOptions}
               </select>
+              <button
+                type="button"
+                class="gk-btn gk-btn-sm gk-btn-amber"
+                data-action="open-full-dex-top"
+                title="Open Full Illustrated 4-Pose &amp; Evolution Tree Encyclopedia"
+              >📖 Illustrated View</button>
             </div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
@@ -2016,8 +2133,8 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           <span class="gk-mono" style="color:var(--gk-muted);">Clean Word Streak: ${stats.cleanWordStreak}</span>
         </div>
 
-        <h3 class="gk-section-heading">Hall of Scribes — Earned Gym Seals (${Object.keys(opts.save.earnedSeals ?? {}).length} / 6)</h3>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px;">
+        <h3 class="gk-section-heading">Hall of Scribes — Earned Gym Seals (${Object.keys(opts.save.earnedSeals ?? {}).length} / ${BIOME_ORDER.length})</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px;">
           ${(
             [
               { id: 'HomeRowMeadows', name: 'Home-Row Seal', glyph: 'F·J' },
@@ -2026,16 +2143,23 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
               { id: 'TwinPeakCitadel', name: 'Citadel Seal', glyph: '⇧' },
               { id: 'ClockworkFoundry', name: 'Foundry Seal', glyph: '0·9' },
               { id: 'InkwellAbyss', name: 'Abyssal Seal', glyph: '✒' },
+              { id: 'CoralScriptReef', name: 'Reef Seal', glyph: '·,;' },
+              { id: 'AmberglassDunes', name: 'Dunes Seal', glyph: 'TH' },
+              { id: 'VerdantScriptorium', name: 'Scriptorium Seal', glyph: '{ }' },
+              { id: 'PrismaticSpire', name: 'Prismatic Seal', glyph: '✦' },
             ] as const
           )
             .map((seal) => {
               const rec = opts.save.earnedSeals?.[seal.id];
-              const earned = Boolean(rec) || (seal.id === 'HomeRowMeadows' && Boolean(opts.save.flags.homeRowSeal));
+              const earned =
+                Boolean(rec) ||
+                Boolean(opts.save.flags.biomeSeals?.[seal.id]) ||
+                (seal.id === 'HomeRowMeadows' && Boolean(opts.save.flags.homeRowSeal));
               return `
                 <div style="padding:8px;border-radius:8px;text-align:center;border:2px solid ${
                   earned ? '#ffd754' : '#304157'
                 };background:${earned ? 'linear-gradient(180deg,#2c2a1d 0%,#1a1f2d 100%)' : '#141c28'};">
-                  <img src="./assets/seals/${seal.id}.webp" alt="${seal.name}" style="width:44px;height:44px;image-rendering:pixelated;filter:${
+                  <img src="./assets/seals/${seal.id}.webp" alt="${seal.name}" onerror="this.style.display='none';" style="width:40px;height:40px;image-rendering:pixelated;filter:${
                 earned ? 'drop-shadow(0 0 8px rgba(255,215,84,0.65))' : 'grayscale(1) brightness(0.35)'
               };" />
                   <div style="font-size:11px;font-weight:900;color:${earned ? '#fff0b3' : '#73859c'};margin-top:4px;">${seal.name}</div>
@@ -2058,8 +2182,45 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
   const renderSettingsTab = (): string => {
     const s = opts.save.settings;
     const volPct = Math.round((s.masterVolume ?? 0.75) * 100);
+    const activeLayout = normalizeKeyboardLayout(s.keyboardLayout);
     return `
       <div>
+        <h3 class="gk-section-heading">Keyboard Layout &amp; Touch-Typing Ergonomics</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:8px;margin-bottom:8px;">
+          ${KEYBOARD_LAYOUT_ORDER.map((lid) => {
+            const spec = KEYBOARD_LAYOUTS[lid];
+            const active = activeLayout === lid;
+            return `
+              <button
+                type="button"
+                data-keyboard-layout="${lid}"
+                style="text-align:left;padding:9px 11px;border-radius:7px;cursor:pointer;border:2px solid ${
+                  active ? 'var(--gk-emerald)' : '#445770'
+                };background:${
+                  active ? 'linear-gradient(180deg,#1f3b35 0%,#16282a 100%)' : '#17212e'
+                };color:var(--gk-ivory);"
+              >
+                <div style="font-size:12.5px;font-weight:800;color:${
+                  active ? 'var(--gk-emerald)' : 'var(--gk-ivory)'
+                };margin-bottom:2px;">${active ? '● ' : '○ '}${escapeHtml(spec.label)}</div>
+                <div class="gk-mono" style="font-size:10.5px;color:#ffd754;margin-bottom:3px;">${escapeHtml(
+                  spec.homeRowLabel
+                )}</div>
+                <div style="font-size:10.5px;line-height:1.3;color:#bfd0e2;">${escapeHtml(
+                  spec.description
+                )}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <label class="gk-setting-row" style="cursor:pointer;margin-bottom:12px;">
+          <div>
+            <div style="font-weight:700;">Finger-Posture Hesitation Hints</div>
+            <div style="font-size:12px;color:var(--gk-muted);">Gently displays which home-row finger reaches the target key after 1.6s hesitation or repeated typos.</div>
+          </div>
+          <input type="checkbox" data-setting="fingerGuideHints" ${s.fingerGuideHints !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
+        </label>
+
         <h3 class="gk-section-heading">Typing &amp; Battle Pacing</h3>
         <label class="gk-setting-row" style="cursor:pointer;">
           <div>
@@ -2314,6 +2475,126 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             render();
           }
         });
+      });
+
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-action="swap-box-party"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const boxIdx = Number(btn.dataset.boxIdx);
+          const partyIdx = Number(btn.dataset.partyIdx);
+          if (
+            !Number.isFinite(boxIdx) ||
+            !Number.isFinite(partyIdx) ||
+            boxIdx < 0 ||
+            boxIdx >= opts.save.box.length ||
+            partyIdx < 0 ||
+            partyIdx >= opts.save.party.length
+          ) {
+            return;
+          }
+          const fromBox = opts.save.box[boxIdx];
+          opts.save.box[boxIdx] = opts.save.party[partyIdx];
+          opts.save.party[partyIdx] = fromBox;
+          soundManager.playSfx('ui_click');
+          persistAndNotify(opts.save);
+          render();
+        });
+      });
+
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-action="open-move-loadout"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pIdx = Number(btn.dataset.pidx ?? 0);
+          if (!opts.save.party[pIdx]) return;
+          soundManager.playSfx('ui_click');
+          openMoveLoadoutModal({
+            save: opts.save,
+            partyIndex: pIdx,
+            onChanged: () => {
+              persistAndNotify(opts.save);
+            },
+            onClose: () => {
+              if (!closed) render();
+            },
+          });
+        });
+      });
+
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-action="claim-milestone-trait"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pIdx = Number(btn.dataset.pidx ?? 0);
+          const targetMon = opts.save.party[pIdx];
+          if (!targetMon) return;
+          const unclaimed = getUnclaimedMilestoneTraitLevels(targetMon);
+          if (unclaimed.length === 0) return;
+          const milestoneLv = unclaimed[0];
+          const ownedTraits = Array.from(
+            new Set(opts.save.party.flatMap((m) => m.traitIds ?? []))
+          );
+          const choices = draftTraitChoices(opts.save.party, ownedTraits, 3);
+          if (choices.length === 0) {
+            markMilestoneTraitClaimed(targetMon, milestoneLv);
+            persistAndNotify(opts.save);
+            render();
+            return;
+          }
+          soundManager.playSfx('ui_click');
+          let rerollsLeft = 1;
+          openTraitDraftOverlay({
+            targetMember: targetMon,
+            squad: opts.save.party,
+            choices,
+            rerollsRemaining: rerollsLeft,
+            onReroll: () => {
+              rerollsLeft = Math.max(0, rerollsLeft - 1);
+              return {
+                choices: draftTraitChoices(opts.save.party, ownedTraits, 3),
+                rerollsRemaining: rerollsLeft,
+              };
+            },
+            onSelect: (trait) => {
+              if (!targetMon.traitIds) targetMon.traitIds = [];
+              if (!targetMon.traitIds.includes(trait.id)) {
+                targetMon.traitIds.push(trait.id);
+              }
+              markMilestoneTraitClaimed(targetMon, milestoneLv);
+              persistAndNotify(opts.save);
+              if (!closed) render();
+            },
+          });
+        });
+      });
+
+      backdrop.querySelector<HTMLInputElement>('[data-role="box-search"]')?.addEventListener('input', (ev) => {
+        const inputEl = ev.currentTarget as HTMLInputElement;
+        const caret = inputEl.selectionStart ?? inputEl.value.length;
+        boxFilter.query = inputEl.value;
+        render();
+        const nextInput = backdrop.querySelector<HTMLInputElement>('[data-role="box-search"]');
+        if (nextInput) {
+          nextInput.focus();
+          try {
+            nextInput.setSelectionRange(caret, caret);
+          } catch {
+            // Ignore selection range errors on search inputs
+          }
+        }
+      });
+
+      backdrop.querySelector<HTMLSelectElement>('[data-role="box-element"]')?.addEventListener('change', (ev) => {
+        boxFilter.element = ((ev.currentTarget as HTMLSelectElement).value || 'all') as BoxFilterState['element'];
+        soundManager.playSfx('ui_click');
+        render();
+      });
+
+      backdrop.querySelector<HTMLSelectElement>('[data-role="box-status"]')?.addEventListener('change', (ev) => {
+        boxFilter.status = ((ev.currentTarget as HTMLSelectElement).value || 'all') as BoxFilterState['status'];
+        soundManager.playSfx('ui_click');
+        render();
+      });
+
+      backdrop.querySelector<HTMLSelectElement>('[data-role="box-sort"]')?.addEventListener('change', (ev) => {
+        boxFilter.sort = ((ev.currentTarget as HTMLSelectElement).value || 'recent') as BoxFilterState['sort'];
+        soundManager.playSfx('ui_click');
+        render();
       });
 
       backdrop.querySelectorAll<HTMLButtonElement>('[data-action="satchel-target"]').forEach((btn) => {
@@ -2571,6 +2852,20 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           refreshFilteredViewport();
         });
 
+      // Top toolbar button to launch Full Illustrated 4-Pose & Evolution Tree Encyclopedia
+      backdrop
+        .querySelector<HTMLButtonElement>('[data-action="open-full-dex-top"]')
+        ?.addEventListener('click', () => {
+          soundManager.playSfx('ui_click');
+          openLexidexViewerModal({
+            save: opts.save,
+            initialMonsterId: selectedDexId,
+            onClose: () => {
+              // Returns directly to Pause Menu cleanly
+            },
+          });
+        });
+
       // Instant search input (by name, #dex, glyph, or base word)
       backdrop
         .querySelector<HTMLInputElement>('[data-action="lex-search"]')
@@ -2591,6 +2886,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             if (key === 'veteranMode') opts.save.settings.veteranMode = input.checked;
             if (key === 'adaptiveTempo') opts.save.settings.adaptiveTempo = input.checked;
             if (key === 'autoHealAfterBattle') opts.save.settings.autoHealAfterBattle = input.checked;
+            if (key === 'fingerGuideHints') opts.save.settings.fingerGuideHints = input.checked;
             soundManager.playSfx('ui_click');
             persistAndNotify(opts.save);
             gameRuntime.notifyPacingChanged(opts.save.settings);
@@ -2607,6 +2903,19 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             persistAndNotify(opts.save);
           });
         }
+      });
+
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-keyboard-layout]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const layout = normalizeKeyboardLayout(
+            btn.dataset.keyboardLayout as KeyboardLayoutId | undefined
+          );
+          opts.save.settings.keyboardLayout = layout;
+          soundManager.playSfx('ui_click');
+          persistAndNotify(opts.save);
+          gameRuntime.notifyPacingChanged(opts.save.settings);
+          render();
+        });
       });
 
       backdrop.querySelectorAll<HTMLButtonElement>('[data-catch-mode]').forEach((btn) => {
@@ -4154,6 +4463,7 @@ export function openTraitDraftOverlay(opts: OpenTraitDraftOverlayOptions): Overl
 
 export interface OpenRunSummaryOverlayOptions {
   summary: RunFinalizationSummary;
+  receiptMeta?: RunReceiptMeta;
   onReturnToSanctuary: () => void;
 }
 
@@ -4304,13 +4614,48 @@ export function openRunSummaryOverlay(opts: OpenRunSummaryOverlayOptions): Overl
         </div>
       </div>
 
-      <div style="display:flex;justify-content:center;padding-top:4px;">
+      <div data-role="receipt-toast" style="display:none;text-align:center;font-size:12px;font-weight:800;color:var(--gk-emerald);"></div>
+
+      <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding-top:4px;">
+        <button class="gk-btn gk-btn-sm" data-action="copy-run-receipt" title="Copy formatted Scribe Run Receipt to clipboard">
+          📋 Copy Scribe Receipt
+        </button>
+        <button class="gk-btn gk-btn-sm gk-btn-amber" data-action="save-run-png" title="Download shareable Run Receipt PNG card">
+          🖼 Save Run Card PNG
+        </button>
         <button class="gk-btn gk-btn-primary" data-action="return-sanctuary">
           Return to Scribe Sanctuary <span class="gk-keycap" style="margin-left:8px;height:20px;font-size:10px;">SPACE</span>
         </button>
       </div>
     </div>
   `;
+
+  const receiptToastEl = backdrop.querySelector<HTMLDivElement>('[data-role="receipt-toast"]');
+  const showReceiptNotice = (msg: string) => {
+    if (!receiptToastEl) return;
+    receiptToastEl.textContent = msg;
+    receiptToastEl.style.display = 'block';
+  };
+
+  backdrop.querySelector('[data-action="copy-run-receipt"]')?.addEventListener('click', () => {
+    soundManager.playSfx('ui_click');
+    const receipt = formatRunReceiptText(summary, opts.receiptMeta);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard
+        .writeText(receipt)
+        .then(() => showReceiptNotice('✓ Scribe Run Receipt copied to clipboard!'))
+        .catch(() => showReceiptNotice(receipt.split('\n')[0]));
+    } else {
+      showReceiptNotice('✓ Receipt formatted: ' + receipt.split('\n')[1]);
+    }
+  });
+
+  backdrop.querySelector('[data-action="save-run-png"]')?.addEventListener('click', () => {
+    soundManager.playSfx('ui_click');
+    void downloadRunReceiptPng(summary, opts.receiptMeta).then((ok) => {
+      showReceiptNotice(ok ? '✓ Downloaded Run Card PNG!' : 'Could not export PNG in this browser.');
+    });
+  });
 
   backdrop.querySelector('[data-action="return-sanctuary"]')?.addEventListener('click', finish);
   root.appendChild(backdrop);

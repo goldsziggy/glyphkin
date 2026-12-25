@@ -53,6 +53,7 @@ import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
 import { registerCustomMonsterTexture } from '../art/fallbackGuard';
 import { assetStreamer } from '../art/assetStreamer';
+import { normalizeKeyboardLayout } from '../combat/keyboardLayout';
 
 class ApiValidationError extends Error {
   constructor(message: string) {
@@ -76,6 +77,10 @@ const VALID_BIOMES: ReadonlySet<BiomeId> = new Set([
   'TwinPeakCitadel',
   'ClockworkFoundry',
   'InkwellAbyss',
+  'CoralScriptReef',
+  'AmberglassDunes',
+  'VerdantScriptorium',
+  'PrismaticSpire',
 ]);
 
 const VALID_ZONES: ReadonlySet<BiomeSpawnEntry['zone']> = new Set(['west', 'east', 'boss']);
@@ -1590,6 +1595,26 @@ export function createGlyphkinApi(): GlyphkinAPIInterface {
             throw new ApiValidationError('catchMode must be "chance", "relaxed", or "hard".');
           }
           current.catchMode = update.catchMode;
+        }
+        if (update.keyboardLayout !== undefined) {
+          if (
+            update.keyboardLayout !== 'qwerty' &&
+            update.keyboardLayout !== 'azerty' &&
+            update.keyboardLayout !== 'qwertz' &&
+            update.keyboardLayout !== 'colemak' &&
+            update.keyboardLayout !== 'dvorak'
+          ) {
+            throw new ApiValidationError(
+              'keyboardLayout must be "qwerty", "azerty", "qwertz", "colemak", or "dvorak".'
+            );
+          }
+          current.keyboardLayout = normalizeKeyboardLayout(update.keyboardLayout);
+        }
+        if (update.fingerGuideHints !== undefined) {
+          if (typeof update.fingerGuideHints !== 'boolean') {
+            throw new ApiValidationError('fingerGuideHints must be a boolean.');
+          }
+          current.fingerGuideHints = update.fingerGuideHints;
         }
         if (typeof update.muted === 'boolean') {
           current.muted = update.muted;

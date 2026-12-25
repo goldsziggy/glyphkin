@@ -1,3 +1,4 @@
+import '../styles/battleHud.css';
 import type {
   AetherCost,
   AetherElement,
@@ -106,12 +107,23 @@ export interface BattleHudRenderState {
   } | null;
   catchTyped: string;
   catchTargetName?: string;
-  /** Typing-driven tactical actions (`swap` and `item`) */
+  /** Shortcut tactical actions ([TAB] Swap and [ENTER] Satchel) */
   swapWordAvailable?: boolean;
-  swapTyped?: string;
   itemWordAvailable?: boolean;
-  itemTyped?: string;
   itemTotalCount?: number;
+  /** Option B Mode-Split: true in Roguelite Expeditions (Aether, Poise/Stagger & Synergy); false in Story Campaign */
+  aetherEnabled?: boolean;
+  /** P2.A1 Hesitation / 2-Typo Finger-Posture hint */
+  fingerGuideHint?: string | null;
+  /** P2.A3 Scribe Master multi-word Grand Verse phase */
+  grandVerse?: {
+    phrase: string;
+    typed: string;
+    remainingSec: number;
+    ratio: number;
+    bossName: string;
+    cozyMode: boolean;
+  } | null;
   capture: CaptureState | null;
   cozyMode: boolean;
   rollingWpm: number;
@@ -132,7 +144,6 @@ export interface BattleHudRenderState {
 
 export type ToastTone = 'gold' | 'emerald' | 'crimson' | 'cyan' | 'violet' | 'ivory';
 
-const STYLE_ID = 'gk-battle-hud-v2-styles';
 const CAPTURE_RING_RADIUS = 94;
 const CAPTURE_RING_CIRCUMFERENCE = 2 * Math.PI * CAPTURE_RING_RADIUS;
 
@@ -225,1206 +236,6 @@ function setText(el: HTMLElement, text: string): void {
   }
 }
 
-function ensureStylesInjected(): void {
-  if (typeof document === 'undefined') return;
-  if (document.getElementById(STYLE_ID)) return;
-
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
-    .gk-battle-hud {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 14px 20px 20px;
-      pointer-events: none;
-      color: var(--gk-ivory, #f5efe0);
-      font-family: var(--gk-font-ui, 'Trebuchet MS', sans-serif);
-      max-width: 1440px;
-      margin: 0 auto;
-    }
-
-    .gk-battle-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 14px;
-      width: 100%;
-    }
-
-    /* ===== TOP-LEFT: 3-MEMBER SQUAD HUD ===== */
-    .gk-squad-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      width: 326px;
-      flex-shrink: 0;
-    }
-
-    .gk-hud-box {
-      padding: 9px 13px;
-      background: linear-gradient(180deg, #2b394c 0%, #1d2735 100%);
-      border: 3px solid #c59852;
-      border-radius: 9px;
-      box-shadow:
-        inset 0 0 0 2px #11161e,
-        0 4px 0 rgba(12, 16, 22, 0.78);
-      position: relative;
-    }
-
-    .gk-rivet {
-      position: absolute;
-      width: 5px;
-      height: 5px;
-      background: #e6bf7c;
-      border: 1px solid #12171f;
-      border-radius: 1px;
-      pointer-events: none;
-    }
-    .gk-rivet.tl { top: 3px; left: 3px; }
-    .gk-rivet.tr { top: 3px; right: 3px; }
-    .gk-rivet.bl { bottom: 3px; left: 3px; }
-    .gk-rivet.br { bottom: 3px; right: 3px; }
-
-    .gk-hud-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      margin-bottom: 5px;
-    }
-
-    .gk-hud-title-group {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .gk-prism-strip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      margin-left: 4px;
-    }
-    .gk-prism-pip {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      border: 1.5px solid #10151d;
-      background: radial-gradient(circle at 35% 30%, #fff8c4 0%, #f5b942 60%, #a66914 100%);
-      box-shadow: 0 0 5px rgba(255, 214, 92, 0.65);
-      display: inline-block;
-    }
-    .gk-prism-pip.spent {
-      background: #17202d;
-      border-color: #4f627a;
-      box-shadow: none;
-    }
-    .gk-trainer-party-bar {
-      width: 100%;
-      padding: 4px 10px;
-      border-radius: 7px;
-      background: linear-gradient(90deg, #2a1d2e 0%, #1c2436 100%);
-      border: 2px solid #d4a657;
-      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.72);
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11px;
-      font-weight: 900;
-      letter-spacing: 0.05em;
-      color: #ffebb8;
-    }
-    .gk-trainer-party-bar.visible { display: flex; }
-
-    .gk-mon-name {
-      font-size: 18px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      color: #f9f3e3;
-      text-shadow: 0 2px 0 #11161e;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .gk-mon-lv {
-      font-size: 12px;
-      font-weight: 800;
-      color: #e6c989;
-      text-shadow: 0 1px 0 #11161e;
-      white-space: nowrap;
-    }
-
-    .gk-elem-badge {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      border: 2px solid #12171f;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      font-size: 13px;
-      font-weight: 900;
-      line-height: 1;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-    }
-
-    .gk-bar-row {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      margin-bottom: 5px;
-    }
-    .gk-bar-row:last-of-type { margin-bottom: 0; }
-
-    .gk-bar-label {
-      width: 38px;
-      font-size: 11px;
-      font-weight: 900;
-      letter-spacing: 0.05em;
-      text-shadow: 0 1px 0 #10151d;
-      flex-shrink: 0;
-    }
-    .gk-bar-label.hp { color: #96ec9f; }
-    .gk-bar-label.flow { color: #ffd166; }
-
-    .gk-bar-track {
-      flex: 1;
-      height: 17px;
-      background: #121923;
-      border: 2px solid #0e131a;
-      border-radius: 5px;
-      position: relative;
-      overflow: hidden;
-      box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.65);
-    }
-    .gk-bar-track.slim { height: 11px; }
-    .gk-bar-track.mini { height: 9px; border-width: 1px; }
-
-    .gk-bar-fill {
-      position: absolute;
-      inset: 0;
-      transform-origin: left center;
-      border-radius: 2px;
-      will-change: transform;
-    }
-    .gk-bar-fill.hp-high { background: linear-gradient(180deg, #62e076 0%, #37b44f 100%); }
-    .gk-bar-fill.hp-mid { background: linear-gradient(180deg, #ffcf54 0%, #d9911e 100%); }
-    .gk-bar-fill.hp-low { background: linear-gradient(180deg, #ff6b63 0%, #cc2e2e 100%); }
-    .gk-bar-fill.flow { background: linear-gradient(180deg, #ffe27a 0%, #e59824 100%); }
-    .gk-bar-fill.flow.flow-full {
-      background: linear-gradient(90deg, #ffdf66 0%, #fff7b8 50%, #ffad2e 100%);
-      box-shadow: 0 0 10px rgba(255, 215, 92, 0.85);
-    }
-    .gk-bar-fill.charge { background: linear-gradient(180deg, #e09a43 0%, #b35a24 100%); }
-    .gk-bar-fill.charge.stunned { background: linear-gradient(180deg, #67d8ff 0%, #2a87bd 100%); }
-    .gk-bar-fill.charge.staggered { background: linear-gradient(180deg, #ffe066 0%, #d49419 100%); }
-
-    /* Ink Blot dark-purple corrupted MaxHP segment anchored right */
-    .gk-blot-fill {
-      position: absolute;
-      inset: 0;
-      transform-origin: right center;
-      background: repeating-linear-gradient(
-        -45deg,
-        #4e1b6e 0px,
-        #4e1b6e 5px,
-        #2b0d42 5px,
-        #2b0d42 10px
-      );
-      border-left: 1px solid #b56dff;
-      will-change: transform;
-      pointer-events: none;
-    }
-
-    /* Shield cyan overlay on top edge of HP bar */
-    .gk-shield-fill {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 0;
-      height: 5px;
-      transform-origin: left center;
-      background: linear-gradient(90deg, #5ce8ff 0%, #c4faff 100%);
-      box-shadow: 0 0 6px rgba(92, 232, 255, 0.85);
-      will-change: transform;
-      pointer-events: none;
-    }
-
-    .gk-hp-text {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 11px;
-      font-weight: 900;
-      color: #ffffff;
-      text-shadow: 0 1px 2px #090d12, 1px 0 1px #090d12, -1px 0 1px #090d12;
-      letter-spacing: 0.03em;
-      pointer-events: none;
-    }
-
-    .gk-catch-tick {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 30%;
-      width: 2px;
-      background: rgba(255, 232, 125, 0.9);
-      box-shadow: 0 0 4px rgba(255, 224, 102, 0.9);
-      pointer-events: none;
-    }
-
-    .gk-hud-meta-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 4px;
-      margin-top: 6px;
-      min-height: 18px;
-    }
-
-    .gk-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      border: 1px solid #12171f;
-      background: #1a2433;
-      color: #dbe6f2;
-      white-space: nowrap;
-    }
-    .gk-pill.pristine { background: #194d66; border-color: #79ecff; color: #d9fbff; }
-    .gk-pill.boss { background: #6b2914; border-color: #ffcf6e; color: #ffe8a3; }
-    .gk-pill.alpha { background: #59330c; border-color: #ffae42; color: #ffe3b0; }
-    .gk-pill.burn { background: #5a2214; border-color: #ff8b4d; color: #ffd4b8; }
-    .gk-pill.soak { background: #143959; border-color: #5bc6ff; color: #c7eeff; }
-    .gk-pill.jolt { background: #4d3d0c; border-color: #ffe055; color: #fff4b8; }
-    .gk-pill.guard { background: #1d4222; border-color: #7ee38c; color: #d5f9da; }
-    .gk-pill.mist { background: #311f59; border-color: #b49bff; color: #e4d9ff; }
-    .gk-pill.armor { background: #3b3528; border-color: #d9b574; color: #f7e6be; }
-    .gk-pill.cozy { background: #1e4237; border-color: #6ce3b8; color: #ccffeb; }
-    .gk-pill.shield { background: #133c4c; border-color: #6ceeff; color: #ccfaff; }
-    .gk-pill.flow-ready { background: #61430c; border-color: #ffd85c; color: #fff2b2; }
-    .gk-pill.swap-btn {
-      background: #233348;
-      border-color: #c99d56;
-      color: #f9eed4;
-      cursor: pointer;
-      pointer-events: auto;
-    }
-    .gk-pill.swap-btn:hover { background: #2e435d; border-color: #ffe08a; }
-
-    /* Support mini-bars */
-    .gk-support-row {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
-    }
-
-    .gk-support-card {
-      padding: 5px 8px;
-      background: linear-gradient(180deg, #243041 0%, #19222f 100%);
-      border: 2px solid #7d6741;
-      border-radius: 7px;
-      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.72);
-      cursor: pointer;
-      pointer-events: auto;
-    }
-    .gk-support-card:hover { border-color: #d9b26a; }
-    .gk-support-card.fainted { opacity: 0.48; filter: grayscale(0.6); cursor: default; }
-
-    .gk-support-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 4px;
-      margin-bottom: 4px;
-      font-size: 11px;
-      font-weight: 800;
-      color: #e9e0cc;
-    }
-    .gk-support-name-wrap {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      min-width: 0;
-    }
-    .gk-support-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    /* Active Trait / Relic Icon Row */
-    .gk-badges-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-    .gk-icon-chip {
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-      border: 1px solid #6b5632;
-      background: #1a2330;
-      color: #f0dfb8;
-      pointer-events: auto;
-    }
-    .gk-icon-chip.kind-relic { border-color: #60b8e6; background: #142a3a; color: #c7ecff; }
-    .gk-icon-chip.kind-class { border-color: #e6b852; background: #362811; color: #ffebb8; }
-
-    /* ===== TOP-CENTER: SHARED AETHER BAR + TELEMETRY + TOAST ===== */
-    .gk-center-top {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      min-width: 240px;
-    }
-
-    .gk-aether-bar {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      background: linear-gradient(180deg, #232f40 0%, #17202d 100%);
-      border: 2px solid #b58d4e;
-      border-radius: 999px;
-      box-shadow: inset 0 0 0 1px #0f141c, 0 4px 0 rgba(10, 14, 20, 0.72);
-    }
-
-    .gk-aether-pip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid #3c4a5d;
-      background: #141c27;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 12px;
-      font-weight: 900;
-      color: #7c8ea4;
-      transition: transform 110ms ease;
-    }
-    .gk-aether-pip.has-pips {
-      color: #ffffff;
-      transform: scale(1.04);
-    }
-    .gk-aether-dot {
-      font-size: 11px;
-      line-height: 1;
-    }
-    .gk-aether-count {
-      min-width: 11px;
-      text-align: center;
-    }
-
-    .gk-telemetry-pill {
-      padding: 3px 12px;
-      border-radius: 999px;
-      background: #161f2b;
-      border: 2px solid #8c6a38;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 11px;
-      font-weight: 800;
-      color: #e9dec5;
-      letter-spacing: 0.05em;
-      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.55);
-    }
-
-    .gk-toast {
-      padding: 5px 15px;
-      border-radius: 7px;
-      background: #1d2838;
-      border: 2px solid #d4a657;
-      box-shadow: 0 4px 0 rgba(10, 14, 20, 0.75);
-      font-size: 13px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: #fff6dc;
-      opacity: 0;
-      transform: translateY(-6px) scale(0.96);
-      transition: opacity 140ms ease, transform 140ms ease;
-      text-align: center;
-      max-width: 440px;
-    }
-    .gk-toast.visible { opacity: 1; transform: translateY(0) scale(1); }
-    .gk-toast.tone-gold { border-color: #ffd85c; color: #fff1ad; background: #3b2d10; }
-    .gk-toast.tone-emerald { border-color: #36e883; color: #c7ffdd; background: #143627; }
-    .gk-toast.tone-crimson { border-color: #ff6b63; color: #ffd4d1; background: #42181c; }
-    .gk-toast.tone-cyan { border-color: #5cd4ff; color: #d1f4ff; background: #123347; }
-    .gk-toast.tone-violet { border-color: #b794ff; color: #ebe0ff; background: #2c1c4f; }
-
-    /* ===== TOP-RIGHT: MULTI-ENEMY STACK ===== */
-    .gk-enemy-stack {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 6px;
-      width: 332px;
-      flex-shrink: 0;
-    }
-
-    .gk-enemy-card {
-      width: 100%;
-      padding: 8px 12px;
-      background: linear-gradient(180deg, #2b394c 0%, #1d2735 100%);
-      border: 2px solid #7f6c4a;
-      border-radius: 9px;
-      box-shadow: inset 0 0 0 1px #11161e, 0 4px 0 rgba(12, 16, 22, 0.76);
-      position: relative;
-      cursor: pointer;
-      pointer-events: auto;
-    }
-    .gk-enemy-card.is-target {
-      border: 3px solid #f0c365;
-      box-shadow:
-        inset 0 0 0 2px #11161e,
-        0 0 14px rgba(245, 200, 96, 0.35),
-        0 4px 0 rgba(12, 16, 22, 0.8);
-    }
-    .gk-enemy-card.is-staggered {
-      border-color: #ffe054;
-      box-shadow:
-        inset 0 0 0 2px #1c1507,
-        0 0 18px rgba(255, 214, 72, 0.55),
-        0 4px 0 rgba(12, 16, 22, 0.82);
-    }
-    .gk-enemy-card.is-defeated {
-      opacity: 0.36;
-      filter: grayscale(0.75);
-      pointer-events: none;
-    }
-
-    .gk-target-tag {
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      color: #ffe285;
-      margin-right: 4px;
-    }
-
-    .gk-poise-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      margin-top: 5px;
-      min-height: 18px;
-    }
-
-    .gk-poise-pips {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .gk-poise-label {
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0.05em;
-      color: #d6c397;
-      margin-right: 2px;
-    }
-    .gk-poise-pip {
-      width: 10px;
-      height: 10px;
-      transform: rotate(45deg);
-      border-radius: 2px;
-      background: linear-gradient(135deg, #ffe280 0%, #d4962a 100%);
-      border: 1px solid #12171f;
-      box-shadow: 0 0 4px rgba(255, 214, 92, 0.65);
-    }
-    .gk-poise-pip.cracked {
-      background: #1a2330;
-      border-color: #4b5a70;
-      box-shadow: none;
-    }
-
-    .gk-stagger-badge {
-      padding: 1px 7px;
-      border-radius: 4px;
-      background: linear-gradient(90deg, #7a4e08 0%, #b57712 100%);
-      border: 1px solid #ffe680;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 10px;
-      font-weight: 900;
-      color: #fff6c2;
-      letter-spacing: 0.05em;
-    }
-
-    .gk-weak-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-    }
-    .gk-weak-label {
-      font-size: 9px;
-      font-weight: 800;
-      color: #9bb0c7;
-      letter-spacing: 0.04em;
-    }
-    .gk-weak-chip {
-      padding: 1px 4px;
-      border-radius: 3px;
-      font-size: 9px;
-      font-weight: 900;
-      border: 1px solid #10151d;
-      color: #fff;
-    }
-
-    .gk-enemy-charge-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 4px;
-    }
-
-    /* ===== LOWER SECTION: CENTER PARRY/INTENT BRIDGE + MOVE DECK ===== */
-    .gk-lower-section {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      width: 100%;
-    }
-
-    .gk-bridge-wrap {
-      width: 100%;
-      max-width: 720px;
-      display: flex;
-      justify-content: center;
-      transition: opacity 150ms ease;
-    }
-    .gk-bridge-wrap.hidden { opacity: 0; pointer-events: none; }
-
-    .gk-intent-bridge {
-      width: 100%;
-      max-width: 560px;
-      padding: 6px 16px;
-      border-radius: 999px;
-      background: linear-gradient(180deg, #222e3f 0%, #161f2b 100%);
-      border: 2px solid #967746;
-      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.7);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      font-size: 13px;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      color: #e7dcc2;
-    }
-
-    .gk-intent-bridge.parry-active {
-      max-width: 680px;
-      border-radius: 10px;
-      padding: 8px 18px 11px;
-      flex-direction: column;
-      gap: 6px;
-      background: linear-gradient(180deg, #5e191d 0%, #380e12 100%);
-      border: 3px solid #ff6b63;
-      box-shadow:
-        inset 0 0 0 2px #1c0709,
-        0 0 24px rgba(255, 82, 74, 0.58),
-        0 5px 0 rgba(10, 14, 20, 0.85);
-    }
-
-    .gk-bridge-idle-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .gk-intent-bridge.parry-active .gk-bridge-idle-row { display: none; }
-
-    .gk-bridge-parry-content {
-      display: none;
-      width: 100%;
-      flex-direction: column;
-      align-items: center;
-      gap: 5px;
-    }
-    .gk-intent-bridge.parry-active .gk-bridge-parry-content { display: flex; }
-
-    .gk-parry-headline {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 14px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      color: #ffd6d4;
-    }
-
-    .gk-parry-word-big {
-      padding: 2px 12px;
-      border-radius: 6px;
-      background: #171015;
-      border: 2px solid #ff9c96;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 24px;
-      font-weight: 900;
-      letter-spacing: 0.05em;
-      text-shadow: 0 2px 0 #0a0608;
-    }
-
-    .gk-parry-time {
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 14px;
-      font-weight: 900;
-      color: #ffe285;
-    }
-
-    .gk-parry-bar-track {
-      width: 100%;
-      height: 8px;
-      border-radius: 99px;
-      background: #1d090b;
-      border: 1px solid #100506;
-      overflow: hidden;
-    }
-    .gk-parry-bar-fill {
-      width: 100%;
-      height: 100%;
-      transform-origin: left center;
-      background: linear-gradient(90deg, #ff544d 0%, #ffb347 100%);
-      will-change: transform;
-    }
-
-    /* ===== LOWER-THIRD MOVE DECK ===== */
-    .gk-cards-tray {
-      width: 100%;
-      max-width: 1220px;
-      margin: 0 auto 6px;
-      display: flex;
-      align-items: stretch;
-      justify-content: center;
-      gap: 14px;
-      transition: opacity 150ms ease, transform 150ms ease;
-    }
-    .gk-cards-tray.hidden {
-      opacity: 0;
-      transform: translateY(14px);
-      pointer-events: none;
-    }
-
-    .gk-move-card {
-      position: relative;
-      flex: 1 1 0;
-      max-width: 340px;
-      min-width: 195px;
-      height: 122px;
-      background: linear-gradient(180deg, #324257 0%, #243143 60%, #1d2838 100%);
-      border: 3px solid #c99d56;
-      border-radius: 10px;
-      box-shadow:
-        inset 0 0 0 2px #131922,
-        inset 0 2px 0 rgba(255, 240, 205, 0.12),
-        0 6px 0 rgba(12, 16, 22, 0.8);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 14px 12px 18px;
-      transition: transform 100ms ease, border-color 110ms ease, opacity 110ms ease;
-    }
-
-    .gk-move-card.locked {
-      border-color: var(--gk-card-accent, #ffe072);
-      box-shadow:
-        inset 0 0 0 2px #1a1408,
-        0 0 0 2px rgba(255, 220, 102, 0.85),
-        0 0 22px rgba(255, 204, 77, 0.62),
-        0 6px 0 rgba(12, 16, 22, 0.85);
-      transform: translate3d(0, -5px, 0) scale(1.02);
-    }
-
-    .gk-move-card.dimmed { opacity: 0.78; }
-
-    .gk-move-card.gk-card-fire {
-      transform: translate3d(0, 2px, 0) scale(0.95) !important;
-      transition: transform 70ms cubic-bezier(0.2, 0.9, 0.3, 1);
-    }
-
-    .gk-move-card.flow-supercharged {
-      border-color: #ffd35c;
-      box-shadow:
-        inset 0 0 0 2px #1a1408,
-        0 0 18px rgba(255, 198, 64, 0.45),
-        0 6px 0 rgba(12, 16, 22, 0.82);
-    }
-
-    /* Dual-Monster Synergy Glow Card */
-    .gk-move-card.synergy-card {
-      background: linear-gradient(160deg, #3b2a5e 0%, #1d3952 55%, #1d2838 100%);
-      border-color: #79f2ff;
-      box-shadow:
-        inset 0 0 0 2px #121c29,
-        0 0 20px rgba(121, 242, 255, 0.52),
-        0 6px 0 rgba(12, 16, 22, 0.85);
-    }
-    .gk-move-card.synergy-card .gk-slot-pill {
-      border-color: #79f2ff;
-      background: linear-gradient(180deg, #294c66 0%, #182b3d 100%);
-      color: #dffcff;
-    }
-
-    /* Shimmering Golden SOUL-BIND (catch) Card */
-    .gk-move-card.catch-card {
-      background: linear-gradient(180deg, #694812 0%, #452e0a 60%, #2e1e06 100%);
-      border: 3px solid #ffe066;
-      box-shadow:
-        inset 0 0 0 2px #241704,
-        0 0 24px rgba(255, 214, 72, 0.6),
-        0 6px 0 rgba(12, 16, 22, 0.85);
-      animation: gkPulseGoldCard 1.3s ease-in-out infinite;
-    }
-    .gk-move-card.catch-card .gk-slot-pill {
-      border-color: #ffe066;
-      background: linear-gradient(180deg, #755013 0%, #472f09 100%);
-      color: #fff6c9;
-    }
-    .gk-move-card.catch-card.out-of-orbs {
-      background: linear-gradient(180deg, #3c1e1e 0%, #271315 100%);
-      border-color: #d96b63;
-      box-shadow:
-        inset 0 0 0 2px #1a0d0e,
-        0 6px 0 rgba(12, 16, 22, 0.85);
-      animation: none;
-      opacity: 0.92;
-    }
-    .gk-move-card.catch-card.out-of-orbs .gk-slot-pill {
-      border-color: #d96b63;
-      background: #421c1c;
-      color: #ffd0cc;
-    }
-    .gk-orb-cycle-btn {
-      pointer-events: auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      border: 1.5px solid #ffd86b;
-      background: rgba(20, 14, 4, 0.72);
-      color: #fff3c2;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      transition: transform 90ms ease, background 90ms ease;
-    }
-    .gk-orb-cycle-btn:hover {
-      background: rgba(74, 52, 12, 0.95);
-      transform: scale(1.04);
-    }
-    .gk-orb-cycle-btn.static {
-      cursor: default;
-    }
-    .gk-orb-cycle-btn.static:hover {
-      transform: none;
-      background: rgba(20, 14, 4, 0.72);
-    }
-
-    .gk-card-top-badges {
-      position: absolute;
-      top: 6px;
-      left: 10px;
-      right: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 4px;
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
-    .gk-card-badge-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      flex-wrap: nowrap;
-      overflow: hidden;
-    }
-
-    .gk-card-elem-dot {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      color: #b7c8db;
-    }
-
-    .gk-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      border: 1px solid #10151d;
-      display: inline-block;
-      flex-shrink: 0;
-    }
-
-    .gk-mini-badge {
-      padding: 1px 5px;
-      border-radius: 4px;
-      font-size: 9px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      border: 1px solid #11161e;
-      white-space: nowrap;
-    }
-    .gk-mini-badge.super { background: #164d2b; border-color: #54f08e; color: #b8ffd2; }
-    .gk-mini-badge.resisted { background: #2d3540; border-color: #7c8da1; color: #b5c3d4; }
-    .gk-mini-badge.poise { background: #4f3811; border-color: #f0be59; color: #ffe8a8; }
-    .gk-mini-badge.aether { background: #14364a; border-color: #63d8ff; color: #ccf4ff; }
-    .gk-mini-badge.status { background: #3e224d; border-color: #c28eff; color: #eedbff; }
-    .gk-mini-badge.flow { background: #66470c; border-color: #ffe066; color: #fff4b8; }
-    .gk-mini-badge.sticker { background: #522436; border-color: #ff8fb8; color: #ffd4e5; }
-
-    .gk-card-word {
-      font-family: var(--gk-font-mono, monospace);
-      font-size: clamp(24px, 2.7vw, 38px);
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      line-height: 1.08;
-      text-shadow: 0 3px 0 #0f151d;
-      white-space: nowrap;
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 2px;
-    }
-
-    .gk-typed {
-      display: inline-block;
-      color: #36f082;
-      text-shadow: 0 0 12px rgba(54, 240, 130, 0.55), 0 2px 0 #0a1f14;
-      transform-origin: right center;
-    }
-    .gk-typed.gk-letter-pop {
-      animation: gkLetterSpring 90ms cubic-bezier(0.2, 1.35, 0.35, 1);
-    }
-    @keyframes gkLetterSpring {
-      0% { transform: scale(1.22); }
-      100% { transform: scale(1); }
-    }
-
-    .gk-remain {
-      color: #ffffff;
-      transition: opacity 120ms ease;
-    }
-
-    .gk-card-sub-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      margin-top: 3px;
-      min-height: 14px;
-    }
-
-    .gk-sizzle-track {
-      position: absolute;
-      left: 14px;
-      right: 14px;
-      bottom: 14px;
-      height: 4px;
-      background: #121821;
-      border-radius: 99px;
-      overflow: hidden;
-      display: none;
-    }
-    .gk-sizzle-track.visible { display: block; }
-    .gk-sizzle-fill {
-      width: 100%;
-      height: 100%;
-      transform-origin: left center;
-      background: linear-gradient(90deg, #ff542e 0%, #ffb732 100%);
-      will-change: transform;
-    }
-
-    .gk-slot-pill {
-      position: absolute;
-      bottom: -13px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 2px 13px;
-      border-radius: 6px;
-      background: linear-gradient(180deg, #2b384a 0%, #18202c 100%);
-      border: 2px solid #c99d56;
-      box-shadow: inset 0 0 0 1px #0f141c, 0 3px 0 rgba(10, 14, 20, 0.78);
-      font-size: 11px;
-      font-weight: 900;
-      letter-spacing: 0.07em;
-      color: #f6eedc;
-      white-space: nowrap;
-      text-shadow: 0 1px 0 #0f141c;
-    }
-    .gk-move-card.locked .gk-slot-pill {
-      border-color: #ffe072;
-      color: #fff6cf;
-    }
-
-    /* Center Soul-Binding Capture Overlay (zero backdrop-filter blur) */
-    .gk-capture-overlay {
-      position: absolute;
-      inset: 0;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-      background: radial-gradient(circle at 50% 48%, rgba(18, 28, 42, 0.74) 0%, rgba(10, 15, 24, 0.36) 55%, rgba(10, 15, 24, 0) 80%);
-      z-index: 25;
-    }
-    .gk-capture-overlay.visible { display: flex; }
-
-    .gk-capture-header {
-      padding: 5px 16px;
-      border-radius: 999px;
-      background: #1d293a;
-      border: 2px solid #e0b76d;
-      font-size: 13px;
-      font-weight: 900;
-      letter-spacing: 0.12em;
-      color: #ffeaad;
-      margin-bottom: 10px;
-      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.75);
-    }
-
-    .gk-capture-ring-wrap {
-      position: relative;
-      width: 224px;
-      height: 224px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .gk-capture-svg {
-      position: absolute;
-      inset: 0;
-      width: 224px;
-      height: 224px;
-      transform: rotate(-90deg);
-    }
-
-    .gk-capture-word-box {
-      position: relative;
-      z-index: 2;
-      padding: 12px 24px;
-      min-width: 196px;
-      text-align: center;
-      background: linear-gradient(180deg, #273649 0%, #192330 100%);
-      border: 3px solid #f0c975;
-      border-radius: 10px;
-      box-shadow:
-        inset 0 0 0 2px #11161f,
-        0 0 24px rgba(246, 204, 102, 0.45),
-        0 5px 0 rgba(10, 14, 20, 0.8);
-    }
-
-    .gk-capture-word {
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 34px;
-      font-weight: 900;
-      letter-spacing: 0.05em;
-      text-shadow: 0 2px 0 #0d121a;
-    }
-
-    .gk-capture-steps {
-      display: flex;
-      gap: 10px;
-      margin-top: 12px;
-    }
-
-    .gk-capture-step {
-      padding: 4px 12px;
-      border-radius: 6px;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 13px;
-      font-weight: 800;
-      border: 2px solid #4c5f78;
-      background: #1a2433;
-      color: #93a7bf;
-    }
-    .gk-capture-step.done { border-color: #38e884; background: #153c29; color: #a8ffcb; }
-    .gk-capture-step.active {
-      border-color: #ffd866;
-      background: #3d3012;
-      color: #fff3bf;
-      transform: scale(1.06);
-    }
-
-    .gk-capture-pristine {
-      margin-top: 10px;
-      padding: 5px 14px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 900;
-      letter-spacing: 0.08em;
-      border: 2px solid #75ecff;
-      background: linear-gradient(90deg, #16445e 0%, #1d5d73 100%);
-      color: #d8fbff;
-      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.72);
-    }
-    .gk-capture-pristine.broken {
-      border-color: #a89062;
-      background: #222c3b;
-    }
-
-    /* Tactical Typing Action Strip ("swap" & "item") */
-    .gk-tactical-strip {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      margin-bottom: 6px;
-      pointer-events: auto;
-    }
-    .gk-tactical-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 14px;
-      border-radius: 999px;
-      background: linear-gradient(180deg, #223044 0%, #151f2d 100%);
-      border: 2px solid #5e7898;
-      color: #dce9f7;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      box-shadow: 0 3px 0 rgba(10, 14, 20, 0.78);
-      transition: transform 90ms ease, border-color 100ms ease, opacity 100ms ease;
-    }
-    .gk-tactical-pill:hover {
-      transform: translateY(-1px);
-      border-color: #82c8ff;
-    }
-    .gk-tactical-pill.item-pill {
-      border-color: #6bc78b;
-      background: linear-gradient(180deg, #1b382a 0%, #11241b 100%);
-    }
-    .gk-tactical-pill.item-pill:hover {
-      border-color: #9ff5bc;
-    }
-    .gk-tactical-pill.locked {
-      border-color: #ffe066;
-      box-shadow: 0 0 14px rgba(255, 224, 102, 0.48), 0 3px 0 rgba(10, 14, 20, 0.78);
-      transform: scale(1.05);
-    }
-    .gk-tactical-pill.dimmed {
-      opacity: 0.45;
-    }
-    .gk-tactical-word {
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 15px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-    }
-    .gk-tactical-meta {
-      font-size: 10.5px;
-      color: #a8bfd6;
-      font-weight: 700;
-    }
-      color: #d7ccb2;
-    }
-
-    /* End-of-battle celebration banner */
-    .gk-end-banner {
-      position: absolute;
-      left: 50%;
-      top: 44%;
-      transform: translate(-50%, -50%) scale(0.94);
-      min-width: 390px;
-      max-width: 580px;
-      padding: 18px 28px;
-      text-align: center;
-      background: linear-gradient(180deg, #2a394e 0%, #1a2433 100%);
-      border: 3px solid #f0c975;
-      border-radius: 12px;
-      box-shadow:
-        inset 0 0 0 2px #10161f,
-        0 0 30px rgba(246, 204, 102, 0.4),
-        0 8px 0 rgba(10, 14, 20, 0.85);
-      display: none;
-      flex-direction: column;
-      gap: 6px;
-      z-index: 30;
-    }
-    .gk-end-banner.visible { display: flex; animation: gkPopIn 220ms ease-out forwards; }
-    .gk-end-banner.tone-pristine { border-color: #79ecff; }
-    .gk-end-banner.tone-recovery { border-color: #8ee0a8; }
-    .gk-end-title {
-      font-size: 25px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      color: #fff3c4;
-      text-shadow: 0 2px 0 #0e131b;
-    }
-    .gk-end-sub {
-      font-size: 13px;
-      font-weight: 700;
-      color: #d8e5f2;
-      line-height: 1.4;
-    }
-    .gk-end-hint {
-      margin-top: 4px;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 11px;
-      font-weight: 800;
-      color: #e6c989;
-      letter-spacing: 0.08em;
-    }
-
-    @keyframes gkTypoShake {
-      0% { transform: translateX(0); }
-      20% { transform: translateX(-7px); }
-      45% { transform: translateX(6px); }
-      70% { transform: translateX(-4px); }
-      100% { transform: translateX(0); }
-    }
-    .gk-shake {
-      animation: gkTypoShake 200ms ease-in-out;
-      border-color: #ff625c !important;
-    }
-
-    @keyframes gkPulseGoldCard {
-      0%, 100% { box-shadow: inset 0 0 0 2px #241704, 0 0 16px rgba(255, 214, 72, 0.45), 0 6px 0 rgba(12, 16, 22, 0.85); }
-      50% { box-shadow: inset 0 0 0 2px #241704, 0 0 28px rgba(255, 224, 96, 0.82), 0 6px 0 rgba(12, 16, 22, 0.85); }
-    }
-
-    @keyframes gkPopIn {
-      from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
-      to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 interface SupportMiniRefs {
   root: HTMLElement;
   dot: HTMLElement;
@@ -1445,6 +256,7 @@ interface EnemyCardRefs {
   hpFill: HTMLElement;
   hpText: HTMLElement;
   catchTick: HTMLElement;
+  poiseWrap: HTMLElement;
   poisePips: HTMLElement[];
   staggerBadge: HTMLElement;
   weakChips: HTMLElement[];
@@ -1514,7 +326,8 @@ export class BattleHud {
   private supportRefs: SupportMiniRefs[] = [];
   private badgeChipEls: HTMLElement[] = [];
 
-  // Shared Aether Bar refs
+  // Shared Aether Bar refs (Roguelite Expeditions)
+  private aetherBarEl!: HTMLElement;
   private aetherRefs = new Map<AetherElement, AetherPipRefs>();
   private telemetryPillEl!: HTMLElement;
   private toastEl!: HTMLElement;
@@ -1526,7 +339,7 @@ export class BattleHud {
   private enemyPrismPips: HTMLElement[] = [];
   private enemyRefs: EnemyCardRefs[] = [];
 
-  // Center-Stage Parry & Intent Bridge refs
+  // Center-Stage Parry, Grand Verse & Intent Bridge refs
   private bridgeWrapEl!: HTMLElement;
   private bridgeBoxEl!: HTMLElement;
   private bridgeIdleTextEl!: HTMLElement;
@@ -1534,6 +347,12 @@ export class BattleHud {
   private parryRemainSpan!: HTMLElement;
   private parryTimeEl!: HTMLElement;
   private parryBarFillEl!: HTMLElement;
+  private verseBossLabelEl!: HTMLElement;
+  private verseTypedSpan!: HTMLElement;
+  private verseRemainSpan!: HTMLElement;
+  private verseTimeEl!: HTMLElement;
+  private verseBarFillEl!: HTMLElement;
+  private fingerGuideEl!: HTMLElement;
 
   // Lower-third Move Deck refs (4 move cards + 1 Golden Catch card)
   private cardsTrayEl!: HTMLElement;
@@ -1547,11 +366,7 @@ export class BattleHud {
   private catchSlotPillEl!: HTMLElement;
   private tacticalStripEl!: HTMLElement;
   private swapPillEl!: HTMLButtonElement;
-  private swapTypedSpan!: HTMLElement;
-  private swapRemainSpan!: HTMLElement;
   private itemPillEl!: HTMLButtonElement;
-  private itemTypedSpan!: HTMLElement;
-  private itemRemainSpan!: HTMLElement;
   private itemCountSpan!: HTMLElement;
 
   // Capture overlay refs
@@ -1585,7 +400,6 @@ export class BattleHud {
 
   mount(parent?: HTMLElement | null): void {
     if (typeof document === 'undefined') return;
-    ensureStylesInjected();
     this.destroy();
 
     const host = parent ?? document.getElementById('hud-overlay-root');
@@ -1718,10 +532,25 @@ export class BattleHud {
     squadStack.appendChild(badgesStrip);
     topRow.appendChild(squadStack);
 
-    // --- 2. TOP-CENTER: TELEMETRY + TOAST ---
+    // --- 2. TOP-CENTER: ROGUELITE AETHER BAR + TELEMETRY + TOAST ---
     const centerTop = document.createElement('div');
     centerTop.className = 'gk-center-top';
     this.aetherRefs.clear();
+
+    this.aetherBarEl = document.createElement('div');
+    this.aetherBarEl.className = 'gk-aether-bar';
+    this.aetherBarEl.style.display = 'none';
+    for (const el of AETHER_ORDER) {
+      const meta = AETHER_META[el];
+      const pip = document.createElement('div');
+      pip.className = 'gk-aether-pip';
+      pip.title = `${el} Aether`;
+      pip.innerHTML = `<span class="gk-aether-dot" style="color:${meta.color};">${ELEMENT_GLYPH[el]}</span><span>${meta.label}</span><span class="gk-aether-count" data-ae="${el}">0</span>`;
+      const countEl = pip.querySelector(`[data-ae="${el}"]`) as HTMLElement;
+      this.aetherBarEl.appendChild(pip);
+      this.aetherRefs.set(el, { root: pip, count: countEl, lastVal: -1 });
+    }
+    centerTop.appendChild(this.aetherBarEl);
 
     this.telemetryPillEl = document.createElement('div');
     this.telemetryPillEl.className = 'gk-telemetry-pill';
@@ -1793,6 +622,10 @@ export class BattleHud {
       `;
 
       const poiseWrap = eCard.querySelector('[data-e="poise-wrap"]') as HTMLElement;
+      const poiseLbl = document.createElement('span');
+      poiseLbl.className = 'gk-poise-label';
+      poiseLbl.textContent = 'POISE';
+      poiseWrap.appendChild(poiseLbl);
       const poisePips: HTMLElement[] = [];
       for (let p = 0; p < 8; p++) {
         const pip = document.createElement('span');
@@ -1832,6 +665,7 @@ export class BattleHud {
         hpFill: eCard.querySelector('[data-e="hp-fill"]') as HTMLElement,
         hpText: eCard.querySelector('[data-e="hp-text"]') as HTMLElement,
         catchTick: eCard.querySelector('[data-e="catch-tick"]') as HTMLElement,
+        poiseWrap,
         poisePips,
         staggerBadge: eCard.querySelector('[data-e="stagger"]') as HTMLElement,
         weakChips,
@@ -1922,22 +756,38 @@ export class BattleHud {
           <div class="gk-parry-bar-fill" data-ref="parry-fill"></div>
         </div>
       </div>
+      <div class="gk-bridge-verse-content">
+        <div class="gk-verse-headline">
+          <span data-ref="verse-boss-label">✦ GRAND VERSE CLASH — TYPE WITH [SPACE]:</span>
+          <span class="gk-parry-time" data-ref="verse-time">[10.0s]</span>
+        </div>
+        <div class="gk-verse-phrase-big"><span class="gk-typed" data-ref="verse-typed"></span><span class="gk-remain" data-ref="verse-remain"></span></div>
+        <div class="gk-parry-bar-track">
+          <div class="gk-verse-bar-fill" data-ref="verse-fill"></div>
+        </div>
+      </div>
     `;
     this.bridgeWrapEl.appendChild(this.bridgeBoxEl);
     lower.appendChild(this.bridgeWrapEl);
 
-    // Tactical Typing Action Strip ("swap" & "item")
+    // Finger-Posture Hesitation / Typo Hint Pill
+    this.fingerGuideEl = document.createElement('div');
+    this.fingerGuideEl.className = 'gk-finger-guide-pill';
+    this.fingerGuideEl.style.display = 'none';
+    lower.appendChild(this.fingerGuideEl);
+
+    // Tactical Shortcut Action Strip ([TAB] Swap & [ENTER] Satchel)
     this.tacticalStripEl = document.createElement('div');
     this.tacticalStripEl.className = 'gk-tactical-strip';
     this.tacticalStripEl.innerHTML = `
-      <button type="button" class="gk-tactical-pill" data-ref="swap-pill" style="display:none;" title="Type SWAP, press [TAB], or click to switch active Glyphkin">
+      <button type="button" class="gk-tactical-pill" data-ref="swap-pill" style="display:none;" title="Press [TAB] or click to switch active Glyphkin">
         <span>⇄</span>
-        <span class="gk-tactical-word"><span class="gk-typed" data-ref="swap-typed"></span><span class="gk-remain" data-ref="swap-remain">swap</span></span>
+        <span class="gk-tactical-word">SWAP</span>
         <span class="gk-tactical-meta">[TAB]</span>
       </button>
-      <button type="button" class="gk-tactical-pill item-pill" data-ref="item-pill" style="display:none;" title="Type ITEM, press [ENTER], or click to use a Potion or Revive mid-battle">
+      <button type="button" class="gk-tactical-pill item-pill" data-ref="item-pill" style="display:none;" title="Press [ENTER], [F1], or click to use a Potion or Revive mid-battle">
         <span>🎒</span>
-        <span class="gk-tactical-word"><span class="gk-typed" data-ref="item-typed"></span><span class="gk-remain" data-ref="item-remain">item</span></span>
+        <span class="gk-tactical-word">SATCHEL</span>
         <span class="gk-tactical-meta">[ENTER] <span data-ref="item-count">×0</span></span>
       </button>
     `;
@@ -2037,6 +887,11 @@ export class BattleHud {
     this.parryRemainSpan = q('parry-remain');
     this.parryTimeEl = q('parry-time');
     this.parryBarFillEl = q('parry-fill');
+    this.verseBossLabelEl = q('verse-boss-label');
+    this.verseTypedSpan = q('verse-typed');
+    this.verseRemainSpan = q('verse-remain');
+    this.verseTimeEl = q('verse-time');
+    this.verseBarFillEl = q('verse-fill');
 
     this.catchHeaderLeftSpan = q('catch-header-left');
     this.catchTypedSpan = q('catch-typed');
@@ -2050,11 +905,7 @@ export class BattleHud {
     });
 
     this.swapPillEl = q('swap-pill');
-    this.swapTypedSpan = q('swap-typed');
-    this.swapRemainSpan = q('swap-remain');
     this.itemPillEl = q('item-pill');
-    this.itemTypedSpan = q('item-typed');
-    this.itemRemainSpan = q('item-remain');
     this.itemCountSpan = q('item-count');
     this.swapPillEl.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2110,12 +961,14 @@ export class BattleHud {
     this.dirty = false;
     const state = this.pendingState;
 
+    const aetherOn = Boolean(state.aetherEnabled);
     this.renderSquadPanel(state.player, state.cozyMode);
-    this.renderAetherBar(state.aetherPool);
+    this.renderAetherBar(state.aetherPool, aetherOn);
     this.renderTelemetry(state.rollingWpm, state.cleanStreak);
     this.renderTrainerPartyPips(state.enemyPartyPips ?? null);
-    this.renderEnemies(state.enemies.length > 0 ? state.enemies : [state.enemy]);
+    this.renderEnemies(state.enemies.length > 0 ? state.enemies : [state.enemy], aetherOn);
     this.renderBridge(state);
+    this.renderFingerGuide(state.fingerGuideHint ?? null, state.phase);
     this.renderCards(state);
     this.renderCapture(state.capture, state.phase);
     this.renderEndBanner(state.bannerMessage ?? null);
@@ -2252,8 +1105,27 @@ export class BattleHud {
     }
   }
 
-  private renderAetherBar(_pool: AetherPool): void {
-    // Aether mechanic removed for a cleaner typing combat HUD
+  private renderAetherBar(pool: AetherPool, aetherEnabled: boolean): void {
+    if (!this.aetherBarEl) return;
+    if (!aetherEnabled) {
+      this.aetherBarEl.style.display = 'none';
+      return;
+    }
+    this.aetherBarEl.style.display = 'flex';
+    for (const el of AETHER_ORDER) {
+      const ref = this.aetherRefs.get(el);
+      if (!ref) continue;
+      const val = Math.max(0, Math.floor(pool[el] ?? 0));
+      if (val !== ref.lastVal) {
+        ref.lastVal = val;
+        setText(ref.count, String(val));
+        const has = val > 0;
+        ref.root.classList.toggle('has-pips', has);
+        const meta = AETHER_META[el];
+        ref.root.style.borderColor = has ? meta.border : '#3c4a5d';
+        ref.root.style.background = has ? meta.bg : '#141c27';
+      }
+    }
   }
 
   private renderTelemetry(rollingWpm: number, cleanStreak: number): void {
@@ -2291,7 +1163,7 @@ export class BattleHud {
     }
   }
 
-  private renderEnemies(enemies: BattleHudEnemyState[]): void {
+  private renderEnemies(enemies: BattleHudEnemyState[], aetherEnabled: boolean): void {
     const multiEnemy = enemies.length > 1;
     for (let i = 0; i < this.enemyRefs.length; i++) {
       const ref = this.enemyRefs[i];
@@ -2303,9 +1175,10 @@ export class BattleHud {
       ref.root.style.display = 'block';
       ref.slotIndex = enemy.slotIndex;
       const defeated = enemy.currentHp <= 0;
+      const staggered = Boolean(aetherEnabled && !defeated && enemy.poise?.isStaggered);
 
       ref.root.classList.toggle('is-target', enemy.isTargeted && !defeated);
-      ref.root.classList.remove('is-staggered');
+      ref.root.classList.toggle('is-staggered', staggered);
       ref.root.classList.toggle('is-defeated', defeated);
 
       ref.targetTag.style.display = enemy.isTargeted && !defeated && multiEnemy ? 'inline' : 'none';
@@ -2347,11 +1220,35 @@ export class BattleHud {
         ref.catchTick.style.left = `${tickPct}%`;
       }
 
-      // Poise & Stagger removed — hide pips and badge, show only crisp Elemental Weaknesses
-      for (let p = 0; p < ref.poisePips.length; p++) {
-        ref.poisePips[p].style.display = 'none';
+      // Option B Mode-Split: show Poise Pips & Stagger Break badge in Roguelite Expeditions; keep hidden in Story Campaign
+      if (aetherEnabled && !defeated && enemy.poise) {
+        if (enemy.poise.isStaggered) {
+          ref.poiseWrap.style.display = 'none';
+          ref.staggerBadge.style.display = 'inline-block';
+          setText(
+            ref.staggerBadge,
+            `⚡ STAGGER ${Math.max(0, enemy.poise.staggerRemainingSec).toFixed(1)}s`
+          );
+        } else {
+          ref.staggerBadge.style.display = 'none';
+          ref.poiseWrap.style.display = 'inline-flex';
+          for (let p = 0; p < ref.poisePips.length; p++) {
+            const pip = ref.poisePips[p];
+            if (p < enemy.poise.maxPips) {
+              pip.style.display = 'inline-block';
+              pip.classList.toggle('cracked', p >= enemy.poise.currentPips);
+            } else {
+              pip.style.display = 'none';
+            }
+          }
+        }
+      } else {
+        ref.poiseWrap.style.display = 'none';
+        for (let p = 0; p < ref.poisePips.length; p++) {
+          ref.poisePips[p].style.display = 'none';
+        }
+        ref.staggerBadge.style.display = 'none';
       }
-      ref.staggerBadge.style.display = 'none';
 
       // Elemental Weaknesses
       const weakEls = enemy.poise?.weakElements ?? [];
@@ -2371,8 +1268,8 @@ export class BattleHud {
       }
 
       // ATB Charge bar
-      setScaleX(ref.chargeFill, defeated ? 0 : enemy.chargeRatio);
-      const chCls = `gk-bar-fill charge${enemy.stunMs > 0 ? ' stunned' : ''}`;
+      setScaleX(ref.chargeFill, defeated ? 0 : staggered ? 1 : enemy.chargeRatio);
+      const chCls = `gk-bar-fill charge${staggered ? ' staggered' : enemy.stunMs > 0 ? ' stunned' : ''}`;
       if (ref.chargeFill.className !== chCls) ref.chargeFill.className = chCls;
 
       // Status pills
@@ -2405,7 +1302,9 @@ export class BattleHud {
     if (hideBridge) return;
 
     const parryActive = Boolean(state.parry && state.parry.active);
+    const verseActive = !parryActive && Boolean(state.grandVerse);
     this.bridgeBoxEl.classList.toggle('parry-active', parryActive);
+    this.bridgeBoxEl.classList.toggle('grand-verse-active', verseActive);
 
     if (parryActive && state.parry) {
       setText(this.parryTypedSpan, state.parry.word.slice(0, state.parry.typed.length));
@@ -2415,9 +1314,21 @@ export class BattleHud {
       const ratio =
         state.parry.durationMs > 0 ? state.parry.remainingMs / state.parry.durationMs : 0;
       setScaleX(this.parryBarFillEl, ratio);
+    } else if (verseActive && state.grandVerse) {
+      const gv = state.grandVerse;
+      setText(
+        this.verseBossLabelEl,
+        `✦ ${gv.bossName.toUpperCase()} GRAND VERSE — TYPE WITH [SPACE]:`
+      );
+      setText(this.verseTypedSpan, gv.phrase.slice(0, gv.typed.length).replace(/ /g, '␣'));
+      setText(this.verseRemainSpan, gv.phrase.slice(gv.typed.length).replace(/ /g, '␣'));
+      setText(this.verseTimeEl, gv.cozyMode ? '[COZY]' : `[${Math.max(0, gv.remainingSec).toFixed(1)}s]`);
+      setScaleX(this.verseBarFillEl, gv.cozyMode ? 1 : gv.ratio);
     } else {
       let idleText: string;
-      if (state.cozyMode) {
+      if (state.aetherEnabled && state.intent.allStaggered) {
+        idleText = `⚡ ALL FOES STAGGERED (1.5× DMG) · Pour on clean words!`;
+      } else if (state.cozyMode) {
         idleText = `COZY TEMPO · Target: ${state.intent.targetName} · Type any card below`;
       } else {
         const sec = Math.max(0.1, state.intent.nextStrikeSec).toFixed(1);
@@ -2431,6 +1342,15 @@ export class BattleHud {
     }
   }
 
+  private renderFingerGuide(hint: string | null, phase: BattlePhase): void {
+    if (!this.fingerGuideEl) return;
+    const show = Boolean(hint) && (phase === 'active' || phase === 'capture');
+    this.fingerGuideEl.style.display = show ? 'block' : 'none';
+    if (show && hint) {
+      setText(this.fingerGuideEl, `🤚 ${hint}`);
+    }
+  }
+
   private renderCards(state: BattleHudRenderState): void {
     const hideCards =
       state.phase === 'capture' || state.phase === 'victory' || state.phase === 'defeat';
@@ -2440,31 +1360,18 @@ export class BattleHud {
     }
     if (hideCards) return;
 
-    // Tactical Typing Pills ("swap" & "item")
+    // Tactical Shortcut Pills ([TAB] Swap & [ENTER] Satchel — zero letter reservations!)
     const showSwap = Boolean(state.swapWordAvailable) && state.phase === 'active';
     this.swapPillEl.style.display = showSwap ? 'inline-flex' : 'none';
-    if (showSwap) {
-      const sTyped = state.swapTyped ?? '';
-      setText(this.swapTypedSpan, 'swap'.slice(0, sTyped.length));
-      setText(this.swapRemainSpan, 'swap'.slice(sTyped.length));
-      const sLocked = sTyped.length > 0;
-      this.swapPillEl.classList.toggle('locked', sLocked);
-      this.swapPillEl.classList.toggle('dimmed', state.anyTargetLocked && !sLocked);
-    }
 
     const showItem = Boolean(state.itemWordAvailable) && state.phase === 'active';
     this.itemPillEl.style.display = showItem ? 'inline-flex' : 'none';
     if (showItem) {
-      const iTyped = state.itemTyped ?? '';
-      setText(this.itemTypedSpan, 'item'.slice(0, iTyped.length));
-      setText(this.itemRemainSpan, 'item'.slice(iTyped.length));
       setText(this.itemCountSpan, `×${state.itemTotalCount ?? 0}`);
-      const iLocked = iTyped.length > 0;
-      this.itemPillEl.classList.toggle('locked', iLocked);
-      this.itemPillEl.classList.toggle('dimmed', state.anyTargetLocked && !iLocked);
     }
 
     const flowReady = state.player.flow >= 100;
+    const aetherOn = Boolean(state.aetherEnabled);
 
     for (let i = 0; i < this.cardRefs.length; i++) {
       const ref = this.cardRefs[i];
@@ -2513,8 +1420,13 @@ export class BattleHud {
       // Sticker badge
       ref.stickerBadge.style.display = card.stickerId ? 'inline-block' : 'none';
 
-      // Poise & Aether badges removed for a crisp, clutter-free typing move card
-      ref.poiseBadge.style.display = 'none';
+      // Option B Mode-Split: show Poise & Aether badges in Roguelite Expeditions; keep clean in Story Campaign
+      if (aetherOn && (card.estimatedPoiseDamage ?? 0) > 0) {
+        ref.poiseBadge.style.display = 'inline-block';
+        setText(ref.poiseBadge, `◆ -${card.estimatedPoiseDamage} POISE`);
+      } else {
+        ref.poiseBadge.style.display = 'none';
+      }
 
       // Status badge
       if (card.move.status && card.move.status !== 'None') {
@@ -2524,7 +1436,23 @@ export class BattleHud {
         ref.statusBadge.style.display = 'none';
       }
 
-      ref.aetherBadge.style.display = 'none';
+      if (aetherOn) {
+        if (card.isSynergy) {
+          ref.aetherBadge.style.display = 'inline-block';
+          setText(ref.aetherBadge, `✦ ${formatAetherCostCompact(card.synergyCost)}`);
+        } else if ((card.move.aetherGen ?? 1) > 0) {
+          const genEl =
+            card.move.element === 'Universal' || card.move.element === 'Neutral'
+              ? ELEMENT_SHORT[state.player.element]
+              : ELEMENT_SHORT[card.move.element];
+          ref.aetherBadge.style.display = 'inline-block';
+          setText(ref.aetherBadge, `+${card.move.aetherGen ?? 1} ${genEl}`);
+        } else {
+          ref.aetherBadge.style.display = 'none';
+        }
+      } else {
+        ref.aetherBadge.style.display = 'none';
+      }
 
       setText(ref.typedSpan, card.word.slice(0, card.typed.length));
       setText(ref.remainSpan, card.word.slice(card.typed.length));

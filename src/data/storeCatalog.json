@@ -7,7 +7,7 @@
     "regionUnlockAct": 1,
     "icon": "🧴",
     "tagline": "Restores +35 HP (Battle & Overworld)",
-    "description": "Crisp mint restorative vial that heals one conscious Glyphkin by 35 HP either on the trail or mid-battle via ITEM.",
+    "description": "Crisp mint restorative vial that heals one conscious Glyphkin by 35 HP either on the trail or mid-battle via Battle Satchel [ENTER].",
     "effectType": "heal_hp_flat",
     "repeatable": true,
     "value": 35
@@ -253,12 +253,12 @@
     "priceNibs": 60,
     "regionUnlockAct": 1,
     "icon": "🔥",
-    "tagline": "Move Sticker: +15% Quick Jab Power",
-    "description": "Glossy enamel keycap sticker that permanently boosts your lead Glyphkin's Quick Jab power by +15%.",
+    "tagline": "Move Sticker: +10 Power & Burn on Clean Cast",
+    "description": "Glossy enamel keycap sticker that adds +10 Power and inflicts Burn on zero-typo casts.",
     "effectType": "move_sticker",
     "repeatable": true,
-    "targetId": "stk_01",
-    "value": 15
+    "targetId": "stk_ember_foil",
+    "value": 10
   },
   {
     "id": "mod_sticker_tide",
@@ -267,12 +267,12 @@
     "priceNibs": 70,
     "regionUnlockAct": 1,
     "icon": "💧",
-    "tagline": "Move Sticker: +15% Clean-Cast Power",
-    "description": "Luminous aqua resin sticker that empowers zero-typo strikes with +15% extra attack power.",
+    "tagline": "Move Sticker: 1.20× Clean-Cast Power",
+    "description": "Luminous gilded resin sticker that empowers zero-typo strikes with 1.20× attack damage.",
     "effectType": "move_sticker",
     "repeatable": true,
-    "targetId": "stk_02",
-    "value": 15
+    "targetId": "stk_clean_gold",
+    "value": 20
   },
   {
     "id": "mod_sticker_volt",
@@ -281,12 +281,12 @@
     "priceNibs": 80,
     "regionUnlockAct": 2,
     "icon": "⚡",
-    "tagline": "Move Sticker: +15% Bonus Flow on Clean Cast",
-    "description": "Gold-plated coil sticker that surges +15% extra Flow whenever you land a zero-typo strike.",
+    "tagline": "Move Sticker: +12% Bonus Flow on Cast",
+    "description": "Gold-plated coil sticker that surges +12% extra Flow whenever you cast its embossed move.",
     "effectType": "move_sticker",
     "repeatable": true,
-    "targetId": "stk_03",
-    "value": 15
+    "targetId": "stk_flow_ribbon",
+    "value": 12
   },
   {
     "id": "charm_brass_fj",

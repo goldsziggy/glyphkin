@@ -57,12 +57,18 @@ export interface PlayerStats {
  */
 export type CatchMode = 'chance' | 'relaxed' | 'hard';
 
+export type KeyboardLayoutId = 'qwerty' | 'azerty' | 'qwertz' | 'colemak' | 'dvorak';
+
 export interface PlayerSettings {
   cozyMode: boolean;
   veteranMode: boolean;
   adaptiveTempo: boolean;
   /** When false (default), HP & fainted states persist between battles so Potions & Revives matter */
   autoHealAfterBattle?: boolean;
+  /** Physical keyboard layout used for row-tier word selection & finger-posture hints (default 'qwerty') */
+  keyboardLayout?: KeyboardLayoutId;
+  /** Shows subtle finger-posture & row guidance pill after hesitation (>=1.6s) or 2 typos (default true) */
+  fingerGuideHints?: boolean;
   tempoScale: number; // 0.5..2.0, default 1.0
   catchMode: CatchMode; // default 'chance'
   screenShake?: ScreenShakeLevel; // 'full' | 'subtle' | 'off', default 'subtle'
@@ -80,6 +86,8 @@ export interface PlayerFlags {
   currentMapId?: string;
   /** Number of times each trainer / acolyte / Gym Master has been defeated (drives escalating rematches) */
   trainerWins?: Record<string, number>;
+  /** Last battlesFought count when Scribe Dojo Weak-Key Sparring stipend was claimed */
+  lastDojoDrillStipendBattle?: number;
 }
 
 export interface PlayerSaveData {
