@@ -26,6 +26,7 @@ import {
   createDefaultEconomyState,
   normalizeEconomyState,
 } from '../economy/economyEngine';
+import { normalizeKeyboardLayout } from '../combat/keyboardLayout';
 
 const DB_NAME = 'glyphkin_db_v1';
 const DB_VERSION = 2;
@@ -120,6 +121,8 @@ export function createDefaultSettings(): PlayerSettings {
     tempoScale: 1.0,
     catchMode: 'chance',
     screenShake: 'subtle',
+    keyboardLayout: 'qwerty',
+    fingerGuideHints: true,
     muted: false,
     masterVolume: 0.75,
   };
@@ -980,6 +983,9 @@ export class SaveStore {
           ...m,
           inkBlotHp: typeof m.inkBlotHp === 'number' ? m.inkBlotHp : 0,
           traitIds: Array.isArray(m.traitIds) ? m.traitIds : [],
+          claimedMilestoneLevels: Array.isArray(m.claimedMilestoneLevels)
+            ? m.claimedMilestoneLevels
+            : [],
           stickerByMoveId: m.stickerByMoveId ?? {},
           worthinessRank: m.worthinessRank ?? 1,
         }))
@@ -989,6 +995,9 @@ export class SaveStore {
           ...m,
           inkBlotHp: typeof m.inkBlotHp === 'number' ? m.inkBlotHp : 0,
           traitIds: Array.isArray(m.traitIds) ? m.traitIds : [],
+          claimedMilestoneLevels: Array.isArray(m.claimedMilestoneLevels)
+            ? m.claimedMilestoneLevels
+            : [],
           stickerByMoveId: m.stickerByMoveId ?? {},
           worthinessRank: m.worthinessRank ?? 1,
         }))
@@ -1113,6 +1122,11 @@ export class SaveStore {
         ...(raw.settings ?? {}),
         catchMode: normalizeCatchMode(raw.settings?.catchMode),
         screenShake: normalizeScreenShake(raw.settings?.screenShake),
+        keyboardLayout: normalizeKeyboardLayout(raw.settings?.keyboardLayout),
+        fingerGuideHints:
+          typeof raw.settings?.fingerGuideHints === 'boolean'
+            ? raw.settings.fingerGuideHints
+            : true,
       },
       playerPosition: upgradedPos,
       worthinessBySpecies,

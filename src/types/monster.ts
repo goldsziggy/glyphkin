@@ -118,6 +118,8 @@ export interface PartyMonster {
   shifted?: boolean;
   worthinessRank?: 1 | 2 | 3 | 4 | 5;
   traitIds?: string[];
+  /** Story Campaign milestone levels (15, 30) already claimed for Trait Drafts */
+  claimedMilestoneLevels?: number[];
   stickerByMoveId?: Record<string, string>;
   caughtBiome: BiomeId;
   caughtAt: number;

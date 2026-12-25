@@ -733,12 +733,12 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
     ],
     gymMaster: {
       id: 'master_citadel',
-      name: 'Dame Aurelia',
+      name: 'Dame Valeria',
       monsterId: 'gk_109',
       guardIds: ['gk_059', 'gk_061'],
       level: 20,
       intro:
-        'I am Dame Aurelia of Alpine Citadel Gym! Match my ace Sceptrion’s thunderous Shift precision for the Citadel Seal!',
+        'I am Dame Valeria of Alpine Citadel Gym! Match my ace Sceptrion’s thunderous Shift precision for the Citadel Seal!',
       victoryLine:
         'A truly royal performance! The Citadel Seal gleams with twin-peak lightning—cross Snowcrest Village & Glacier Switchback into Clockwork Foundry!',
     },
@@ -2906,15 +2906,22 @@ export interface HiddenGrassEncounterPick {
 export function pickHiddenTallGrassEncounter(
   mapId: OverworldMapId,
   biomeSpawns: BiomeSpawnEntry[],
-  save: Pick<PlayerSaveData, 'lexidex'>,
+  save: Pick<PlayerSaveData, 'lexidex'> & Partial<Pick<PlayerSaveData, 'economy'>>,
   visibleRoamingIds: ReadonlyArray<string> = [],
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  options?: {
+    incenseActive?: boolean;
+    resolveMonster?: (id: string) => MonsterDefinition | undefined;
+  }
 ): HiddenGrassEncounterPick | null {
   if (!isWildernessRouteMap(mapId)) return null;
   const region = getOverworldMapConfig(mapId);
   if (!region) return null;
 
-  const levelBoost = region.habitatSlot === 3 ? 2 : region.habitatSlot === 2 ? 1 : 0;
+  const incenseOn =
+    options?.incenseActive ?? (save.economy?.activeBuffs?.glyphIncenseEncounters ?? 0) > 0;
+  const levelBoost =
+    (region.habitatSlot === 3 ? 2 : region.habitatSlot === 2 ? 1 : 0) + (incenseOn ? 1 : 0);
   const candidateMap = new Map<string, { monsterId: string; minLevel: number; maxLevel: number }>();
 
   for (const entry of biomeSpawns) {
@@ -2927,7 +2934,7 @@ export function pickHiddenTallGrassEncounter(
   for (const subRoute of getSubRoutesForBiome(region.biomeId)) {
     const [bandMin, bandMax] = subRoute.levelBand;
     const minLevel = Math.max(1, bandMin + (levelBoost > 0 ? 1 : 0));
-    const maxLevel = Math.max(minLevel, bandMax);
+    const maxLevel = Math.max(minLevel, bandMax + (incenseOn ? 1 : 0));
     for (const id of subRoute.wildIds) {
       if (!candidateMap.has(id)) {
         candidateMap.set(id, { monsterId: id, minLevel, maxLevel });
@@ -2946,7 +2953,7 @@ export function pickHiddenTallGrassEncounter(
   const uncaughtHidden = allCandidates.filter((c) => !lexidex[c.monsterId]?.caught && !visibleSet.has(c.monsterId));
   const hiddenAny = allCandidates.filter((c) => !visibleSet.has(c.monsterId));
 
-  const pool =
+  let pool =
     unseenHidden.length > 0
       ? unseenHidden
       : unseenAny.length > 0
@@ -2956,6 +2963,19 @@ export function pickHiddenTallGrassEncounter(
           : hiddenAny.length > 0
             ? hiddenAny
             : allCandidates;
+
+  // Sub-Route Glyph Incense: strongly prioritize Stage-2+ evolved / rarer sub-route encounters!
+  if (incenseOn && options?.resolveMonster) {
+    const stage2InPool = pool.filter((c) => (options.resolveMonster!(c.monsterId)?.stage ?? 1) >= 2);
+    const stage2InAll = allCandidates.filter(
+      (c) => (options.resolveMonster!(c.monsterId)?.stage ?? 1) >= 2
+    );
+    if (stage2InPool.length > 0) {
+      pool = stage2InPool;
+    } else if (stage2InAll.length > 0 && rng() < 0.65) {
+      pool = stage2InAll;
+    }
+  }
 
   const r1 = Math.max(0, Math.min(0.999999, rng()));
   const chosen = pool[Math.floor(r1 * pool.length)] ?? pool[0];

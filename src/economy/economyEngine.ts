@@ -177,9 +177,10 @@ export function normalizeEconomyState(raw?: Partial<EconomyState> | null): Econo
 export function ensureSaveEconomy(save: PlayerSaveData): EconomyState {
   if (!save.economy) {
     save.economy = createDefaultEconomyState();
-  } else {
-    save.economy = normalizeEconomyState(save.economy);
+    return save.economy;
   }
+  const normalized = normalizeEconomyState(save.economy);
+  Object.assign(save.economy, normalized);
   return save.economy;
 }
 
@@ -190,6 +191,26 @@ export function getStoreItem(itemId: string): StoreItemDef | undefined {
 export function listStoreItemsByCategory(category?: StoreCategory): StoreItemDef[] {
   if (!category) return [...STORE_CATALOG];
   return STORE_CATALOG.filter((item) => item.category === category);
+}
+
+export interface EquippedCharmModifiers {
+  nibsMult: number;
+  flowBonusPerCast: number;
+  speedMultCapBonus: number;
+  parryWindowBonusSec: number;
+}
+
+export function getEquippedCharmModifiers(equippedCharmId?: string): EquippedCharmModifiers {
+  switch (equippedCharmId) {
+    case 'charm_brass_fj':
+      return { nibsMult: 1.1, flowBonusPerCast: 5, speedMultCapBonus: 0, parryWindowBonusSec: 0 };
+    case 'charm_canopy_feather':
+      return { nibsMult: 1.0, flowBonusPerCast: 0, speedMultCapBonus: 0.1, parryWindowBonusSec: 0 };
+    case 'charm_foundry_gear':
+      return { nibsMult: 1.0, flowBonusPerCast: 0, speedMultCapBonus: 0, parryWindowBonusSec: 0.5 };
+    default:
+      return { nibsMult: 1.0, flowBonusPerCast: 0, speedMultCapBonus: 0, parryWindowBonusSec: 0 };
+  }
 }
 
 export interface BattleNibsInput {
@@ -229,8 +250,9 @@ export function computeBattleNibsPayout(input: BattleNibsInput): NibsPayoutBreak
     baseNibs = Math.max(12, Math.min(wildCap, Math.round(10 + act * 3 + lv * 0.45)));
   }
 
-  if (input.equippedCharmId === 'charm_brass_fj') {
-    baseNibs = Math.round(baseNibs * 1.1);
+  const charmMods = getEquippedCharmModifiers(input.equippedCharmId);
+  if (charmMods.nibsMult !== 1.0) {
+    baseNibs = Math.round(baseNibs * charmMods.nibsMult);
   }
 
   const qualifiedCleanBonus = input.accuracyPct >= 96 || input.maxCleanStreak >= 10;
@@ -329,11 +351,14 @@ export function purchaseStoreItem(save: PlayerSaveData, itemId: string): Purchas
     eco.inventory[item.id] = 1;
     eco.equippedCharmId = item.targetId ?? item.id;
   } else if (item.effectType === 'move_sticker') {
-    eco.inventory[item.id] = (eco.inventory[item.id] ?? 0) + 1;
-    // Automatically attach to lead's first move slot if available
     const lead = save.party[0];
-    if (lead && lead.moves[0] && item.targetId) {
-      lead.stickerByMoveId = { ...(lead.stickerByMoveId ?? {}), [lead.moves[0]]: item.targetId };
+    const firstMove = lead?.moves?.[0];
+    if (lead && firstMove && item.targetId && !lead.stickerByMoveId?.[firstMove]) {
+      // Auto-emboss onto lead Slot 1 when unstickered; can also be moved freely in Party → Moves & Stickers!
+      lead.stickerByMoveId = { ...(lead.stickerByMoveId ?? {}), [firstMove]: item.targetId };
+    } else {
+      // Keep extra stickers in satchel so player can emboss any ally & move slot!
+      eco.inventory[item.id] = (eco.inventory[item.id] ?? 0) + 1;
     }
   } else {
     eco.inventory[item.id] = (eco.inventory[item.id] ?? 0) + 1;
@@ -584,47 +609,70 @@ export function useFieldItem(
     case 'aether_draught': {
       eco.activeBuffs.aetherDraughtCharges += 1;
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message: '+40% Starting Flow primed for your next battle!',
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'gilded_prism': {
       eco.activeBuffs.gildedPrismCharges += 1;
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message: 'Gilded Lexi-Prism primed (+1.5s Soul-Binding ring)!',
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'glyph_incense': {
       eco.activeBuffs.glyphIncenseEncounters += Math.max(1, Math.round(item.value ?? 5));
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message: `Sub-Route Glyph Incense lit (${eco.activeBuffs.glyphIncenseEncounters} encounters)!`,
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'calm_bell': {
       const durationMs = Math.max(15, Math.round(item.value ?? 90)) * 1000;
       eco.activeBuffs.calmBellExpiresAt = Math.max(eco.activeBuffs.calmBellExpiresAt, nowMs) + durationMs;
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message: 'Calm-Cadence Bell chimes! Lower-level wild aggro suppressed for 90s.',
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'compass_quill': {
       eco.activeBuffs.compassQuillCharges += 1;
       eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
       return {
         ok: true,
         message: 'Wayfinder Compass Quill primed (+20% XP next wild battle)!',
-        remainingQty: eco.inventory[itemId],
+        remainingQty: eco.inventory[itemId] ?? 0,
+      };
+    }
+    case 'move_sticker': {
+      if (!target || !target.moves.length || !item.targetId) {
+        return { ok: false, message: 'No active Glyphkin move slot available.', remainingQty: qty };
+      }
+      const chosenMoveId =
+        target.moves.find((mid) => !target.stickerByMoveId?.[mid]) ?? target.moves[0];
+      target.stickerByMoveId = {
+        ...(target.stickerByMoveId ?? {}),
+        [chosenMoveId]: item.targetId,
+      };
+      eco.inventory[itemId] = qty - 1;
+      if (eco.inventory[itemId] <= 0) delete eco.inventory[itemId];
+      return {
+        ok: true,
+        message: `Embossed ${item.name} onto move slot!`,
+        remainingQty: eco.inventory[itemId] ?? 0,
       };
     }
     case 'capture_orb': {

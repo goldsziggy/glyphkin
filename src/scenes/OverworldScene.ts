@@ -132,14 +132,22 @@ import {
   type StoryDialogueLine,
   type StorySpeakerRole,
 } from '../story/storyData';
+import '../styles/overworldHud.css';
 import {
   ensureOverlayStyles,
   openDojoDialog,
   openPauseOverlay,
   openPostBattleSummary,
+  openTraitDraftOverlay,
   type OverlayHandle,
   type PauseTabId,
 } from '../ui/Overlays';
+import { openDojoDrillModal } from '../ui/DojoDrillModal';
+import {
+  getUnclaimedMilestoneTraitLevels,
+  markMilestoneTraitClaimed,
+} from '../ui/MoveLoadoutModal';
+import { draftTraitChoices } from '../roguelike/traitDrafter';
 
 export interface OverworldInitData {
   battleResult?: BattleResult;
@@ -307,792 +315,6 @@ function hexToNumber(hex: string): number {
 
 function ensureOverworldStyles(): void {
   ensureOverlayStyles();
-  if (typeof document === 'undefined') return;
-  if (document.getElementById('gk-overworld-css')) return;
-
-  const style = document.createElement('style');
-  style.id = 'gk-overworld-css';
-  style.textContent = `
-    .gk-ow-hud {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 25;
-    }
-    .gk-ow-topleft {
-      position: absolute;
-      top: 14px;
-      left: 14px;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 7px;
-      pointer-events: auto;
-      max-width: min(560px, 58vw);
-    }
-    .gk-ow-topleft-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .gk-quest-pill {
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 700;
-      line-height: 1.35;
-      letter-spacing: 0.02em;
-      color: #f6ebd2;
-      background: #172230 !important;
-      border-color: var(--gk-brass-mid) !important;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-    }
-    .gk-quest-pill:hover {
-      border-color: var(--gk-brass-light) !important;
-      filter: brightness(1.06);
-    }
-    .gk-quest-ch {
-      color: #ffd754;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-    .gk-story-dialog-box {
-      width: min(680px, 94vw);
-      padding: 16px 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 13px;
-      background: #1b2a3c !important;
-      border-style: solid !important;
-      border-width: 24px !important;
-      border-image: url('./assets/ui/tray_frame.webp') 52 / 24px stretch !important;
-      border-radius: 18px !important;
-      box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
-    }
-    .gk-story-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .gk-story-speaker-row {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      flex-wrap: wrap;
-    }
-    .gk-role-pill {
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.09em;
-      padding: 3px 8px;
-      border-radius: 4px;
-      border: 1px solid currentColor;
-      text-transform: uppercase;
-    }
-    .gk-story-counter {
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--gk-brass-light);
-      padding: 3px 9px;
-      border-radius: 4px;
-      background: #111923;
-      border: 1px solid #3c4f67;
-    }
-    .gk-story-body {
-      background: #111a25;
-      border: 2px solid #3b4f68;
-      border-radius: 7px;
-      padding: 15px 17px;
-      font-size: 15px;
-      line-height: 1.6;
-      color: #f7f1e1;
-      min-height: 76px;
-    }
-    .gk-biome-pill {
-      padding: 8px 14px;
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 0.07em;
-      color: var(--gk-ivory);
-      text-shadow: 0 2px 0 var(--gk-charcoal);
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .gk-biome-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      border: 1px solid #12171f;
-      flex-shrink: 0;
-    }
-    .gk-seal-pill {
-      padding: 7px 12px;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      color: #ffe382;
-      border-color: #ffd454 !important;
-      background: linear-gradient(180deg, #5e4214 0%, #3d2a0b 100%) !important;
-      cursor: pointer;
-    }
-    .gk-seal-pill:hover {
-      filter: brightness(1.08);
-    }
-    .gk-ow-topright {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      padding: 7px 11px;
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      pointer-events: auto;
-    }
-    .gk-party-strip {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .gk-party-mini {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-      width: 44px;
-    }
-    .gk-party-slot-frame {
-      width: 40px;
-      height: 40px;
-      border-radius: 5px;
-      background: #141c27;
-      border: 2px solid #556a84;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      position: relative;
-    }
-    .gk-party-slot-frame.lead {
-      border-color: var(--gk-brass-light);
-    }
-    .gk-party-slot-frame img {
-      width: 36px;
-      height: 36px;
-      image-rendering: pixelated;
-      object-fit: contain;
-    }
-    .gk-mini-hp-bg {
-      width: 40px;
-      height: 5px;
-      background: #0e141c;
-      border: 1px solid #394a60;
-      border-radius: 3px;
-      overflow: hidden;
-    }
-    .gk-mini-hp-fill {
-      height: 100%;
-    }
-    .gk-hud-divider {
-      width: 2px;
-      height: 40px;
-      background: rgba(184, 138, 74, 0.45);
-      border-radius: 1px;
-    }
-    .gk-lexidex-btn {
-      background: transparent;
-      border: 2px solid transparent;
-      border-radius: 5px;
-      padding: 4px 8px;
-      color: var(--gk-ivory);
-      cursor: pointer;
-      text-align: center;
-      transition: background 110ms ease, border-color 110ms ease;
-    }
-    .gk-lexidex-btn:hover {
-      background: rgba(226, 184, 120, 0.14);
-      border-color: var(--gk-brass-light);
-    }
-    .gk-ow-bottomleft {
-      position: absolute;
-      bottom: 14px;
-      left: 14px;
-      padding: 8px 13px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      color: var(--gk-ivory);
-    }
-    .gk-ow-prompt {
-      position: absolute;
-      bottom: 58px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 8px 16px;
-      font-size: 13px;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      color: #fff6d6;
-      border-color: var(--gk-emerald) !important;
-      display: none;
-      align-items: center;
-      gap: 8px;
-      white-space: nowrap;
-      pointer-events: auto;
-      cursor: pointer;
-    }
-    .gk-nibs-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 5px 10px;
-      border-radius: 6px;
-      background: linear-gradient(180deg, #3c2b12 0%, #241a0b 100%);
-      border: 2px solid #f7b538;
-      color: #ffe89e;
-      font-size: 13px;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      box-shadow: inset 0 1px 0 rgba(255, 232, 158, 0.25);
-      white-space: nowrap;
-    }
-    .gk-orbs-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 5px 9px;
-      border-radius: 6px;
-      background: linear-gradient(180deg, #3e1d26 0%, #241016 100%);
-      border: 2px solid #ef7670;
-      color: #ffe0de;
-      font-size: 12.5px;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: transform 90ms ease, border-color 110ms ease;
-    }
-    .gk-orbs-pill:hover {
-      transform: translateY(-1px);
-      border-color: #ffb2ad;
-    }
-    .gk-orbs-pill.empty {
-      background: linear-gradient(180deg, #571919 0%, #330f0f 100%);
-      border-color: #ff5c5c;
-      color: #ffd0cc;
-    }
-    .gk-nibs-unit {
-      font-size: 10px;
-      letter-spacing: 0.08em;
-      color: #f7c768;
-    }
-    .gk-zone-toast {
-      position: absolute;
-      top: 58px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 8px 14px;
-      font-size: 12.5px;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      color: #f7f1e1;
-      display: none;
-      align-items: center;
-      gap: 8px;
-      pointer-events: none;
-      box-shadow: 0 8px 22px rgba(6, 10, 16, 0.58);
-      max-width: min(440px, 84vw);
-    }
-    .gk-zone-toast.safe-city {
-      border-color: #38e88c !important;
-      background: linear-gradient(180deg, #163326 0%, #10241b 100%) !important;
-      color: #d6ffe8;
-    }
-    .gk-zone-toast.wild-zone {
-      border-color: #f7b538 !important;
-      background: linear-gradient(180deg, #362512 0%, #24180b 100%) !important;
-      color: #ffe8b8;
-    }
-    .gk-zone-tag {
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0.1em;
-      padding: 2px 6px;
-      border-radius: 4px;
-      border: 1px solid currentColor;
-      text-transform: uppercase;
-      flex-shrink: 0;
-    }
-    .gk-ow-toast {
-      position: absolute;
-      top: 74px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 9px 16px;
-      font-size: 13px;
-      font-weight: 700;
-      color: #fff4d1;
-      border-color: var(--gk-amber) !important;
-      display: none;
-      max-width: min(580px, 90vw);
-      text-align: center;
-    }
-    /* Interactive Pokémon Town Map Modal (Direction C Carved Walnut Frame) */
-    @keyframes gkBeaconPulse {
-      0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0.92; }
-      75% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
-      100% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
-    }
-    @keyframes gkBeaconBob {
-      0%, 100% { transform: translate(-50%, 0); }
-      50% { transform: translate(-50%, -5px); }
-    }
-    .gk-worldmap-shell {
-      width: min(1140px, 97vw);
-      max-height: min(740px, 95vh);
-      display: flex;
-      flex-direction: column;
-      padding: 12px 15px 14px;
-      gap: 10px;
-      overflow: hidden;
-      background: #1b2a3c !important;
-      border-style: solid !important;
-      border-width: 22px !important;
-      border-image: url('./assets/ui/tray_frame.webp') 52 / 22px stretch !important;
-      border-radius: 18px !important;
-      box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
-    }
-    .gk-worldmap-loc-banner {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: linear-gradient(180deg, #1d4a34 0%, #122e20 100%);
-      border: 2px solid #3cf08c;
-      color: #e4fff0;
-      font-size: 11.5px;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-      box-shadow: 0 2px 8px rgba(34, 214, 118, 0.25);
-    }
-    .gk-worldmap-grid {
-      display: grid;
-      grid-template-columns: 1.38fr 1.08fr;
-      gap: 13px;
-      align-items: stretch;
-      min-height: 0;
-      flex: 1;
-    }
-    @media (max-width: 860px) {
-      .gk-worldmap-grid {
-        grid-template-columns: 1fr;
-        overflow-y: auto;
-      }
-    }
-    .gk-worldmap-canvas-col {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-height: 0;
-    }
-    .gk-worldmap-canvas {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #141d29;
-      border: 3px solid var(--gk-brass-mid);
-      border-radius: 8px;
-      overflow: visible;
-      box-shadow: inset 0 0 0 2px #10161f;
-    }
-    .gk-worldmap-canvas-bg {
-      position: absolute;
-      inset: 0;
-      border-radius: 5px;
-      overflow: hidden;
-    }
-    .gk-worldmap-canvas-bg img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-      image-rendering: auto;
-    }
-    .gk-worldmap-legend {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding: 6px 10px;
-      border-radius: 6px;
-      background: #131c28;
-      border: 1.5px solid #35475e;
-      font-size: 10.5px;
-      color: #b7cae0;
-    }
-    .gk-worldmap-routes {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
-    .gk-map-pin {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      min-width: 30px;
-      height: 26px;
-      padding: 0 7px;
-      border-radius: 13px;
-      border: 2px solid #f5efe0;
-      background: #1e2a3a;
-      color: #f5efe0;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      box-shadow: 0 3px 0 #0e141c;
-      transition: transform 100ms ease, border-color 100ms ease;
-      white-space: nowrap;
-      z-index: 4;
-    }
-    .gk-map-pin.outpost {
-      height: 22px;
-      padding: 0 6px;
-      border-radius: 11px;
-      font-size: 9.5px;
-      background: #172736;
-      border-color: #93c4e6;
-      color: #dff1ff;
-    }
-    .gk-map-pin-dex {
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 8.5px;
-      padding: 1px 4px;
-      border-radius: 999px;
-      background: rgba(12, 19, 28, 0.85);
-      color: #95f2bc;
-      border: 1px solid rgba(92, 214, 146, 0.45);
-    }
-    .gk-map-route-pin {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      width: 22px;
-      height: 22px;
-      padding: 0;
-      border-radius: 999px;
-      border: 2px solid #f7c95c;
-      background: #23331f;
-      color: #ffe89e;
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 8.5px;
-      font-weight: 900;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 0 #0e141c;
-      transition: transform 100ms ease, border-color 100ms ease;
-      z-index: 3;
-    }
-    .gk-map-route-pin:hover {
-      transform: translate(-50%, -50%) scale(1.18);
-      z-index: 9;
-    }
-    .gk-map-route-pin.selected {
-      border-color: #3cf08c;
-      background: #1c4d32;
-      box-shadow: 0 0 0 3px rgba(60, 240, 140, 0.45), 0 2px 0 #0e141c;
-      z-index: 8;
-    }
-    .gk-map-route-pin.locked {
-      background: #1a2029;
-      border-color: #5e6d80;
-      color: #7d8da1;
-    }
-    .gk-map-pin:hover {
-      transform: translate(-50%, -50%) scale(1.08);
-      z-index: 9;
-    }
-    .gk-map-pin.selected {
-      border-color: #2ee877;
-      box-shadow: 0 0 0 3px rgba(46, 232, 119, 0.45), 0 3px 0 #0e141c;
-      z-index: 7;
-    }
-    .gk-map-pin.current,
-    .gk-map-route-pin.current {
-      border-color: #ffd754;
-      background: #225438;
-      box-shadow: 0 0 0 3px rgba(255, 215, 84, 0.55), 0 3px 0 #0e141c;
-      z-index: 6;
-    }
-    .gk-map-pin.locked {
-      background: #1a1f28;
-      border-color: #5e6d80;
-      color: #96a7bc;
-    }
-    /* Unmistakable Animated Player Location Beacon */
-    .gk-map-player-beacon {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      pointer-events: none;
-      z-index: 15;
-    }
-    .gk-map-beacon-ring {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 34px;
-      height: 34px;
-      border-radius: 999px;
-      border: 3px solid #3cf08c;
-      background: rgba(60, 240, 140, 0.16);
-      animation: gkBeaconPulse 1.75s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
-    }
-    .gk-map-beacon-ring.delay {
-      border-color: #ffd754;
-      animation-delay: 0.85s;
-    }
-    .gk-map-beacon-tag {
-      position: absolute;
-      left: 50%;
-      bottom: 16px;
-      transform: translateX(-50%);
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 2px 7px 2px 3px;
-      border-radius: 999px;
-      background: linear-gradient(180deg, #ffdf6b 0%, #e5a928 100%);
-      border: 2px solid #16221c;
-      color: #161f1a;
-      font-size: 9.5px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      white-space: nowrap;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
-      animation: gkBeaconBob 1.35s ease-in-out infinite;
-    }
-    .gk-map-beacon-tag::after {
-      content: '';
-      position: absolute;
-      left: 50%;
-      top: 100%;
-      transform: translateX(-50%);
-      border-width: 6px 5px 0 5px;
-      border-style: solid;
-      border-color: #e5a928 transparent transparent transparent;
-    }
-    .gk-map-beacon-avatar {
-      width: 20px;
-      height: 20px;
-      border-radius: 999px;
-      background: #182633;
-      border: 1.5px solid #16221c;
-      object-fit: cover;
-      image-rendering: pixelated;
-    }
-    /* Region Monster Roster UI inside Inspector */
-    .gk-map-roster-box {
-      background: #121a25;
-      border: 1.5px solid #35475e;
-      border-radius: 7px;
-      padding: 8px 9px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      min-height: 0;
-      flex: 1;
-    }
-    .gk-map-progress-track {
-      width: 100%;
-      height: 8px;
-      border-radius: 999px;
-      background: #0d131c;
-      border: 1px solid #33465d;
-      overflow: hidden;
-    }
-    .gk-map-progress-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #28d97c 0%, #72f5ad 60%, #ffe066 100%);
-      border-radius: 999px;
-    }
-    .gk-map-filter-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .gk-map-pill-group {
-      display: inline-flex;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-    .gk-map-filter-btn {
-      padding: 2px 7px;
-      border-radius: 4px;
-      border: 1px solid #445973;
-      background: #1a2534;
-      color: #a9bed6;
-      font-size: 10px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-    .gk-map-filter-btn.active {
-      background: #214536;
-      border-color: #3cf08c;
-      color: #dbffea;
-    }
-    .gk-roster-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 5px;
-      overflow-y: auto;
-      max-height: 220px;
-      padding-right: 3px;
-    }
-    .gk-roster-grid::-webkit-scrollbar {
-      width: 6px;
-    }
-    .gk-roster-grid::-webkit-scrollbar-track {
-      background: #0e151f;
-      border-radius: 4px;
-    }
-    .gk-roster-grid::-webkit-scrollbar-thumb {
-      background: #485d77;
-      border-radius: 4px;
-    }
-    .gk-roster-card {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 6px;
-      border-radius: 6px;
-      background: #182332;
-      border: 1.5px solid #34475e;
-      min-width: 0;
-    }
-    .gk-roster-card.caught {
-      background: #142b22;
-      border-color: #3ec47c;
-    }
-    .gk-roster-card.pristine {
-      background: linear-gradient(180deg, #2d2614 0%, #1d190e 100%);
-      border-color: #f0c259;
-    }
-    .gk-roster-card.seen {
-      background: #23221c;
-      border-color: #c29b4a;
-    }
-    .gk-roster-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 5px;
-      background: #101722;
-      border: 1px solid #2e4056;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      overflow: hidden;
-    }
-    .gk-roster-icon img {
-      width: 28px;
-      height: 28px;
-      image-rendering: pixelated;
-      object-fit: contain;
-    }
-    .gk-roster-meta {
-      min-width: 0;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-    .gk-roster-name {
-      font-size: 11px;
-      font-weight: 800;
-      color: #f3ede0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .gk-roster-sub {
-      font-size: 9.5px;
-      color: #9ab0c9;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .gk-roster-badge {
-      font-family: var(--gk-font-mono, monospace);
-      font-size: 8.5px;
-      font-weight: 900;
-      padding: 1px 4px;
-      border-radius: 3px;
-      flex-shrink: 0;
-    }
-    .gk-roster-badge.caught {
-      background: #194d32;
-      color: #9effc7;
-    }
-    .gk-roster-badge.pristine {
-      background: #4f3a11;
-      color: #ffe89e;
-    }
-    .gk-roster-badge.seen {
-      background: #473717;
-      color: #ffde8a;
-    }
-    .gk-roster-badge.missing {
-      background: #232f40;
-      color: #8fa4bd;
-    }
-    .gk-worldmap-inspector {
-      background: #17212e;
-      border: 2px solid #485b73;
-      border-radius: 8px;
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      overflow-y: auto;
-      min-height: 0;
-    }
-    .gk-dialog-box {
-      width: min(640px, 94vw);
-      padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      background: #1b2a3c !important;
-      border-style: solid !important;
-      border-width: 24px !important;
-      border-image: url('./assets/ui/tray_frame.webp') 52 / 24px stretch !important;
-      border-radius: 18px !important;
-      box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
-    }
-  `;
-  document.head.appendChild(style);
 }
 
 export class OverworldScene extends Phaser.Scene {
@@ -1536,7 +758,7 @@ export class OverworldScene extends Phaser.Scene {
         if (sealJustEarned) {
           const total = getEarnedSealCount(this.save);
           this.showToast(
-            `★ Earned the ${sealJustEarned.sealName}! (${total}/6 Gym Seals — check [M] World Map for newly unlocked routes!)`,
+            `★ Earned the ${sealJustEarned.sealName}! (${total}/${BIOME_ORDER.length} Gym Seals — check [M] World Map for newly unlocked routes!)`,
             5200
           );
         } else if (battleResult.outcome === 'lost') {
@@ -1557,6 +779,50 @@ export class OverworldScene extends Phaser.Scene {
         }
       };
 
+      const processCampaignMilestoneTraits = (onDone: () => void) => {
+        if (this.cleanedUp) return;
+        const targetMon = this.save.party.find((m) => getUnclaimedMilestoneTraitLevels(m).length > 0);
+        if (!targetMon) {
+          onDone();
+          return;
+        }
+        const milestoneLv = getUnclaimedMilestoneTraitLevels(targetMon)[0];
+        const ownedTraits = Array.from(
+          new Set(this.save.party.flatMap((m) => m.traitIds ?? []))
+        );
+        const choices = draftTraitChoices(this.save.party, ownedTraits, 3);
+        if (choices.length === 0) {
+          markMilestoneTraitClaimed(targetMon, milestoneLv);
+          void saveStore.save(this.save);
+          processCampaignMilestoneTraits(onDone);
+          return;
+        }
+        let rerollsLeft = 1;
+        this.activeOverlay = openTraitDraftOverlay({
+          targetMember: targetMon,
+          squad: this.save.party,
+          choices,
+          rerollsRemaining: rerollsLeft,
+          onReroll: () => {
+            rerollsLeft = Math.max(0, rerollsLeft - 1);
+            return {
+              choices: draftTraitChoices(this.save.party, ownedTraits, 3),
+              rerollsRemaining: rerollsLeft,
+            };
+          },
+          onSelect: (trait) => {
+            this.activeOverlay = null;
+            if (!targetMon.traitIds) targetMon.traitIds = [];
+            if (!targetMon.traitIds.includes(trait.id)) {
+              targetMon.traitIds.push(trait.id);
+            }
+            markMilestoneTraitClaimed(targetMon, milestoneLv);
+            void saveStore.save(this.save);
+            processCampaignMilestoneTraits(onDone);
+          },
+        });
+      };
+
       this.activeOverlay = openPostBattleSummary({
         result: battleResult,
         homeRowSealJustEarned,
@@ -1564,11 +830,13 @@ export class OverworldScene extends Phaser.Scene {
           this.activeOverlay = null;
           if (battleResult.evolutions && battleResult.evolutions.length > 0) {
             void playEvolutionSequence(battleResult.evolutions).then(() => {
-              if (!this.cleanedUp) finishPostBattle();
+              if (!this.cleanedUp) {
+                processCampaignMilestoneTraits(finishPostBattle);
+              }
             });
             return;
           }
-          finishPostBattle();
+          processCampaignMilestoneTraits(finishPostBattle);
         },
       });
     } else {
@@ -3221,12 +2489,12 @@ export class OverworldScene extends Phaser.Scene {
       24
     );
 
-    // Right Wall Lexidex & Reserve Box Console
+    // Right Wall Weak-Key Sparring, Party & Lexidex Console
     this.createPortalBeacon(
       DOJO_INTERIOR_POINTS.consoleInteract.x,
       DOJO_INTERIOR_POINTS.consoleInteract.y,
       0xf7b538,
-      '📖 PARTY, BOX & 360-LEXIDEX CONSOLE',
+      '⌨ SPARRING DRILL, PARTY & 560-LEXIDEX CONSOLE',
       24
     );
 
@@ -3500,8 +2768,8 @@ export class OverworldScene extends Phaser.Scene {
             <span class="gk-biome-dot" data-role="area-dot"></span>
             <span data-role="area-text">MEADOWVALE · HOME-ROW MEADOWS</span>
           </div>
-          <button class="gk-panel gk-seal-pill" data-action="open-map" title="Open 6-Region World Map (M)">
-            ★ SEALS: <span data-role="seal-count">0/6</span>
+          <button class="gk-panel gk-seal-pill" data-action="open-map" title="Open 10-Region World Map (M)">
+            ★ SEALS: <span data-role="seal-count">0/${BIOME_ORDER.length}</span>
           </button>
         </div>
         <button class="gk-panel gk-quest-pill" data-action="open-map" data-role="quest-pill" title="Current Story Objective (Press M for World Map)">
@@ -5271,7 +4539,31 @@ export class OverworldScene extends Phaser.Scene {
     }
 
     if (target.kind === 'dojo_console') {
-      this.openPauseMenu('party');
+      this.pressedKeys.clear();
+      this.clickPath = [];
+      this.setHudVisible(false);
+      soundManager.playSfx('ui_click');
+      this.activeOverlay = openDojoDrillModal({
+        save: this.save,
+        biomeId: this.currentBiome,
+        onOpenPartyBox: () => {
+          this.activeOverlay = null;
+          this.openPauseMenu('party');
+        },
+        onClose: (healedSquad) => {
+          this.activeOverlay = null;
+          this.setHudVisible(true);
+          this.refreshHud();
+          if (healedSquad) {
+            this.burstHealSparkles(this.playerX, this.playerY);
+            this.burstHealSparkles(this.followerX, this.followerY);
+            this.showToast(
+              '★ Sparring Mastery! Squad restored to 100% HP & all Ink Blot purified for free!',
+              3400
+            );
+          }
+        },
+      });
       return;
     }
 
@@ -5280,7 +4572,7 @@ export class OverworldScene extends Phaser.Scene {
       this.openDialogueModal({
         speaker: `${townRegion.townName} Typing Scroll`,
         subtitle: `Region ${townRegion.actNumber} Curriculum · ${townRegion.keyboardFocus}`,
-        body: `Focus on ${townRegion.keyboardFocus} across ${townRegion.routeLabel}. You currently hold ${earned}/6 Gym Seals. Walk each Wilderness Route to discover new towns, and press [M] anywhere to Fast Travel back to discovered towns!`,
+        body: `Focus on ${townRegion.keyboardFocus} across ${townRegion.routeLabel}. You currently hold ${earned}/${BIOME_ORDER.length} Gym Seals. Practice weak keys at the Dojo Sparring Console on the right wall for a free 100% squad heal, walk each Wilderness Route to discover new towns, and press [M] anywhere to Fast Travel!`,
         accentColor: townRegion.accentHex,
       });
     }
@@ -6093,7 +5385,12 @@ export class OverworldScene extends Phaser.Scene {
               this.currentMapId,
               contentRegistry.getBiomeSpawns(this.currentBiome),
               this.save,
-              visibleIds
+              visibleIds,
+              Math.random,
+              {
+                incenseActive: hasIncense,
+                resolveMonster: (id) => contentRegistry.getMonster(id),
+              }
             );
             if (pick) {
               this.tallGrassSteps = 0;
@@ -6362,7 +5659,7 @@ export class OverworldScene extends Phaser.Scene {
       );
       consider(dConsole, DOJO_INTERIOR_POINTS.consoleInteract.radius, {
         kind: 'dojo_console',
-        prompt: 'Open Party, Reserve Box & 120-Entry Lexidex Console',
+        prompt: 'Open Weak-Key Sparring Drill, Party & 560-Lexidex Console',
       });
 
       // Left Wall Typing Guide Stand

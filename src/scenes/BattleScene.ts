@@ -40,6 +40,7 @@ import {
   computeBattleNibsPayout,
   consumeCaptureOrb,
   ensureSaveEconomy,
+  getEquippedCharmModifiers,
   getOwnedBattleItems,
   getOwnedCaptureOrbs,
   getTotalBattleItems,
@@ -112,12 +113,17 @@ import {
   type BattleHudSquadMember,
   type ToastTone,
 } from '../ui/BattleHud';
+import { getFingerGuideForChar, normalizeKeyboardLayout } from '../combat/keyboardLayout';
+import {
+  createGrandVerseState,
+  matchesGrandVerseChar,
+  type GrandVerseState,
+} from '../combat/grandVerse';
+import { mountBattleActionPicker } from '../ui/BattleActionPickerModal';
 
 const STATUS_TICK_MS = 3500;
 const HIT_STOP_MS = 60;
 const CATCH_WORD = 'catch';
-const SWAP_WORD = 'swap';
-const ITEM_WORD = 'item';
 const BASE_CATCH_HP_THRESHOLD = 0.3;
 const STAGGER_CATCH_HP_THRESHOLD = 0.4;
 const POST_WORD_GRACE_MS = 120;
@@ -146,8 +152,6 @@ type LockTarget =
   | { kind: 'card'; slotIndex: 0 | 1 | 2 | 3 }
   | { kind: 'parry' }
   | { kind: 'catch' }
-  | { kind: 'swap' }
-  | { kind: 'item' }
   | null;
 
 interface BattleTempBuffs {
@@ -229,8 +233,6 @@ export class BattleScene extends Phaser.Scene {
   private catchTyped = '';
   private catchStartedAt: number | null = null;
   private catchTypoChars: string[] = [];
-  private swapTyped = '';
-  private itemTyped = '';
   private selectedOrbId = 'item_glyph_orb';
   private battlePickerOverlay: HTMLElement | null = null;
   private battlePickerMode: 'swap' | 'item' | null = null;
@@ -238,6 +240,12 @@ export class BattleScene extends Phaser.Scene {
   private lastCaughtMonster: PartyMonster | undefined = undefined;
   private lastCaughtPristine = false;
   private lastCaughtAddedTo: 'party' | 'box' | undefined = undefined;
+  private lastCaughtIsNewDiscovery = false;
+  private incenseActiveThisBattle = false;
+  private grandVerse: GrandVerseState | null = null;
+  private grandVerseTriggered = false;
+  private lastKeyProgressAtMs = 0;
+  private consecutiveCharTypos = 0;
 
   private lockTarget: LockTarget = null;
   private currentTypoChars: string[] = [];
@@ -519,12 +527,16 @@ export class BattleScene extends Phaser.Scene {
     this.catchTyped = '';
     this.catchStartedAt = null;
     this.catchTypoChars = [];
-    this.swapTyped = '';
-    this.itemTyped = '';
     this.closeBattleActionPicker();
     this.lastCaughtMonster = undefined;
     this.lastCaughtPristine = false;
     this.lastCaughtAddedTo = undefined;
+    this.lastCaughtIsNewDiscovery = false;
+    this.incenseActiveThisBattle = false;
+    this.grandVerse = null;
+    this.grandVerseTriggered = false;
+    this.lastKeyProgressAtMs = performance.now();
+    this.consecutiveCharTypos = 0;
     this.lockTarget = null;
     this.currentTypoChars = [];
     this.statusTickAccumMs = 0;
@@ -732,6 +744,8 @@ export class BattleScene extends Phaser.Scene {
       }
 
       this.phase = 'active';
+      this.lastKeyProgressAtMs = performance.now();
+      this.consecutiveCharTypos = 0;
       const leadEnemy = this.enemies[0];
       const introLabel = this.trainer
         ? `${this.trainer.title.toUpperCase()} ${this.trainer.name.toUpperCase()} SENT OUT ${leadEnemy.name.toUpperCase()}!`
@@ -894,6 +908,21 @@ export class BattleScene extends Phaser.Scene {
     );
   }
 
+  /**
+   * Option B Mode-Split Combat:
+   * - Roguelite Expeditions enable Aether Pool, Poise Shields / Stagger Break, and 4th Dual-Synergy Card.
+   * - Story Campaign keeps streamlined 3-card + Flow Gauge combat.
+   */
+  private isAetherModeEnabled(): boolean {
+    return this.isRogueliteBattle();
+  }
+
+  private getCharmMods() {
+    return this.isRogueliteBattle()
+      ? getEquippedCharmModifiers(undefined)
+      : getEquippedCharmModifiers(this.save?.economy?.equippedCharmId);
+  }
+
   private getActiveRelicIds(): string[] {
     return this.isRogueliteBattle() ? (this.save.activeRunSnapshot?.relicIds ?? []) : [];
   }
@@ -943,10 +972,14 @@ export class BattleScene extends Phaser.Scene {
     return [primary];
   }
 
-  private getCatchThresholdFor(_enemy: BattleEnemyState): number {
+  private getCatchThresholdFor(enemy: BattleEnemyState): number {
     const mods = this.getPassiveMods();
     const sanctuaryBonus = (this.save.sanctuaryUpgrades?.upg_prism_pouch ?? 0) * 0.05;
-    return clamp(BASE_CATCH_HP_THRESHOLD + mods.catchThresholdBonus + sanctuaryBonus, 0.25, 0.75);
+    const baseThreshold =
+      this.isAetherModeEnabled() && enemy.poise.isStaggered
+        ? STAGGER_CATCH_HP_THRESHOLD
+        : BASE_CATCH_HP_THRESHOLD;
+    return clamp(baseThreshold + mods.catchThresholdBonus + sanctuaryBonus, 0.25, 0.75);
   }
 
   private canEnemyBeCaught(enemy: BattleEnemyState | undefined): boolean {
@@ -1123,28 +1156,48 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private applyBattleStartEffects(): void {
-    // 1. Convert any Flow Spring / Sanctuary / Flow Tonic bonuses into starting Flow gauge!
+    const aetherOn = this.isAetherModeEnabled();
     let bonusFlow = 0;
-    const runBonus = this.isRogueliteBattle()
-      ? (this.save.activeRunSnapshot?.activeAetherBonus ?? {})
-      : {};
-    const runBonusTotal = Object.values(runBonus).reduce(
-      (sum, v) => sum + (typeof v === 'number' && v > 0 ? v : 0),
-      0
-    );
-    if (runBonusTotal > 0) bonusFlow += Math.min(60, runBonusTotal * 15);
 
-    const upgFlow = this.save.sanctuaryUpgrades?.upg_start_aether ?? 0;
-    if (upgFlow > 0) bonusFlow += upgFlow * 15;
+    if (aetherOn) {
+      // Roguelite Expedition: seed starting Aether from initialAether, Aether Spring bonus, Scribe Class, and Sanctuary Well!
+      this.aetherPool = cloneAetherPool(this.initPayload.initialAether ?? {});
+      const runBonus = this.save.activeRunSnapshot?.activeAetherBonus ?? {};
+      for (const [el, amt] of Object.entries(runBonus)) {
+        if (typeof amt === 'number' && amt > 0) {
+          this.aetherPool = addAether(this.aetherPool, el as AetherElement, amt);
+        }
+      }
+      const clsId = this.getActiveScribeClassId();
+      const cls = clsId ? contentRegistry.getScribeClass(clsId) : undefined;
+      if (cls?.startingAether) {
+        for (const [el, amt] of Object.entries(cls.startingAether)) {
+          if (typeof amt === 'number' && amt > 0) {
+            this.aetherPool = addAether(this.aetherPool, el as AetherElement, amt);
+          }
+        }
+      }
+      const upgWild = this.save.sanctuaryUpgrades?.upg_start_aether ?? 0;
+      if (upgWild > 0) {
+        this.aetherPool = addAether(this.aetherPool, 'Wild', upgWild);
+      }
+    } else {
+      // Story Campaign: convert Sanctuary Resonance Well + primed Flow Tonic into starting Flow, and track Glyph Incense!
+      const upgFlow = this.save.sanctuaryUpgrades?.upg_start_aether ?? 0;
+      if (upgFlow > 0) bonusFlow += upgFlow * 15;
 
-    // Consume primed Flow Tonic (+40% starting Flow) & decrement Glyph Incense encounters
-    const eco = ensureSaveEconomy(this.save);
-    if (eco.activeBuffs.aetherDraughtCharges > 0) {
-      bonusFlow += 40;
-      eco.activeBuffs.aetherDraughtCharges = Math.max(0, eco.activeBuffs.aetherDraughtCharges - 1);
-    }
-    if (eco.activeBuffs.glyphIncenseEncounters > 0) {
-      eco.activeBuffs.glyphIncenseEncounters = Math.max(0, eco.activeBuffs.glyphIncenseEncounters - 1);
+      const eco = ensureSaveEconomy(this.save);
+      if (eco.activeBuffs.aetherDraughtCharges > 0) {
+        bonusFlow += 40;
+        eco.activeBuffs.aetherDraughtCharges = Math.max(0, eco.activeBuffs.aetherDraughtCharges - 1);
+      }
+      if (eco.activeBuffs.glyphIncenseEncounters > 0) {
+        this.incenseActiveThisBattle = true;
+        eco.activeBuffs.glyphIncenseEncounters = Math.max(
+          0,
+          eco.activeBuffs.glyphIncenseEncounters - 1
+        );
+      }
     }
 
     if (bonusFlow > 0) {
@@ -1152,8 +1205,13 @@ export class BattleScene extends Phaser.Scene {
       this.updateFlowShimmer();
     }
 
-    // 2. Evaluate on_battle_start traits, relics, and active Scribe Class
+    // Evaluate on_battle_start traits, relics, and active Scribe Class
     const agg = evaluateTrigger('on_battle_start', this.getTraitContext(), {});
+    if (agg.startPoiseCrack > 0) {
+      for (const e of this.enemies) {
+        if (e.currentHp > 0) this.applyPoiseToEnemy(e, agg.startPoiseCrack, false, false);
+      }
+    }
     this.applyAggregateToBattle(agg, false);
   }
 
@@ -1560,8 +1618,6 @@ export class BattleScene extends Phaser.Scene {
     if (includeParry && this.parry?.active && this.parry.word[0]) {
       set.add(this.parry.word[0].toLowerCase());
     }
-    if (this.isSwapWordAvailable()) set.add(SWAP_WORD[0]);
-    if (this.isItemWordAvailable()) set.add(ITEM_WORD[0]);
     return set;
   }
 
@@ -1614,6 +1670,7 @@ export class BattleScene extends Phaser.Scene {
         weakKeys: this.save.stats.weakKeys,
         queuedWordProvider: (excl) => contentRegistry.consumeQueuedWord(excl),
         reserveCaptureKey: reserveCatch,
+        keyboardLayout: this.save.settings.keyboardLayout,
       });
     }
 
@@ -1667,20 +1724,86 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Activates or removes Card Slot 3 (4th move slot: Dual-Monster Synergy Card)
-   * whenever the shared Elemental Aether pool meets the squad Synergy requirements.
+   * Option B Mode-Split:
+   * - Story Campaign: keeps streamlined 3-card deck + Golden CATCH card.
+   * - Roguelite Expeditions: activates Card Slot 3 (4th move slot: Dual-Monster Synergy Card)
+   *   whenever the shared Elemental Aether pool meets the squad Synergy requirements.
    */
   private syncSynergyCard(): void {
-    // Aether-gated 4th Synergy card removed — keep clean 3-card combat deck + Golden CATCH card
-    this.synergyTitle = null;
-    this.synergyPartnerName = null;
-    if (this.cards[3]) {
-      if (this.lockTarget?.kind === 'card' && this.lockTarget.slotIndex === 3) {
-        this.lockTarget = null;
-        this.currentTypoChars = [];
+    if (!this.isAetherModeEnabled()) {
+      this.synergyTitle = null;
+      this.synergyPartnerName = null;
+      if (this.cards[3]) {
+        if (this.lockTarget?.kind === 'card' && this.lockTarget.slotIndex === 3) {
+          this.lockTarget = null;
+          this.currentTypoChars = [];
+        }
+        this.cards.splice(3, 1);
       }
-      this.cards.splice(3, 1);
+      return;
     }
+
+    const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
+    const partner = this.getLivingSupportPartner();
+    const leadMoves = contentRegistry.getMovesForMonster(lead.monster.monsterId, lead.monster.moves);
+    const passiveMods = this.getPassiveMods();
+    const syn = computeSynergyMoveForSquad(
+      leadDef,
+      partner?.def ?? null,
+      leadMoves,
+      passiveMods.synergyCostReduction
+    );
+
+    if (!canAffordAether(this.aetherPool, syn.cost)) {
+      if (this.cards[3] && !this.cards[3].locked) {
+        this.synergyTitle = null;
+        this.synergyPartnerName = null;
+        this.cards.splice(3, 1);
+      }
+      return;
+    }
+
+    this.synergyTitle = syn.title;
+    this.synergyPartnerName = syn.partnerName;
+    const badges = this.computeCardBadges(syn.move, undefined);
+
+    if (this.cards[3]) {
+      if (!this.cards[3].locked) {
+        this.cards[3].move = syn.move;
+        this.cards[3].synergyCost = syn.cost;
+        this.cards[3].synergyPartnerIndex = partner?.squadIndex;
+        this.cards[3].effectiveness = badges.effectiveness;
+        this.cards[3].estimatedPoiseDamage = badges.estimatedPoiseDamage;
+      }
+      return;
+    }
+
+    const word = this.wordPuller.pullWord({
+      packIds: this.getActivePackIds(),
+      bucket: 'synergy_combo',
+      activeFirstLetters: this.getActiveFirstLetters(3, true),
+      weakKeys: this.save.stats.weakKeys,
+      reserveCaptureKey: this.isCatchAvailable(),
+      keyboardLayout: this.save.settings.keyboardLayout,
+    });
+
+    this.cards[3] = {
+      slotIndex: 3,
+      move: syn.move,
+      word,
+      typed: '',
+      typos: 0,
+      startedAt: null,
+      locked: false,
+      fadeAlpha: 1.0,
+      isSynergy: true,
+      synergyPartnerIndex: partner?.squadIndex,
+      synergyCost: syn.cost,
+      synergyReady: true,
+      effectiveness: badges.effectiveness,
+      estimatedPoiseDamage: badges.estimatedPoiseDamage,
+    };
   }
 
   private clearCaptureKeyCollision(): void {
@@ -1752,6 +1875,18 @@ export class BattleScene extends Phaser.Scene {
           this.spawnFloatingText(slot.x, slot.y - 125, 'POISE RESTORED', '#d9c598');
         }
       }
+    }
+
+    // 1b. Active Scribe Master Multi-Word Grand Verse phase pauses normal ATB & parries while player types phrase
+    if (this.grandVerse && this.grandVerse.active) {
+      if (!this.grandVerse.cozyUncapped) {
+        this.grandVerse.remainingMs = Math.max(0, this.grandVerse.remainingMs - dt);
+        if (this.grandVerse.remainingMs <= 0) {
+          this.resolveGrandVerseExpired();
+          return;
+        }
+      }
+      return;
     }
 
     // 2. Active Parry countdown
@@ -1837,10 +1972,8 @@ export class BattleScene extends Phaser.Scene {
       contentRegistry.getMove(parryMoveId) ??
       contentRegistry.listMoves().find((m) => m.slot === 'Parry Prompt')!;
 
-    // Exclude ALL visible move cards (0..3), 'c' when catch available, 's'/'i' for swap/item, AND next expected char of any locked card
+    // Exclude ALL visible move cards (0..3), 'c' when catch available, AND next expected char of any locked card
     const extraExcluded: string[] = [];
-    if (this.isSwapWordAvailable()) extraExcluded.push(SWAP_WORD[0]);
-    if (this.isItemWordAvailable()) extraExcluded.push(ITEM_WORD[0]);
     if (this.lockTarget?.kind === 'card') {
       const lockedCard = this.cards[this.lockTarget.slotIndex];
       const nextChar = lockedCard?.word[lockedCard.typed.length];
@@ -1853,12 +1986,15 @@ export class BattleScene extends Phaser.Scene {
       reserveCaptureKey: this.isCatchAvailable(),
       extraExcludedFirstLetters: extraExcluded,
       weakKeys: this.save.stats.weakKeys,
+      keyboardLayout: this.save.settings.keyboardLayout,
     });
 
     const mods = this.getPassiveMods();
+    const charmMods = this.getCharmMods();
     const baseSec =
       computeParryWindowSec(word.length, this.getEffectiveWpm(), this.save.settings.tempoScale) +
-      mods.parryWindowBonusSec;
+      mods.parryWindowBonusSec +
+      charmMods.parryWindowBonusSec;
     const durationMs = Math.round(
       (this.save.settings.cozyMode ? Math.min(7.5, baseSec * 1.35) : Math.min(7.5, baseSec)) * 1000
     );
@@ -1994,10 +2130,6 @@ export class BattleScene extends Phaser.Scene {
           }
         } else if (this.lockTarget.kind === 'catch' && this.catchTyped.length === 1) {
           this.unlockCurrentTarget();
-        } else if (this.lockTarget.kind === 'swap' && this.swapTyped.length === 1) {
-          this.unlockCurrentTarget();
-        } else if (this.lockTarget.kind === 'item' && this.itemTyped.length === 1) {
-          this.unlockCurrentTarget();
         }
       }
       return;
@@ -2016,6 +2148,9 @@ export class BattleScene extends Phaser.Scene {
 
     if (key === ' ') {
       event.preventDefault();
+      if (this.phase === 'active' && this.grandVerse?.active) {
+        this.handleGrandVerseKey(' ');
+      }
       return;
     }
 
@@ -2044,20 +2179,24 @@ export class BattleScene extends Phaser.Scene {
       this.catchTyped = '';
       this.catchStartedAt = null;
       this.catchTypoChars = [];
-    } else if (this.lockTarget.kind === 'swap') {
-      this.swapTyped = '';
-    } else if (this.lockTarget.kind === 'item') {
-      this.itemTyped = '';
     } else if (this.lockTarget.kind === 'parry') {
       return; // Never accidentally abandon an in-progress Parry on Esc
     }
     this.lockTarget = null;
     this.currentTypoChars = [];
+    this.consecutiveCharTypos = 0;
+    this.lastKeyProgressAtMs = performance.now();
     soundManager.playSfx('ui_click', { gain: 0.45 });
     this.syncHud();
   }
 
   private handleActiveCombatKey(key: string): void {
+    // 0. Scribe Master Multi-Word Grand Verse intercepts active keys (including Spacebar)
+    if (this.grandVerse?.active) {
+      this.handleGrandVerseKey(key);
+      return;
+    }
+
     // 1. Unlocked state: lock unambiguously onto Parry, Catch, or Cards[0..3]
     if (!this.lockTarget) {
       if (this.parry?.active && matchesExpectedKey(key, this.parry.word[0])) {
@@ -2075,26 +2214,6 @@ export class BattleScene extends Phaser.Scene {
           this.catchTyped = '';
           this.catchStartedAt = performance.now();
           this.catchTypoChars = [];
-          this.advanceLockedKey(key);
-          return;
-        }
-      }
-
-      if (this.isSwapWordAvailable() && matchesExpectedKey(key, SWAP_WORD[0])) {
-        const collidesWithCard = this.cards.some((c) => matchesExpectedKey(key, c.word[0]));
-        if (!collidesWithCard) {
-          this.lockTarget = { kind: 'swap' };
-          this.swapTyped = '';
-          this.advanceLockedKey(key);
-          return;
-        }
-      }
-
-      if (this.isItemWordAvailable() && matchesExpectedKey(key, ITEM_WORD[0])) {
-        const collidesWithCard = this.cards.some((c) => matchesExpectedKey(key, c.word[0]));
-        if (!collidesWithCard) {
-          this.lockTarget = { kind: 'item' };
-          this.itemTyped = '';
           this.advanceLockedKey(key);
           return;
         }
@@ -2119,6 +2238,7 @@ export class BattleScene extends Phaser.Scene {
       this.totalKeystrokes += 1;
       this.totalTypos += 1;
       this.keystrokeCombo = 0;
+      this.consecutiveCharTypos += 1;
       soundManager.playTypoThud();
       this.syncHud();
       return;
@@ -2127,10 +2247,7 @@ export class BattleScene extends Phaser.Scene {
     // 2. Parallel Parry Interrupt: pressing parry.word[0] even while mid-word on an attack card
     // or catch IMMEDIATELY switches lock-on to Parry cleanly resetting the attack buffer!
     if (
-      (this.lockTarget.kind === 'card' ||
-        this.lockTarget.kind === 'catch' ||
-        this.lockTarget.kind === 'swap' ||
-        this.lockTarget.kind === 'item') &&
+      (this.lockTarget.kind === 'card' || this.lockTarget.kind === 'catch') &&
       this.parry?.active &&
       this.parry.typed.length === 0 &&
       matchesExpectedKey(key, this.parry.word[0])
@@ -2144,14 +2261,10 @@ export class BattleScene extends Phaser.Scene {
           activeCard.startedAt = null;
           activeCard.fadeAlpha = 1.0;
         }
-      } else if (this.lockTarget.kind === 'catch') {
+      } else {
         this.catchTyped = '';
         this.catchStartedAt = null;
         this.catchTypoChars = [];
-      } else if (this.lockTarget.kind === 'swap') {
-        this.swapTyped = '';
-      } else {
-        this.itemTyped = '';
       }
       this.lockTarget = { kind: 'parry' };
       this.parry.startedAt = performance.now();
@@ -2177,6 +2290,8 @@ export class BattleScene extends Phaser.Scene {
       if (matchesExpectedKey(key, expected)) {
         parry.typed += expected;
         this.keystrokeCombo += 1;
+        this.consecutiveCharTypos = 0;
+        this.lastKeyProgressAtMs = performance.now();
         soundManager.playKeyThock(this.keystrokeCombo);
         soundManager.playPentatonicKeystroke(
           parry.typed.length - 1,
@@ -2192,6 +2307,7 @@ export class BattleScene extends Phaser.Scene {
         parry.typos += 1;
         this.totalTypos += 1;
         this.keystrokeCombo = 0;
+        this.consecutiveCharTypos += 1;
         this.currentTypoChars.push(expected.toLowerCase());
         soundManager.playTypoThud();
         this.hud?.triggerParryShake();
@@ -2212,6 +2328,8 @@ export class BattleScene extends Phaser.Scene {
       if (matchesExpectedKey(key, expected)) {
         this.catchTyped += expected;
         this.keystrokeCombo += 1;
+        this.consecutiveCharTypos = 0;
+        this.lastKeyProgressAtMs = performance.now();
         soundManager.playKeyThock(this.keystrokeCombo);
         soundManager.playPentatonicKeystroke(
           this.catchTyped.length - 1,
@@ -2231,69 +2349,10 @@ export class BattleScene extends Phaser.Scene {
       } else {
         this.totalTypos += 1;
         this.keystrokeCombo = 0;
+        this.consecutiveCharTypos += 1;
         this.catchTypoChars.push(expected.toLowerCase());
         soundManager.playTypoThud();
         this.hud?.triggerCatchShake();
-      }
-      this.syncHud();
-      return;
-    }
-
-    if (this.lockTarget.kind === 'swap') {
-      if (!this.isSwapWordAvailable()) {
-        this.lockTarget = null;
-        this.swapTyped = '';
-        this.syncHud();
-        return;
-      }
-      const expected = SWAP_WORD[this.swapTyped.length];
-      this.totalKeystrokes += 1;
-      if (matchesExpectedKey(key, expected)) {
-        this.swapTyped += expected;
-        this.keystrokeCombo += 1;
-        soundManager.playKeyThock(this.keystrokeCombo);
-        if (this.swapTyped.length >= SWAP_WORD.length) {
-          this.swapTyped = '';
-          this.lockTarget = null;
-          this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
-          this.triggerSwapCommand();
-          return;
-        }
-      } else {
-        this.totalTypos += 1;
-        this.keystrokeCombo = 0;
-        soundManager.playTypoThud();
-        this.hud?.triggerSwapShake();
-      }
-      this.syncHud();
-      return;
-    }
-
-    if (this.lockTarget.kind === 'item') {
-      if (!this.isItemWordAvailable()) {
-        this.lockTarget = null;
-        this.itemTyped = '';
-        this.syncHud();
-        return;
-      }
-      const expected = ITEM_WORD[this.itemTyped.length];
-      this.totalKeystrokes += 1;
-      if (matchesExpectedKey(key, expected)) {
-        this.itemTyped += expected;
-        this.keystrokeCombo += 1;
-        soundManager.playKeyThock(this.keystrokeCombo);
-        if (this.itemTyped.length >= ITEM_WORD.length) {
-          this.itemTyped = '';
-          this.lockTarget = null;
-          this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
-          this.openBattleActionPicker('item');
-          return;
-        }
-      } else {
-        this.totalTypos += 1;
-        this.keystrokeCombo = 0;
-        soundManager.playTypoThud();
-        this.hud?.triggerItemShake();
       }
       this.syncHud();
       return;
@@ -2312,6 +2371,8 @@ export class BattleScene extends Phaser.Scene {
     if (matchesExpectedKey(key, expected)) {
       card.typed += expected;
       this.keystrokeCombo += 1;
+      this.consecutiveCharTypos = 0;
+      this.lastKeyProgressAtMs = performance.now();
       soundManager.playKeyThock(this.keystrokeCombo);
       soundManager.playPentatonicKeystroke(
         card.typed.length - 1,
@@ -2347,6 +2408,7 @@ export class BattleScene extends Phaser.Scene {
         card.typos += 1;
         this.totalTypos += 1;
         this.keystrokeCombo = 0;
+        this.consecutiveCharTypos += 1;
         this.currentTypoChars.push(expected.toLowerCase());
       }
       soundManager.playTypoThud();
@@ -2542,6 +2604,7 @@ export class BattleScene extends Phaser.Scene {
     const lexidexRatio =
       saveStore.getCaughtCount(this.save) / Math.max(16, contentRegistry.listMonsters().length);
 
+    const charmMods = this.getCharmMods();
     const dmgResult = calculateTypingDamage({
       level: lead.monster.level,
       move: moveWithSticker,
@@ -2563,7 +2626,7 @@ export class BattleScene extends Phaser.Scene {
       forceMaxSpeedMult: forceMaxSpeed,
       critBonus,
       speedMultMin: passiveMods.speedMultMin,
-      speedMultMax: passiveMods.speedMultMax,
+      speedMultMax: passiveMods.speedMultMax + charmMods.speedMultCapBonus,
     });
 
     // Consume offensive single-use buffs
@@ -2579,10 +2642,15 @@ export class BattleScene extends Phaser.Scene {
       this.flow = clamp(wordAgg.flowCritRefund, 0, 100);
       soundManager.playSfx('flow_crit', { gain: 0.95 });
       if (move.flowGain > 0) {
-        this.flow = clamp(this.flow + Math.round(move.flowGain * 100), 0, 100);
+        this.flow = clamp(
+          this.flow + Math.round(move.flowGain * 100) + charmMods.flowBonusPerCast,
+          0,
+          100
+        );
       }
     } else {
-      let flowDelta = Math.round(move.flowGain * 100) + stickerEval.flowBonus;
+      let flowDelta =
+        Math.round(move.flowGain * 100) + stickerEval.flowBonus + charmMods.flowBonusPerCast;
       if (move.flags.includes('clean_bonus_flow') && typos === 0) flowDelta += 10;
       if (move.flags.includes('flow_surge_40')) flowDelta = Math.max(flowDelta, 40);
       this.flow = clamp(this.flow + flowDelta, 0, 100);
@@ -2884,24 +2952,260 @@ export class BattleScene extends Phaser.Scene {
     ) {
       this.cinematic?.triggerAceCutInIfNeeded(true);
     }
+
+    // P2.A3 Scribe Master Boss Grand Verse Clash (once per Boss fight at <= 50% HP)
+    if (
+      enemy.isBoss &&
+      !this.grandVerseTriggered &&
+      enemy.currentHp > 0 &&
+      enemy.currentHp <= Math.ceil(enemy.maxHp * 0.5)
+    ) {
+      this.startGrandVerseClash(enemy);
+    }
+  }
+
+  private startGrandVerseClash(boss: BattleEnemyState): void {
+    this.grandVerseTriggered = true;
+    if (this.parry?.active) {
+      this.parry = null;
+      this.safeAudioHook('setBattleDucking', false);
+    }
+    if (this.lockTarget) {
+      this.unlockCurrentTarget();
+    }
+    this.grandVerse = createGrandVerseState({
+      biomeId: this.biomeId,
+      bossSlotIndex: boss.slotIndex,
+      bossName: this.trainer?.name ?? boss.name,
+      rollingWpm: this.getEffectiveWpm(),
+      tempoScale: this.save.settings.tempoScale,
+      cozyMode: this.save.settings.cozyMode,
+      nowMs: performance.now(),
+    });
+    this.currentTypoChars = [];
+    this.consecutiveCharTypos = 0;
+    this.lastKeyProgressAtMs = performance.now();
+    soundManager.playParryTelegraph();
+    this.hud?.showToast(
+      `✦ GRAND VERSE CLASH! TYPE FULL PHRASE WITH [SPACE] TO SHATTER ${boss.name.toUpperCase()}! ✦`,
+      'gold',
+      2200
+    );
+    this.syncHud();
+  }
+
+  private handleGrandVerseKey(key: string): void {
+    const gv = this.grandVerse;
+    if (!gv || !gv.active) return;
+    const expected = gv.phrase[gv.typed.length];
+    if (!expected) return;
+
+    this.totalKeystrokes += 1;
+    if (matchesGrandVerseChar(key, expected)) {
+      gv.typed += expected;
+      this.keystrokeCombo += 1;
+      this.consecutiveCharTypos = 0;
+      this.lastKeyProgressAtMs = performance.now();
+      soundManager.playKeyThock(this.keystrokeCombo);
+      if (gv.typed.length >= gv.phrase.length) {
+        this.resolveGrandVerseSuccess();
+        return;
+      }
+    } else {
+      gv.typos += 1;
+      this.totalTypos += 1;
+      this.keystrokeCombo = 0;
+      this.consecutiveCharTypos += 1;
+      if (expected !== ' ') {
+        this.currentTypoChars.push(expected.toLowerCase());
+      }
+      soundManager.playTypoThud();
+      this.hud?.triggerParryShake();
+    }
+    this.syncHud();
+  }
+
+  private resolveGrandVerseSuccess(): void {
+    const gv = this.grandVerse;
+    if (!gv) return;
+    const boss = this.enemies[gv.bossSlotIndex] ?? this.getTargetEnemy();
+    const leadSlot = this.squadSlots[0] ?? { x: 390, y: 515 };
+    const elapsedMs = Math.max(400, performance.now() - gv.startedAt);
+    const burstDmg = Math.max(8, Math.round((boss?.maxHp ?? 60) * 0.18));
+
+    this.recordCompletedWord(gv.phrase, elapsedMs, [...this.currentTypoChars], {
+      moveName: 'GRAND VERSE',
+      element: 'Universal',
+      damage: burstDmg,
+      isCrit: true,
+    });
+
+    this.grandVerse = null;
+    this.currentTypoChars = [];
+    this.consecutiveCharTypos = 0;
+    this.lastKeyProgressAtMs = performance.now();
+    this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
+
+    this.flow = 100;
+    this.updateFlowShimmer();
+    soundManager.playSfx('flow_crit', { gain: 1.0 });
+
+    if (boss && boss.currentHp > 0) {
+      boss.attackChargeMs = 0;
+      boss.stunMs = Math.max(boss.stunMs, 2500);
+      this.dealDamageToEnemy(boss, burstDmg, 'Universal', true, 'super', false);
+      if (boss.currentHp > 0 && this.isAetherModeEnabled()) {
+        this.applyPoiseToEnemy(boss, 2, true, true);
+        this.grantAether('Wild', 2, leadSlot.x, leadSlot.y - 84);
+      }
+    }
+
+    this.hud?.showToast(
+      '✦ GRAND VERSE COMPLETE! BOSS STANCE SHATTERED + 100% FLOW! ✦',
+      'gold',
+      2200
+    );
+    this.syncSynergyCard();
+    if (this.checkAndHandleEnemyDefeats()) return;
+    this.syncHud();
+  }
+
+  private resolveGrandVerseExpired(): void {
+    this.grandVerse = null;
+    this.currentTypoChars = [];
+    this.consecutiveCharTypos = 0;
+    this.lastKeyProgressAtMs = performance.now();
+    soundManager.playParryMiss();
+    this.hud?.showToast('GRAND VERSE FADED — RESUME COMBAT!', 'crimson', 1450);
+    this.syncHud();
   }
 
   private applyPoiseToEnemy(
-    _enemy: BattleEnemyState,
-    _baseAmount: number,
-    _isSuperEffective: boolean,
-    _cleanHeavyBurst: boolean
+    enemy: BattleEnemyState,
+    baseAmount: number,
+    isSuperEffective: boolean,
+    cleanHeavyBurst: boolean
   ): void {
-    // Poise & Stagger mechanic removed for clean elemental typing combat
+    if (enemy.currentHp <= 0) return;
+
+    // Option B Mode-Split: Story Campaign keeps streamlined Flow combat (bonus trait poise nudges enemy ATB bar)
+    if (!this.isAetherModeEnabled()) {
+      if (baseAmount > 1) {
+        enemy.attackChargeMs = Math.max(0, enemy.attackChargeMs - 250);
+      }
+      return;
+    }
+
+    if (enemy.poise.isStaggered) return;
+    const res = applyPoiseDamage(
+      enemy.poise,
+      baseAmount,
+      isSuperEffective,
+      cleanHeavyBurst,
+      DEFAULT_STAGGER_DURATION_SEC
+    );
+    enemy.poise = res.poise;
+    if (res.cracked <= 0) return;
+
+    const slot = this.enemySlots[enemy.slotIndex] ?? this.enemySlots[0];
+    const crackAgg = evaluateTrigger('on_poise_crack', this.getTraitContext(), {
+      targetStatuses: enemy.statuses.map((s) => s.type),
+    });
+    if (crackAgg.bonusDamage > 0 && enemy.currentHp > 0) {
+      this.dealDamageToEnemy(enemy, crackAgg.bonusDamage, 'Neutral', false, 'neutral', false);
+    }
+    this.applyAggregateToBattle(crackAgg, true);
+
+    if (res.triggeredStagger) {
+      this.staggersTriggered += 1;
+      this.save.stats.staggersTriggered = (this.save.stats.staggersTriggered ?? 0) + 1;
+      enemy.attackChargeMs = 0;
+
+      if (this.parry?.active && this.parry.attackerIndex === enemy.slotIndex) {
+        this.parry = null;
+        if (this.lockTarget?.kind === 'parry') this.lockTarget = null;
+        this.safeAudioHook('setBattleDucking', false);
+      }
+
+      this.playStaggerBreakSfx();
+      const staggerStop = applyTieredCameraJuice(
+        this,
+        'stagger',
+        this.save.settings.screenShake ?? 'subtle',
+        1
+      );
+      this.hitStopMs = Math.max(this.hitStopMs, staggerStop);
+      this.spawnElementParticles(slot.x, slot.y - 82, 'Wild', 22);
+      this.spawnFloatingText(slot.x, slot.y - 146, '⚡ STAGGER BREAK! 1.5× DMG!', '#ffe052', 1.28);
+
+      emitMilestone('stagger_break', {
+        enemyId: enemy.monsterId,
+        enemyName: enemy.name,
+        actIndex: this.initPayload.actIndex ?? 1,
+      });
+
+      const stagAgg = evaluateTrigger('on_stagger_break', this.getTraitContext(), {
+        targetStatuses: enemy.statuses.map((s) => s.type),
+      });
+      if (stagAgg.extendStaggerSec > 0) {
+        enemy.poise.staggerRemainingSec += stagAgg.extendStaggerSec;
+      }
+      if (
+        stagAgg.staggerBurnBurstRatio > 0 &&
+        this.hasStatus(enemy.statuses, 'Burn') &&
+        enemy.currentHp > 0
+      ) {
+        const burstDmg = Math.max(5, Math.round(enemy.maxHp * stagAgg.staggerBurnBurstRatio));
+        this.dealDamageToEnemy(enemy, burstDmg, 'Ember', true, 'super', false);
+        this.spawnFloatingText(slot.x, slot.y - 168, `IGNITE DETONATE -${burstDmg}!`, '#ff964f', 1.15);
+      }
+      this.applyAggregateToBattle(stagAgg, true);
+    }
   }
 
   private grantAether(
-    _element: AetherElement,
-    _amount: number,
-    _fromX?: number,
-    _fromY?: number
+    element: AetherElement,
+    amount: number,
+    fromX?: number,
+    fromY?: number
   ): void {
-    // Aether mechanic removed for clean elemental typing combat
+    const safeAmt = Math.floor(amount);
+    if (safeAmt <= 0) return;
+
+    // Option B Mode-Split: in Story Campaign, convert trait-granted Aether into +5% Flow per pip
+    if (!this.isAetherModeEnabled()) {
+      const wasFull = this.flow >= 100;
+      this.flow = clamp(this.flow + safeAmt * 5, 0, 100);
+      if (!wasFull && this.flow >= 100) soundManager.playSfx('flow_ready');
+      this.updateFlowShimmer();
+      return;
+    }
+
+    const beforeTotal = this.aetherGainTotals[element] ?? 0;
+    const afterTotal = beforeTotal + safeAmt;
+    this.aetherGainTotals[element] = afterTotal;
+    this.aetherPool = addAether(this.aetherPool, element, safeAmt);
+
+    if (fromX !== undefined && fromY !== undefined) {
+      this.spawnAetherOrb(fromX, fromY, element);
+    }
+    soundManager.playSfx('aether_pip', { rate: element === 'Wild' ? 1.15 : 1.0, gain: 0.72 });
+
+    const gainAgg = evaluateTrigger('on_aether_gain', this.getTraitContext(), {
+      aetherElement: element,
+      aetherGainedAmount: safeAmt,
+      aetherGainedTotalBefore: beforeTotal,
+      aetherGainedTotalAfter: afterTotal,
+    });
+    if (gainAgg.flowBonus > 0) {
+      const wasFull = this.flow >= 100;
+      this.flow = clamp(this.flow + gainAgg.flowBonus, 0, 100);
+      if (!wasFull && this.flow >= 100) soundManager.playSfx('flow_ready');
+      this.updateFlowShimmer();
+    }
+    if (gainAgg.aoeDamage > 0) {
+      this.dealAoeDamageToEnemies(gainAgg.aoeDamage, 'Tide');
+    }
   }
 
   private applyAggregateToBattle(
@@ -3824,147 +4128,20 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    const host = document.getElementById('hud-overlay-root') ?? document.body;
-    const backdrop = document.createElement('div');
-    backdrop.style.cssText =
-      'position:absolute;inset:0;z-index:75;background:rgba(9,14,21,0.72);display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto;';
-
-    const renderPicker = () => {
-      if (mode === 'swap') {
-        const cardsHtml = this.squad
-          .map((m, idx) => {
-            const isLead = idx === this.activeSquadIndex;
-            const fainted = m.monster.currentHp <= 0;
-            const disabled = isLead || fainted;
-            const iconPath = `./assets/icons/${encodeURIComponent(m.monster.monsterId)}.webp`;
-            return `
-              <button
-                type="button"
-                data-pick-swap="${idx}"
-                ${disabled ? 'disabled' : ''}
-                style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;text-align:left;cursor:${disabled ? 'not-allowed' : 'pointer'};opacity:${disabled ? '0.52' : '1'};border:2px solid ${isLead ? '#ffd754' : fainted ? '#a64d4d' : '#5880a8'};background:${isLead ? '#2b2a19' : '#172332'};color:#f5efe0;"
-              >
-                <span style="font-family:monospace;font-size:13px;font-weight:900;padding:2px 7px;border-radius:4px;background:#0f1722;border:1px solid #4e6580;color:#ffe699;">${idx + 1}</span>
-                <img src="${iconPath}" alt="" style="width:40px;height:40px;image-rendering:pixelated;object-fit:contain;" onerror="this.style.display='none';" />
-                <div style="flex:1;min-width:0;">
-                  <div style="font-size:14px;font-weight:800;">${m.name} <span style="font-size:11px;color:#9fb6cf;">Lv.${m.monster.level} · ${m.element}</span></div>
-                  <div style="font-family:monospace;font-size:11.5px;color:${fainted ? '#ff8f8f' : '#8ef2b4'};">
-                    ${fainted ? 'FAINTED (0 HP) — Needs Revive' : `HP ${m.monster.currentHp} / ${m.monster.maxHp}`}
-                  </div>
-                </div>
-                <span style="font-size:11px;font-weight:900;color:${isLead ? '#ffd754' : '#7ae8ff'};">${isLead ? 'ACTIVE' : fainted ? 'KO' : 'SWAP IN →'}</span>
-              </button>
-            `;
-          })
-          .join('');
-        backdrop.innerHTML = `
-          <div class="gk-panel" style="width:min(520px,94vw);padding:16px 18px;background:#192636;border:3px solid #d4a657;border-radius:12px;display:flex;flex-direction:column;gap:10px;color:#f5efe0;box-shadow:0 18px 42px rgba(0,0,0,0.75);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div style="font-size:16px;font-weight:900;letter-spacing:0.06em;color:#ffe494;">⇄ SWAP ACTIVE GLYPHKIN</div>
-              <button type="button" class="gk-btn gk-btn-sm" data-pick-close>[ESC] CANCEL</button>
-            </div>
-            <div style="font-size:11.5px;color:#a7bdd4;">Press [1–3] or click a conscious squad ally to swap in immediately. (Combat paused)</div>
-            <div style="display:flex;flex-direction:column;gap:8px;">${cardsHtml}</div>
-          </div>
-        `;
-      } else {
-        const items = getOwnedBattleItems(this.save);
-        const targetStripHtml = this.squad
-          .map((m, idx) => {
-            const sel = idx === this.battlePickerSelectedTargetIdx;
-            const fainted = m.monster.currentHp <= 0;
-            return `
-              <button
-                type="button"
-                data-pick-target="${idx}"
-                style="flex:1;padding:6px 8px;border-radius:6px;cursor:pointer;border:2px solid ${sel ? '#38e88c' : fainted ? '#c75b5b' : '#445a75'};background:${sel ? '#183d2c' : '#131d29'};color:#f5efe0;text-align:left;"
-              >
-                <div style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${idx === this.activeSquadIndex ? '★ ' : ''}${m.name}</div>
-                <div style="font-family:monospace;font-size:10.5px;color:${fainted ? '#ff9696' : '#8ef2b4'};">
-                  ${fainted ? 'FAINTED (0 HP)' : `HP ${m.monster.currentHp}/${m.monster.maxHp}`}
-                </div>
-              </button>
-            `;
-          })
-          .join('');
-        const itemRowsHtml =
-          items.length > 0
-            ? items
-                .map(
-                  ({ item, qty }, i) => `
-                  <button
-                    type="button"
-                    data-pick-item="${item.id}"
-                    style="display:flex;align-items:center;gap:10px;padding:8px 11px;border-radius:7px;cursor:pointer;border:2px solid #445a75;background:#172332;color:#f5efe0;text-align:left;"
-                  >
-                    <span style="font-family:monospace;font-size:11.5px;font-weight:900;padding:2px 6px;border-radius:4px;background:#0f1722;border:1px solid #4e6580;color:#ffe699;">${i + 1}</span>
-                    <span style="font-size:20px;">${item.icon}</span>
-                    <div style="flex:1;min-width:0;">
-                      <div style="font-size:13px;font-weight:800;">${item.name} <span style="font-family:monospace;color:#ffd754;">×${qty}</span></div>
-                      <div style="font-size:10.5px;color:#a7bdd4;">${item.tagline}</div>
-                    </div>
-                    <span style="font-size:11px;font-weight:900;color:#7effb2;">USE →</span>
-                  </button>
-                `
-                )
-                .join('')
-            : '<div style="padding:14px;text-align:center;color:#9eb3ca;font-size:12px;">No battle items left!</div>';
-
-        backdrop.innerHTML = `
-          <div class="gk-panel" style="width:min(560px,95vw);padding:16px 18px;background:#192636;border:3px solid #59c987;border-radius:12px;display:flex;flex-direction:column;gap:10px;color:#f5efe0;box-shadow:0 18px 42px rgba(0,0,0,0.75);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div style="font-size:16px;font-weight:900;letter-spacing:0.06em;color:#9effc7;">🎒 BATTLE SATCHEL — USE ITEM</div>
-              <button type="button" class="gk-btn gk-btn-sm" data-pick-close>[ESC] CANCEL</button>
-            </div>
-            <div style="font-size:11px;font-weight:800;color:#ffe494;text-transform:uppercase;letter-spacing:0.06em;">1. Choose Target Ally ([TAB] cycles):</div>
-            <div style="display:flex;gap:7px;">${targetStripHtml}</div>
-            <div style="font-size:11px;font-weight:800;color:#ffe494;text-transform:uppercase;letter-spacing:0.06em;">2. Pick Potion / Revive (or press 1–${Math.min(9, items.length)}):</div>
-            <div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;">${itemRowsHtml}</div>
-          </div>
-        `;
-      }
-
-      backdrop.querySelector('[data-pick-close]')?.addEventListener('click', () => {
-        this.closeBattleActionPicker();
-        soundManager.playSfx('ui_click', { gain: 0.55 });
-      });
-      backdrop.querySelectorAll<HTMLButtonElement>('[data-pick-swap]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.dataset.pickSwap);
-          if (Number.isFinite(idx) && this.squad[idx]) {
-            this.closeBattleActionPicker();
-            this.trySwapToPartyIndex(this.squad[idx].partyIndex);
-          }
-        });
-      });
-      backdrop.querySelectorAll<HTMLButtonElement>('[data-pick-target]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.dataset.pickTarget);
-          if (Number.isFinite(idx) && idx >= 0 && idx < this.squad.length) {
-            this.battlePickerSelectedTargetIdx = idx;
-            soundManager.playSfx('ui_click', { gain: 0.6 });
-            renderPicker();
-          }
-        });
-      });
-      backdrop.querySelectorAll<HTMLButtonElement>('[data-pick-item]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.pickItem;
-          if (id) this.applyBattleSatchelItem(id);
-        });
-      });
-    };
-
-    backdrop.addEventListener('pointerdown', (e) => {
-      if (e.target === backdrop) {
-        this.closeBattleActionPicker();
-      }
+    const mounted = mountBattleActionPicker({
+      mode,
+      squad: this.squad,
+      activeSquadIndex: this.activeSquadIndex,
+      selectedTargetIdx: this.battlePickerSelectedTargetIdx,
+      save: this.save,
+      onSelectTarget: (targetIdx) => {
+        this.battlePickerSelectedTargetIdx = targetIdx;
+      },
+      onSwapToPartyIndex: (partyIndex) => this.trySwapToPartyIndex(partyIndex),
+      onApplyItem: (itemId) => this.applyBattleSatchelItem(itemId),
+      onClose: () => this.closeBattleActionPicker(),
     });
-
-    renderPicker();
-    host.appendChild(backdrop);
-    this.battlePickerOverlay = backdrop;
-    soundManager.playSfx('ui_click', { gain: 0.7 });
+    this.battlePickerOverlay = mounted.element;
   }
 
   private swapToNextPartyMonster(): void {
@@ -4181,6 +4358,7 @@ export class BattleScene extends Phaser.Scene {
     const words = this.wordPuller.pullCaptureChant({
       packIds: this.getActivePackIds(),
       weakKeys: this.save.stats.weakKeys,
+      keyboardLayout: this.save.settings.keyboardLayout,
     });
 
     const totalChars = words[0].length + words[1].length + words[2].length;
@@ -4284,6 +4462,8 @@ export class BattleScene extends Phaser.Scene {
     if (matchesExpectedKey(key, expected)) {
       cap.typed += expected;
       this.keystrokeCombo += 1;
+      this.consecutiveCharTypos = 0;
+      this.lastKeyProgressAtMs = performance.now();
       soundManager.playKeyThock(this.keystrokeCombo);
 
       if (cap.typed.length >= activeWord.length) {
@@ -4329,6 +4509,7 @@ export class BattleScene extends Phaser.Scene {
       cap.currentWordTypos += 1;
       this.totalTypos += 1;
       this.keystrokeCombo = 0;
+      this.consecutiveCharTypos += 1;
       this.currentTypoChars.push(expected.toLowerCase());
       cap.shakeMs = 260;
 
@@ -4365,7 +4546,7 @@ export class BattleScene extends Phaser.Scene {
     const pristineBond = rollPerfectCatchShiny(
       isPerfectCatch,
       Math.random,
-      cap?.orbShinyBonusPct ?? 0
+      (cap?.orbShinyBonusPct ?? 0) + (this.incenseActiveThisBattle ? 0.12 : 0)
     );
     if (cap) cap.active = false;
     this.capture = null;
@@ -4448,6 +4629,7 @@ export class BattleScene extends Phaser.Scene {
     this.lastCaughtMonster = caughtMonster;
     this.lastCaughtPristine = pristineBond;
     this.lastCaughtAddedTo = effectiveAddedTo;
+    this.lastCaughtIsNewDiscovery = isNewDiscovery;
 
     emitMilestone('monster_caught', {
       monsterId: targetDef.id,
@@ -4581,11 +4763,20 @@ export class BattleScene extends Phaser.Scene {
     const hasAlpha = this.enemies.some((e) => e.isAlpha);
     const passiveMods = this.getPassiveMods();
 
-    // XP & Evolution across entire participating squad
+    // XP & Evolution across entire participating squad (with Wayfinder Compass Quill +20% wild XP buff)
+    const isRoguelite = this.isRogueliteBattle();
+    const ecoReward = ensureSaveEconomy(this.save);
     const packXpScale = 1 + (this.enemies.length - 1) * 0.35;
-    const xpReward = Math.round(
+    let xpReward = Math.round(
       computeBattleXpReward(primaryEnemy.level, hasBoss, outcome === 'caught') * packXpScale
     );
+    if (!isRoguelite && !this.trainer && !hasBoss && (ecoReward.activeBuffs.compassQuillCharges ?? 0) > 0) {
+      xpReward = Math.round(xpReward * 1.2);
+      ecoReward.activeBuffs.compassQuillCharges = Math.max(
+        0,
+        ecoReward.activeBuffs.compassQuillCharges - 1
+      );
+    }
     const lead = this.getLeadMember();
     const leadDef = this.getLeadMonsterDef();
     const leadLevelBefore = lead.monster.level;
@@ -4683,8 +4874,7 @@ export class BattleScene extends Phaser.Scene {
     const inkShardsGained = hasBoss ? 25 : hasAlpha ? 12 : 4;
     this.save.inkShards = (this.save.inkShards ?? 0) + inkShardsGained;
 
-    // Copper Nibs Standalone Campaign Faucet (with +25% Clean-Cadence Typing Bonus & Lexidex Stipends)
-    const ecoReward = ensureSaveEconomy(this.save);
+    // Copper Nibs Standalone Campaign Faucet (with +25% Clean-Cadence Typing Bonus & first-time Lexidex Stipend)
     const actIndex = BIOME_METADATA[this.biomeId]?.actIndex ?? 1;
     const nibsBreakdown = computeBattleNibsPayout({
       enemyLevel: primaryEnemy.level,
@@ -4694,7 +4884,7 @@ export class BattleScene extends Phaser.Scene {
       isAlpha: hasAlpha,
       accuracyPct,
       maxCleanStreak: this.maxCleanStreak,
-      newSpeciesCaught: outcome === 'caught',
+      newSpeciesCaught: outcome === 'caught' && this.lastCaughtIsNewDiscovery,
       pristineBond,
       equippedCharmId: ecoReward.equippedCharmId,
     });
@@ -4724,7 +4914,6 @@ export class BattleScene extends Phaser.Scene {
 
     // Post-battle healing rules: on default difficulty (autoHealAfterBattle = false),
     // monsters do NOT auto-heal or auto-revive — Potions & Revives are required!
-    const isRoguelite = this.isRogueliteBattle();
     const autoHealOn = Boolean(
       this.save.settings.autoHealAfterBattle || this.save.settings.cozyMode
     );
@@ -4832,6 +5021,7 @@ export class BattleScene extends Phaser.Scene {
       synergiesCast: this.synergiesCast,
       pristineBond,
       totalTypos: this.totalTypos,
+      aetherMode: isRoguelite,
     });
     const damageByMove = Array.from(this.damageByMoveMap.values()).sort(
       (a, b) => b.totalDamage - a.totalDamage
@@ -5066,12 +5256,20 @@ export class BattleScene extends Phaser.Scene {
       returnScene: this.initPayload.returnScene,
     };
 
+    const defeatAutoHealOn = Boolean(
+      this.save.settings.autoHealAfterBattle || this.save.settings.cozyMode
+    );
     this.endBanner = {
       title:
         this.initPayload.returnScene === 'TrailMapScene'
           ? 'EXPEDITION RETURN TO SANCTUARY'
           : 'BACK TO THE SCRIBE DOJO',
-      subtitle: 'Your Glyphkin rested up — 100% HP & Ink restored for the next adventure!',
+      subtitle:
+        this.initPayload.returnScene === 'TrailMapScene'
+          ? 'Expedition ended — Ink Shards & Worthiness banked at the Sanctuary!'
+          : defeatAutoHealOn
+            ? 'Your Glyphkin rested up — 100% HP & Ink restored for the next adventure!'
+            : 'Returned to the Scribe Dojo — lead stabilized at 35% HP. Visit the Healing Fountain, Sparring Console, or Market!',
       tone: 'recovery',
     };
 
@@ -5399,6 +5597,33 @@ export class BattleScene extends Phaser.Scene {
     return out;
   }
 
+  private computeFingerGuideHint(): string | null {
+    if (this.save.settings.fingerGuideHints === false) return null;
+    if (this.phase !== 'active' && this.phase !== 'capture') return null;
+
+    let expectedChar: string | undefined;
+    if (this.phase === 'capture' && this.capture?.active) {
+      const w = this.capture.words[this.capture.currentWordIndex] ?? '';
+      expectedChar = w[this.capture.typed.length];
+    } else if (this.grandVerse?.active) {
+      expectedChar = this.grandVerse.phrase[this.grandVerse.typed.length];
+    } else if (this.parry?.active) {
+      expectedChar = this.parry.word[this.parry.typed.length];
+    } else if (this.lockTarget?.kind === 'card') {
+      const c = this.cards[this.lockTarget.slotIndex];
+      expectedChar = c?.word[c.typed.length];
+    } else if (this.lockTarget?.kind === 'catch') {
+      expectedChar = CATCH_WORD[this.catchTyped.length];
+    }
+
+    if (!expectedChar) return null;
+    const idleMs = performance.now() - this.lastKeyProgressAtMs;
+    if (this.consecutiveCharTypos < 2 && idleMs < 1600) return null;
+
+    const layoutId = normalizeKeyboardLayout(this.save.settings.keyboardLayout);
+    return getFingerGuideForChar(expectedChar, layoutId).summary;
+  }
+
   private syncHud(): void {
     if (!this.hud) return;
 
@@ -5488,10 +5713,23 @@ export class BattleScene extends Phaser.Scene {
       catchTyped: this.catchTyped,
       catchTargetName: targetHud?.name,
       swapWordAvailable: this.isSwapWordAvailable(),
-      swapTyped: this.swapTyped,
       itemWordAvailable: this.isItemWordAvailable(),
-      itemTyped: this.itemTyped,
       itemTotalCount: getTotalBattleItems(this.save),
+      aetherEnabled: this.isAetherModeEnabled(),
+      fingerGuideHint: this.computeFingerGuideHint(),
+      grandVerse: this.grandVerse?.active
+        ? {
+            phrase: this.grandVerse.phrase,
+            typed: this.grandVerse.typed,
+            remainingSec: this.grandVerse.remainingMs / 1000,
+            ratio:
+              this.grandVerse.durationMs > 0
+                ? this.grandVerse.remainingMs / this.grandVerse.durationMs
+                : 0,
+            bossName: this.grandVerse.bossName,
+            cozyMode: this.grandVerse.cozyUncapped,
+          }
+        : null,
       capture: this.capture,
       cozyMode: this.save.settings.cozyMode,
       rollingWpm: this.save.stats.rollingWpm,

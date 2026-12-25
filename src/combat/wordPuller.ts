@@ -1,5 +1,6 @@
-import type { MoveElement, WordPack } from '../types';
+import type { KeyboardLayoutId, MoveElement, WordPack } from '../types';
 import { contentRegistry } from '../data/registry';
+import { getLayoutAdaptedPool } from './keyboardLayout';
 
 export type WordBucket =
   | 'parry'
@@ -92,6 +93,8 @@ export interface PullWordOptions {
   getWordPack?: (packId: string) => WordPack | undefined;
   /** When wild capture prompt "CATCH" is active, avoid 'c' starts so catch never collides */
   reserveCaptureKey?: boolean;
+  /** Physical keyboard layout adaptation for Home/Top/Bottom row word packs */
+  keyboardLayout?: KeyboardLayoutId;
 }
 
 /**
@@ -192,8 +195,12 @@ export class WordPuller {
         const pack = resolvePack(packId);
         if (!pack) continue;
         for (const bucket of buckets) {
-          const list = pack[bucket];
-          if (!Array.isArray(list)) continue;
+          const rawList = pack[bucket];
+          if (!Array.isArray(rawList)) continue;
+          const list =
+            options.keyboardLayout && options.keyboardLayout !== 'qwerty'
+              ? getLayoutAdaptedPool([packId], rawList, options.keyboardLayout)
+              : rawList;
           for (const raw of list) {
             const word = raw.trim();
             if (word.length < 2) continue;
@@ -265,6 +272,7 @@ export class WordPuller {
     weakKeys?: Record<string, number>;
     rng?: () => number;
     getWordPack?: (packId: string) => WordPack | undefined;
+    keyboardLayout?: KeyboardLayoutId;
   }): string {
     const activeFirstLetters = new Set<string>();
     for (const word of options.visibleCardWords) {
@@ -286,6 +294,7 @@ export class WordPuller {
       rng: options.rng,
       getWordPack: options.getWordPack,
       reserveCaptureKey: options.reserveCaptureKey,
+      keyboardLayout: options.keyboardLayout,
     });
   }
 
@@ -294,6 +303,7 @@ export class WordPuller {
     weakKeys?: Record<string, number>;
     rng?: () => number;
     getWordPack?: (packId: string) => WordPack | undefined;
+    keyboardLayout?: KeyboardLayoutId;
   }): [string, string, string] {
     const usedFirstLetters = new Set<string>();
     const w1 = this.pullWord({
@@ -303,6 +313,7 @@ export class WordPuller {
       weakKeys: options.weakKeys,
       rng: options.rng,
       getWordPack: options.getWordPack,
+      keyboardLayout: options.keyboardLayout,
     });
     usedFirstLetters.add(normalizeFirstLetter(w1));
 
@@ -313,6 +324,7 @@ export class WordPuller {
       weakKeys: options.weakKeys,
       rng: options.rng,
       getWordPack: options.getWordPack,
+      keyboardLayout: options.keyboardLayout,
     });
     usedFirstLetters.add(normalizeFirstLetter(w2));
 
@@ -323,6 +335,7 @@ export class WordPuller {
       weakKeys: options.weakKeys,
       rng: options.rng,
       getWordPack: options.getWordPack,
+      keyboardLayout: options.keyboardLayout,
     });
 
     return [w1, w2, w3];

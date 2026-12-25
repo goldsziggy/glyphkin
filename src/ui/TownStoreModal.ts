@@ -432,8 +432,8 @@ function getEffectSummary(item: StoreItemDef, save: PlayerSaveData): string {
     }
     case 'heal_hp_flat': {
       const hp = Math.round(item.value ?? 35);
-      const hpNote = lead ? `Lead HP: ${lead.currentHp}/${lead.maxHp}` : 'Use in Battle (type ITEM) or Satchel';
-      return `Restores +${hp} HP to one conscious Glyphkin in battle or overworld. (${hpNote})`;
+      const hpNote = lead ? `Lead HP: ${lead.currentHp}/${lead.maxHp}` : 'Use in Battle ([ENTER] Satchel) or Field Satchel';
+      return `Restores +${hp} HP to one conscious Glyphkin in battle ([ENTER] Satchel) or overworld. (${hpNote})`;
     }
     case 'revive_hp_pct': {
       const pct = Math.round((item.value ?? 0.5) * 100);
@@ -452,7 +452,7 @@ function getEffectSummary(item: StoreItemDef, save: PlayerSaveData): string {
     case 'heal_and_cleanse':
       return `Restores lead Glyphkin to 100% Max HP and clears all Ink Blot penalties in one use.`;
     case 'aether_draught':
-      return `Primes +${item.value ?? 2} Starting Wild Aether for your next battle. (Active charges: ${eco.activeBuffs.aetherDraughtCharges})`;
+      return `Primes +${item.value ?? 40}% Starting Flow for your next Campaign battle. (Active charges: ${eco.activeBuffs.aetherDraughtCharges})`;
     case 'gilded_prism':
       return `Adds +${item.value ?? 1.5}s to your next Soul-Binding capture ring timer. (Active charges: ${eco.activeBuffs.gildedPrismCharges})`;
     case 'glyph_incense':
@@ -466,7 +466,7 @@ function getEffectSummary(item: StoreItemDef, save: PlayerSaveData): string {
     case 'compass_quill':
       return `Grants +20% Battle XP on your next wild victory. (Active charges: ${eco.activeBuffs.compassQuillCharges})`;
     case 'move_sticker':
-      return `Attaches directly to your lead Glyphkin's primary move slot upon purchase for permanent combat power!`;
+      return `Embosses onto your lead Glyphkin's primary move (or equip onto any ally/slot via Party → Moves & Stickers)!`;
     case 'keycap_charm':
       return `Permanent equippable Keycap Charm. Purchase once, re-equip anytime for free!`;
     case 'trainer_outfit':
@@ -594,7 +594,7 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
       </div>
 
       <div class="gk-ts-footer">
-        <span style="color:#86ebb1;font-weight:800;">✦ Stock up on Potions, Revives &amp; Glyph Orbs — type ITEM in battle to heal or revive!</span>
+        <span style="color:#86ebb1;font-weight:800;">✦ Stock up on Potions, Revives &amp; Glyph Orbs — press [ENTER] in battle to open your Satchel!</span>
         <span class="gk-mono" style="color:#9eb3ca;font-size:10.5px;">[1–4 / A·D] Tabs · [W·S] Browse · [SPACE / ENTER] Buy · [U] Use · [ESC] Close</span>
       </div>
     </div>
@@ -710,7 +710,9 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
     const { owned, equipped, qty } = getItemOwnership(item);
     const isWardrobe = item.category === 'wardrobe' && item.effectType === 'trainer_outfit';
     const isCaptureOrb = item.effectType === 'capture_orb';
-    const isConsumable = (item.category === 'apothecary' || item.category === 'gear') && !isCaptureOrb;
+    const isConsumable =
+      ((item.category === 'apothecary' || item.category === 'gear') && !isCaptureOrb) ||
+      item.effectType === 'move_sticker';
     const isFreeEquip = !item.repeatable && owned;
     const canAfford = eco.copperNibs >= item.priceNibs;
     const canAffordFive = item.repeatable && eco.copperNibs >= item.priceNibs * 5;
@@ -930,7 +932,13 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
   const handleUseNow = () => {
     const item = getSelectedItem();
     if (!item) return;
-    if (item.category !== 'apothecary' && item.category !== 'gear') return;
+    if (
+      item.category !== 'apothecary' &&
+      item.category !== 'gear' &&
+      item.effectType !== 'move_sticker'
+    ) {
+      return;
+    }
     const eco = ensureSaveEconomy(opts.save);
     if ((eco.inventory[item.id] ?? 0) <= 0) return;
 

@@ -9,7 +9,7 @@ import type {
   SaveSlotSummary,
   TrainerGenderStyle,
 } from '../types';
-import { BIOME_METADATA } from '../data/biomes';
+import { BIOME_METADATA, BIOME_ORDER } from '../data/biomes';
 import { contentRegistry } from '../data/registry';
 import { MAX_SAVE_SLOTS, createNewSave, normalizeSaveSlotId, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
@@ -17,6 +17,7 @@ import { soundManager } from '../audio/soundManager';
 import { ensureOverlayStyles, openSanctuaryForgeOverlay, openSoulDraftOverlay, type OverlayHandle } from '../ui/Overlays';
 import { ensureTrainerSelectStyles, startLpcCanvasPreview } from '../ui/TrainerSelectView';
 import { createExpeditionRun } from '../roguelike/runManager';
+import { getDailyChallengeLoadout } from '../ui/RunReceiptCard';
 import { TrailMapScene } from './TrailMapScene';
 
 interface ManualPage {
@@ -42,8 +43,8 @@ const FALLBACK_MANUAL_PAGES: ManualPage[] = [
     voClip: 'manual_p3',
   },
   {
-    title: 'Scribe Dojo & Scribe Master Typorex',
-    body: 'Visit the Scribe Dojo cottage anytime and press SPACE to heal your party to 100% HP and swap Reserve Box partners. Catch 3 wild Glyphkin (4 total in your Lexidex) or win 5 battles to unlock the Northeast Gate and challenge Scribe Master Typorex!',
+    title: 'Scribe Dojo & Warden Clavis',
+    body: 'Visit the Scribe Dojo cottage anytime and press SPACE to heal your party, practice Weak-Key Sparring Drills, and manage your Reserve Box. Catch wild allies or win battles to challenge Warden Clavis & Typorex!',
     voClip: 'manual_p4',
   },
 ];
@@ -894,6 +895,36 @@ export class TitleScene extends Phaser.Scene {
     this.startNewAdventureInSlot(firstEmpty, 'roguelite');
   }
 
+  private async startDailyChallengeFlow(): Promise<void> {
+    soundManager.playSfx('door_open');
+    const daily = getDailyChallengeLoadout();
+    let save = this.existingSave;
+    let slotId = this.selectedSlotId;
+    if (!save) {
+      slotId = this.saveSlots.find((s) => s.empty)?.slotId ?? 1;
+      const starter =
+        contentRegistry.getMonster(daily.starterId) ??
+        contentRegistry.getMonster('gk_001') ??
+        contentRegistry.listMonsters()[0];
+      save = createNewSave(starter, {
+        playerName: 'Explorer',
+        scribeClass: daily.scribeClass,
+      });
+    }
+    await saveStore.setActiveSlot(slotId);
+    const run = createExpeditionRun(save, {
+      mode: 'daily_seeded',
+      seed: daily.seed,
+      scribeClass: daily.scribeClass,
+      starterIds: [daily.starterId],
+    });
+    gameRuntime.setSave(save);
+    await saveStore.save(save, slotId);
+    this.selectedSlotId = slotId;
+    this.existingSave = save;
+    this.launchTrailMap(run);
+  }
+
   private async resumeExpedition(): Promise<void> {
     if (!this.existingSave?.activeRunSnapshot) return;
     await this.activateAndResumeExpeditionSlot(this.selectedSlotId);
@@ -1101,7 +1132,9 @@ export class TitleScene extends Phaser.Scene {
     const lead = save?.party[0];
     const leadDef = lead ? contentRegistry.getMonster(lead.monsterId) : null;
     const caughtCount = save ? saveStore.getCaughtCount(save) : 0;
-    const totalDex = Math.max(360, contentRegistry.listMonsters().length);
+    const totalDex = Math.max(560, contentRegistry.listMonsters().length);
+    const totalSeals = BIOME_ORDER.length;
+    const daily = getDailyChallengeLoadout();
     const occupiedCount = this.saveSlots.filter((s) => !s.empty).length;
     const firstEmptySlot = this.saveSlots.find((s) => s.empty)?.slotId ?? null;
     const sealsCount = save
@@ -1144,7 +1177,7 @@ export class TitleScene extends Phaser.Scene {
             <div style="flex:1;min-width:0;">
               <div style="font-size:15px;font-weight:800;letter-spacing:0.05em;">CONTINUE SLOT ${this.selectedSlotId} · ${escapeHtml(saveExplorerName.toUpperCase())}</div>
               <div class="gk-mono" style="font-size:12px;color:#d6ffe3;margin-top:2px;">
-                ${escapeHtml(leadDef?.name ?? lead.monsterId)} Lv.${lead.level} · Lexidex ${caughtCount}/${totalDex} · ★ ${sealsCount}/6 · 🪙 ${save.economy?.copperNibs ?? 0}
+                ${escapeHtml(leadDef?.name ?? lead.monsterId)} Lv.${lead.level} · Lexidex ${caughtCount}/${totalDex} · ★ ${sealsCount}/${totalSeals} · 🪙 ${save.economy?.copperNibs ?? 0}
               </div>
             </div>
           </button>
@@ -1176,16 +1209,16 @@ export class TitleScene extends Phaser.Scene {
             </div>
           </div>
           <div class="gk-mono" style="font-size:11px;color:var(--gk-muted);letter-spacing:0.06em;">
-            6 REGIONS · 360 LEXIDEX · ${MAX_SAVE_SLOTS} SAVE SLOTS
+            ${totalSeals} REGIONS · ${totalDex} LEXIDEX · ${MAX_SAVE_SLOTS} SAVE SLOTS
           </div>
         </div>
 
         <div class="gk-panel gk-crest-panel">
           <div>
             <h1 class="gk-logo-title">GLYPHKIN</h1>
-            <div class="gk-logo-sub">Typing Monster-Catcher RPG</div>
+            <div class="gk-logo-sub">The Unbound Archipelago · Typing Monster-Catcher RPG</div>
             <p style="margin:8px 0 0;font-size:13px;line-height:1.45;color:#d6e1ee;">
-              Choose your save file, pick your Trainer &amp; starter Glyphkin, cast elemental words without touching the mouse, parry attacks, and capture wild Glyphkin across 6 regions or roguelite trails.
+              Choose your save file, pick your Trainer &amp; starter Glyphkin, cast elemental words without touching the mouse, parry attacks, and capture wild Glyphkin across ${totalSeals} regions or tactical roguelite trails.
             </p>
           </div>
 
@@ -1209,12 +1242,15 @@ export class TitleScene extends Phaser.Scene {
             <div class="gk-mode-section roguelite">
               <div class="gk-mode-label">
                 <span>ROGUELITE EXPEDITION</span>
-                <span class="gk-mono" style="font-size:10px;color:#c8b6f2;">Branching Trails · Relics · Traits</span>
+                <span class="gk-mono" style="font-size:10px;color:#c8b6f2;">Aether · Poise Stagger · Dual Synergy · Relics</span>
               </div>
               ${resumeExpeditionHtml}
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="gk-btn" style="flex:1;min-width:200px;padding:11px 16px;font-size:14.5px;border-color:#a78bfa;background:linear-gradient(180deg,#44306e 0%,#2b1d4a 100%);color:#f3ecff;" data-action="start-roguelite">
-                  ${activeRun ? 'NEW ROGUELITE EXPEDITION (SOUL DRAFT)' : 'ROGUELITE EXPEDITION'}
+                <button class="gk-btn" style="flex:1;min-width:200px;padding:11px 16px;font-size:14px;border-color:#a78bfa;background:linear-gradient(180deg,#44306e 0%,#2b1d4a 100%);color:#f3ecff;" data-action="start-roguelite">
+                  ${activeRun ? 'NEW EXPEDITION (SOUL DRAFT)' : 'ROGUELITE EXPEDITION'}
+                </button>
+                <button class="gk-btn" style="padding:11px 13px;font-size:12.5px;border-color:#63d8ff;background:linear-gradient(180deg,#1a3b52 0%,#122838 100%);color:#dff7ff;" data-action="start-daily-challenge" title="Today's seeded expedition: ${escapeHtml(daily.className)} + ${escapeHtml(daily.starterName)}">
+                  📅 DAILY (${escapeHtml(daily.dateKey)})
                 </button>
                 ${
                   save
@@ -1245,7 +1281,8 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private renderSaveSlotsView(): string {
-    const totalDex = Math.max(360, contentRegistry.listMonsters().length);
+    const totalDex = Math.max(560, contentRegistry.listMonsters().length);
+    const totalSeals = BIOME_ORDER.length;
     const activeStoreSlotId = saveStore.getActiveSlotId();
     const selectedSummary = this.getSlotSummary(this.selectedSlotId);
     const occupiedCount = this.saveSlots.filter((s) => !s.empty).length;
@@ -1307,7 +1344,7 @@ export class TitleScene extends Phaser.Scene {
               ${escapeHtml(leadDef?.name ?? s.leadMonsterId ?? 'Glyphkin')} Lv.${s.leadLevel} · ${escapeHtml(biomeName)}
             </div>
             <div class="gk-mono" style="font-size:10.5px;color:var(--gk-muted);margin-top:1px;">
-              Lexidex ${s.caughtCount}/${totalDex} · ★ ${s.sealsCount}/6 Seals · 🪙 ${s.copperNibs} · ◆ ${s.inkShards}
+              Lexidex ${s.caughtCount}/${totalDex} · ★ ${s.sealsCount}/${totalSeals} Seals · 🪙 ${s.copperNibs} · ◆ ${s.inkShards}
             </div>
           </div>
         </button>
@@ -1690,6 +1727,9 @@ export class TitleScene extends Phaser.Scene {
         });
       this.overlayEl.querySelector('[data-action="start-roguelite"]')?.addEventListener('click', () => {
         this.startRogueliteFlow();
+      });
+      this.overlayEl.querySelector('[data-action="start-daily-challenge"]')?.addEventListener('click', () => {
+        void this.startDailyChallengeFlow();
       });
       this.overlayEl.querySelector('[data-action="open-forge"]')?.addEventListener('click', () => {
         if (!this.existingSave) return;

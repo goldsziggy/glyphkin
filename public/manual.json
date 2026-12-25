@@ -20,7 +20,7 @@
       "title": "Controls & Living Exploration",
       "subtitle": "Keyboard + Click-to-Walk Exploration & Pure Keyboard Combat",
       "voClip": "manual_p2",
-      "body": "Explore the terraced 48x48 overworld using WASD, Arrow Keys (hold Shift to sprint), or Click-to-Walk A* pathfinding. Press SPACE at the Scribe Dojo, Traveler's Mirror, NPCs, or Gym Doors, press M for the World Map, and press ESC anytime for the Virtualized 360-Slot Lexidex, Catch Modes, and Cozy Mode. In battle, every action is pure keyboard typing!",
+      "body": "Explore the terraced 48x48 overworld using WASD, Arrow Keys (hold Shift to sprint), or Click-to-Walk A* pathfinding. Press SPACE at the Scribe Dojo, Traveler's Mirror, NPCs, or Gym Doors, press M for the World Map, and press ESC anytime for the Virtualized 560-Slot Lexidex, Keyboard Layout options, Catch Modes, and Cozy Mode. In battle, every action is pure keyboard typing!",
       "tips": [
         "WASD / Arrows + Shift: Walk or sprint smoothly around terraced cliffs, bridges, and glinting A-S-D-F keycap stepping stones.",
         "Click-to-Walk A*: Click any walkable clearing or bridge bank to route automatically; any movement key resumes instant manual control.",
@@ -56,7 +56,7 @@
     { "biome": "HomeRowMeadows", "master": "Warden Clavis", "aceId": "gk_106", "aceName": "Typorex", "seal": "Home-Row Brass Seal" },
     { "biome": "CanopyReach", "master": "Cantor Zephra", "aceId": "gk_107", "aceName": "Vanegriff", "seal": "Canopy Feather Seal" },
     { "biome": "SunkenCaverns", "master": "Delver Balthazar", "aceId": "gk_108", "aceName": "Jackwyrm", "seal": "Cavern Geode Seal" },
-    { "biome": "TwinPeakCitadel", "master": "Dame Aurelia", "aceId": "gk_109", "aceName": "Sceptrion", "seal": "Citadel Crown-Shift Seal" },
+    { "biome": "TwinPeakCitadel", "master": "Dame Valeria", "aceId": "gk_109", "aceName": "Sceptrion", "seal": "Citadel Crown-Shift Seal" },
     { "biome": "ClockworkFoundry", "master": "Foreman Cogsworth", "aceId": "gk_110", "aceName": "Clocktitan", "seal": "Foundry Gear Seal" },
     { "biome": "InkwellAbyss", "master": "Archivist Nyx", "aceId": "gk_111", "aceName": "Inkraken", "seal": "Abyssal Quill Seal" },
     { "biome": "CoralScriptReef", "master": "Captain Marina", "aceId": "gk_545", "aceName": "Pelaglyph", "seal": "Tide-Comma Seal" },

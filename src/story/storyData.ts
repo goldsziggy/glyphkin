@@ -1,4 +1,5 @@
 import type { BiomeId, PlayerSaveData } from '../types';
+import { contentRegistry } from '../data/registry';
 
 /**
  * Classic Pokémon-Formula Story Campaign for Glyphkin
@@ -71,24 +72,35 @@ export interface StoryBeatDef {
 export const RIVAL_NAME = 'Rival Rook';
 
 /**
- * Classic Pokémon counter-starter rule: Rival always chooses the starter strong against yours!
- * - Ember (Ashkit) -> Tide (Flaskit -> Kettling -> Fountadon)
- * - Tide (Flaskit) -> Volt/Terra (Pebblin -> Bouldor -> Castledon)
- * - Terra (Pebblin) -> Ember (Ashkit -> Candling -> Lanternox)
+ * Classic Pokémon counter-starter rule: Rival always chooses a starter with 1.5× super-effective
+ * elemental advantage over yours across all 5 v3.0 Home-Row Starters (including Stage-3 split evolutions!):
+ * - Ember (Ashkit: gk_001..003, gk_127) -> Tide (Flaskit -> Kettling -> Fountadon)
+ * - Tide (Flaskit: gk_004..006, gk_128) -> Terra (Pebblin -> Bouldor -> Castledon)
+ * - Terra (Pebblin: gk_007..009, gk_129) -> Ember (Ashkit -> Candling -> Lanternox)
+ * - Volt (Fusekit: gk_121..123, gk_130) -> Terra (Pebblin -> Bouldor -> Castledon, 1.5× vs Volt)
+ * - Gloom (Jinxling: gk_124..126, gk_131) -> Volt (Fusekit -> Filamimp -> Faradon, 1.5× vs Gloom)
  */
 export function getRivalStarterId(playerStarterId: string | undefined, stage: 1 | 2 | 3): string {
   const base = playerStarterId || 'gk_001';
-  if (base === 'gk_001' || base === 'gk_002' || base === 'gk_003') {
+  if (base === 'gk_001' || base === 'gk_002' || base === 'gk_003' || base === 'gk_127') {
     return stage === 1 ? 'gk_004' : stage === 2 ? 'gk_005' : 'gk_006';
   }
-  if (base === 'gk_004' || base === 'gk_005' || base === 'gk_006') {
+  if (base === 'gk_004' || base === 'gk_005' || base === 'gk_006' || base === 'gk_128') {
     return stage === 1 ? 'gk_007' : stage === 2 ? 'gk_008' : 'gk_009';
+  }
+  if (base === 'gk_121' || base === 'gk_122' || base === 'gk_123' || base === 'gk_130') {
+    return stage === 1 ? 'gk_007' : stage === 2 ? 'gk_008' : 'gk_009';
+  }
+  if (base === 'gk_124' || base === 'gk_125' || base === 'gk_126' || base === 'gk_131') {
+    return stage === 1 ? 'gk_121' : stage === 2 ? 'gk_122' : 'gk_123';
   }
   return stage === 1 ? 'gk_001' : stage === 2 ? 'gk_002' : 'gk_003';
 }
 
 export function getRivalStarterName(playerStarterId: string | undefined, stage: 1 | 2 | 3): string {
   const id = getRivalStarterId(playerStarterId, stage);
+  const fromRegistry = contentRegistry.getMonster(id)?.name;
+  if (fromRegistry) return fromRegistry;
   const names: Record<string, string> = {
     gk_001: 'Ashkit',
     gk_002: 'Candling',
@@ -99,6 +111,9 @@ export function getRivalStarterName(playerStarterId: string | undefined, stage: 
     gk_007: 'Pebblin',
     gk_008: 'Bouldor',
     gk_009: 'Castledon',
+    gk_121: 'Fusekit',
+    gk_122: 'Filamimp',
+    gk_123: 'Faradon',
   };
   return names[id] ?? 'Flaskit';
 }
@@ -117,12 +132,12 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
       {
         speaker: 'Professor Quill',
         role: 'mentor',
-        text: 'Welcome to Meadowvale Town, young Scribe! Across our six regions live 360 extraordinary creatures called Glyphkin—born from letters, rhythm, and imagination.',
+        text: 'Welcome to Meadowvale Town, young Scribe! Across our ten regions—from the Mainland to the Unbound Archipelago—live 560 extraordinary creatures called Glyphkin, born from letters, rhythm, and imagination.',
       },
       {
         speaker: 'Professor Quill',
         role: 'mentor',
-        text: 'Take your partner and this 360-entry Lexidex. Rest your fingers on F and J, visit the Scribe Market to stock up with Copper Nibs, catch wild allies in Wild Zones, and challenge all six Scribe Master Gyms!',
+        text: 'Take your partner and this 560-entry Lexidex. Rest your fingers on F and J, visit the Scribe Market to stock up with Copper Nibs, catch wild allies in Wild Zones, and challenge all ten Scribe Master Gyms!',
       },
       {
         speaker: 'Professor Quill',
@@ -179,7 +194,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 1,
     chapterTitle: 'Chapter 1 · The First Keystroke',
     title: 'Shadows on Route 1',
-    objectiveText: 'Return to Meadowvale Gym and defeat Scribe Master Typorex to earn the Home-Row Seal (1/6)!',
+    objectiveText: 'Return to Meadowvale Gym and defeat Warden Clavis & Typorex to earn the Home-Row Seal (1/10)!',
     mapId: 'Route1_WhisperingPath',
     requiresBeats: ['ch1_rival_meadowvale'],
     triggerPos: { x: 1200, y: 675 },
@@ -269,7 +284,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 2,
     chapterTitle: 'Chapter 2 · Winds of the Top Row',
     title: 'Admin Smudge at Galebridge',
-    objectiveText: 'Defeat Scribe Master Vanegriff in Treetop Canopy Gym to earn the Canopy Seal (2/6)!',
+    objectiveText: 'Defeat Cantor Zephra & Vanegriff in Treetop Canopy Gym to earn the Canopy Seal (2/10)!',
     mapId: 'Route2_Galebridge',
     requiresBeats: ['ch2_rival_canopy'],
     triggerPos: { x: 1178, y: 608 },
@@ -314,7 +329,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 3,
     chapterTitle: 'Chapter 3 · Echoes in the Deep',
     title: 'Admin Blott’s Excavation',
-    objectiveText: 'Reach Geode Outpost and defeat Scribe Master Jackwyrm for the Cavern Seal (3/6)!',
+    objectiveText: 'Reach Geode Hollow and defeat Delver Balthazar & Jackwyrm for the Cavern Seal (3/10)!',
     mapId: 'Route3_CrystalPass',
     requiresBeats: ['ch2_admin_smudge_route2'],
     requiresSeals: ['CanopyReach'],
@@ -360,7 +375,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 4,
     chapterTitle: 'Chapter 4 · The Summit of Capitals',
     title: 'Rook’s Turning Point',
-    objectiveText: 'Reach Alpine Keep and defeat Scribe Master Sceptrion to earn the Citadel Seal (4/6)!',
+    objectiveText: 'Reach Alpine Bastion and defeat Dame Valeria & Sceptrion to earn the Citadel Seal (4/10)!',
     mapId: 'Route4_FrostRidge',
     requiresBeats: ['ch3_admin_blott_route3'],
     requiresSeals: ['SunkenCaverns'],
@@ -390,12 +405,12 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
         {
           speaker: 'Rival Rook',
           role: 'rival',
-          text: 'Yeah... I felt it that time. Every clean word builds Aether and breaks their Poise—you actually listen to your Glyphkin instead of mashing keys.',
+          text: 'Yeah... I felt it that time. Every clean word builds Flow and steady rhythm—you actually listen to your Glyphkin instead of mashing keys.',
         },
         {
           speaker: 'Rival Rook',
           role: 'rival',
-          text: 'Thanks, friend. Earn the Citadel Seal from Sceptrion in Alpine Keep, and I’ll meet you ahead toward Clockwork Foundry to take down Director Redact!',
+          text: 'Thanks, friend. Earn the Citadel Seal from Dame Valeria in Alpine Bastion, and I’ll meet you ahead toward Clockwork Foundry to take down Director Redact!',
         },
       ],
     },
@@ -407,7 +422,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 5,
     chapterTitle: 'Chapter 5 · The Clockwork Signal',
     title: 'Raid on the Brass Relay',
-    objectiveText: 'Challenge Scribe Master Clocktitan in Gearworks Foundry Gym for the Foundry Seal (5/6)!',
+    objectiveText: 'Challenge Foreman Cogsworth & Clocktitan in Gearworks Foundry Gym for the Foundry Seal (5/10)!',
     mapId: 'Route5_BrassCauseway',
     requiresBeats: ['ch4_rival_frost_ridge'],
     requiresSeals: ['TwinPeakCitadel'],
@@ -535,8 +550,8 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     id: 'ch6_champion_coronation',
     chapter: 6,
     chapterTitle: 'Post-Game · Hall of Scribes',
-    title: 'Lexicon League Champion!',
-    objectiveText: 'Post-Game: Visit the North Mythical Sanctum Altar in Astral Sanctum to catch all 9 Mythicals (#112–#120) & complete the 120 Lexidex!',
+    title: 'Mainland Lexicon Champion!',
+    objectiveText: 'Sail east from Astral Quay to Tidequill Harbor in the Unbound Archipelago, or visit the North Mythical Altar (#112–#120) toward the 560 Lexidex!',
     mapId: 'InkwellAbyss',
     autoOnEnterMap: true,
     requiresBeats: ['ch6_redact_final_stand'],
@@ -545,12 +560,12 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
       {
         speaker: 'Professor Quill',
         role: 'mentor',
-        text: 'CONGRATULATIONS, LEXICON CHAMPION!! From a single partner in Meadowvale to mastering all six keyboard regions, defeating Team Redact, and conquering Grand Master Inkraken!',
+        text: 'CONGRATULATIONS, MAINLAND CHAMPION!! From a single partner in Meadowvale to mastering all six Mainland keyboard regions, defeating Team Redact, and conquering Archivist Nyx & Inkraken!',
       },
       {
         speaker: 'Rival Rook',
         role: 'rival',
-        text: 'Your name is carved into the Hall of Scribes forever! And look north across the golden bridge—the Mythical Sanctum Altar just lit up for the 9 Legendary Lexicon Mythicals!',
+        text: 'Your name is carved into the Hall of Scribes! Look north across the golden bridge for the Mainland Mythical Altar—and when you’re ready for 200 more evolving Glyphkin toward the 560 Lexidex, board the eastern ferry to the Unbound Archipelago!',
       },
     ],
   },
@@ -834,16 +849,16 @@ export function getCurrentQuestObjective(save: PlayerSaveData): {
         const missingSeal = beat.requiresSeals.find((b) => !hasSeal(b));
         if (missingSeal) {
           const gymNames: Record<BiomeId, string> = {
-            HomeRowMeadows: 'Meadowvale Gym (Typorex)',
-            CanopyReach: 'Treetop Canopy Gym (Vanegriff)',
-            SunkenCaverns: 'Geode Cavern Gym (Jackwyrm)',
-            TwinPeakCitadel: 'Alpine Citadel Gym (Sceptrion)',
-            ClockworkFoundry: 'Gearworks Foundry Gym (Clocktitan)',
-            InkwellAbyss: 'Abyssal Cathedral Gym (Inkraken)',
-            CoralScriptReef: 'Tidequill Reef Gym (Pelaglyph)',
-            AmberglassDunes: 'Sunserif Glass Gym (Soliserif)',
-            VerdantScriptorium: 'Verdant Scriptorium Gym (Sylvascript)',
-            PrismaticSpire: 'Prismatic Crown Sanctuary (Prismaxis)',
+            HomeRowMeadows: 'Meadowvale Gym (Warden Clavis)',
+            CanopyReach: 'Treetop Canopy Gym (Cantor Zephra)',
+            SunkenCaverns: 'Geode Cavern Gym (Delver Balthazar)',
+            TwinPeakCitadel: 'Alpine Citadel Gym (Dame Valeria)',
+            ClockworkFoundry: 'Gearworks Foundry Gym (Foreman Cogsworth)',
+            InkwellAbyss: 'Abyssal Cathedral Gym (Archivist Nyx)',
+            CoralScriptReef: 'Tidequill Reef Gym (Captain Marina)',
+            AmberglassDunes: 'Sunserif Glass Gym (Nomad Zahir)',
+            VerdantScriptorium: 'Verdant Scriptorium Gym (Archivist Linnea)',
+            PrismaticSpire: 'Prismatic Crown Sanctuary (Grand Illuminator Aurelia)',
           };
           return {
             chapter: Math.max(1, beat.chapter - 1),
