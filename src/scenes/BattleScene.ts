@@ -116,9 +116,11 @@ import {
 import { getFingerGuideForChar, normalizeKeyboardLayout } from '../combat/keyboardLayout';
 import {
   createGrandVerseState,
+  getGrandVerseProgress,
   matchesGrandVerseChar,
   type GrandVerseState,
 } from '../combat/grandVerse';
+import { resolveTrainerLpcPortrait } from '../ui/CinematicOverlays';
 import { mountBattleActionPicker } from '../ui/BattleActionPickerModal';
 
 const STATUS_TICK_MS = 3500;
@@ -292,6 +294,8 @@ export class BattleScene extends Phaser.Scene {
   private enemyIdleTweens: Array<Phaser.Tweens.Tween | null> = [];
   private terraArmorGraphics: Phaser.GameObjects.Graphics | null = null;
   private targetReticleGraphics: Phaser.GameObjects.Graphics | null = null;
+  private grandVerseGraphics: Phaser.GameObjects.Graphics | null = null;
+  private grandVersePulse = 0;
   private pristineSparkleTimer = 0;
   private armorOrbitAngle = 0;
   private reticlePulse = 0;
@@ -662,6 +666,7 @@ export class BattleScene extends Phaser.Scene {
     this.spawnBattleSprites(Boolean(this.trainer));
     this.terraArmorGraphics = this.add.graphics().setDepth(13);
     this.targetReticleGraphics = this.add.graphics().setDepth(6);
+    this.grandVerseGraphics = this.add.graphics().setDepth(318);
     this.redrawTerraArmor();
     this.redrawTargetReticle();
 
@@ -1244,6 +1249,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private initFxPools(): void {
+    this.grandVerse = null;
+    this.grandVerseGraphics?.destroy();
+    this.grandVerseGraphics = null;
+
     this.particlePool = [];
     for (let i = 0; i < 64; i++) {
       const r = this.add
@@ -1550,6 +1559,13 @@ export class BattleScene extends Phaser.Scene {
   private updateAmbientVfx(dt: number): void {
     this.reticlePulse += dt * 0.0055;
     this.redrawTargetReticle();
+
+    if (this.grandVerse?.active) {
+      this.grandVersePulse += dt * 0.012;
+      this.redrawGrandVerseClashBeam();
+    } else if (this.grandVerseGraphics) {
+      this.grandVerseGraphics.clear();
+    }
 
     if (this.enemies.some((e) => e.terraShielded && e.currentHp > 0)) {
       this.armorOrbitAngle += dt * 0.0022;
@@ -1963,6 +1979,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private triggerEnemyParryTelegraph(attackerIdx: number): void {
+    if (this.grandVerse?.active) return;
     const attacker = this.enemies[attackerIdx];
     if (!attacker || attacker.currentHp <= 0 || attacker.poise.isStaggered) return;
 
@@ -2088,7 +2105,7 @@ export class BattleScene extends Phaser.Scene {
 
     if (key === 'Tab') {
       event.preventDefault();
-      if (this.phase === 'active') {
+      if (this.phase === 'active' && !this.grandVerse?.active) {
         this.swapToNextPartyMonster();
       }
       return;
@@ -2097,7 +2114,7 @@ export class BattleScene extends Phaser.Scene {
     // Single-button Battle Satchel shortcut ([ENTER] or [F1]) during active combat
     if (key === 'Enter' || key === 'F1') {
       event.preventDefault();
-      if (this.phase === 'active') {
+      if (this.phase === 'active' && !this.grandVerse?.active) {
         this.openBattleActionPicker('item');
       }
       return;
@@ -2105,7 +2122,7 @@ export class BattleScene extends Phaser.Scene {
 
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       event.preventDefault();
-      if (this.phase === 'active') {
+      if (this.phase === 'active' && !this.grandVerse?.active) {
         this.cycleTargetEnemy(key === 'ArrowRight' ? 1 : -1);
       }
       return;
@@ -2114,7 +2131,7 @@ export class BattleScene extends Phaser.Scene {
     // Unlock Guard: Escape cleanly unlocks any started card/catch; Backspace at index 1 unlocks cleanly
     if (key === 'Escape') {
       event.preventDefault();
-      if (this.phase === 'active') {
+      if (this.phase === 'active' && !this.grandVerse?.active) {
         this.unlockCurrentTarget();
       }
       return;
@@ -2122,7 +2139,7 @@ export class BattleScene extends Phaser.Scene {
 
     if (key === 'Backspace') {
       event.preventDefault();
-      if (this.phase === 'active' && this.lockTarget) {
+      if (this.phase === 'active' && !this.grandVerse?.active && this.lockTarget) {
         if (this.lockTarget.kind === 'card') {
           const card = this.cards[this.lockTarget.slotIndex];
           if (card && card.typed.length === 1) {
@@ -2884,8 +2901,8 @@ export class BattleScene extends Phaser.Scene {
       this.clearCaptureKeyCollision();
     }
 
-    // Cozy Mode: calm turn progression on completed word
-    if (this.save.settings.cozyMode) {
+    // Cozy Mode: calm turn progression on completed word (paused while Grand Verse Clash is active!)
+    if (this.save.settings.cozyMode && !this.grandVerse?.active) {
       for (const enemy of this.enemies) {
         if (enemy.currentHp > 0 && enemy.poise.isStaggered) {
           const ticked = tickStagger(enemy.poise, 1.5);
@@ -2943,8 +2960,16 @@ export class BattleScene extends Phaser.Scene {
     const popScale = isCrit ? 1.32 : effectiveness === 'super' ? 1.15 : effectiveness === 'resisted' ? 0.9 : 1.0;
     this.spawnFloatingText(slot.x, slot.y - 118, dmgLabel, dmgColor, popScale);
 
-    // Mid-Battle Last-Ace Cut-In when a Trainer/Scribe Master's final Ace crosses <= 50% HP
+    // P2.A3 Scribe Master Boss Grand Verse Clash (once per Boss fight at <= 50% HP)
+    const willTriggerGrandVerse =
+      enemy.isBoss &&
+      !this.grandVerseTriggered &&
+      enemy.currentHp > 0 &&
+      enemy.currentHp <= Math.ceil(enemy.maxHp * 0.5);
+
+    // Mid-Battle Last-Ace Cut-In when a non-Grand-Verse Trainer's final Ace crosses <= 50% HP
     if (
+      !willTriggerGrandVerse &&
       this.trainer &&
       this.trainerQueue.length === 0 &&
       enemy.currentHp > 0 &&
@@ -2953,44 +2978,117 @@ export class BattleScene extends Phaser.Scene {
       this.cinematic?.triggerAceCutInIfNeeded(true);
     }
 
-    // P2.A3 Scribe Master Boss Grand Verse Clash (once per Boss fight at <= 50% HP)
-    if (
-      enemy.isBoss &&
-      !this.grandVerseTriggered &&
-      enemy.currentHp > 0 &&
-      enemy.currentHp <= Math.ceil(enemy.maxHp * 0.5)
-    ) {
+    if (willTriggerGrandVerse) {
       this.startGrandVerseClash(enemy);
     }
   }
 
+  private resolveAccentHex(colorStr?: string, fallbackElement?: ElementType): number {
+    if (colorStr && /^#[0-9a-fA-F]{6}$/.test(colorStr)) {
+      return Number.parseInt(colorStr.slice(1), 16);
+    }
+    const colors = fallbackElement ? ELEMENT_PARTICLE_COLORS[fallbackElement] : undefined;
+    return colors?.[0] ?? 0xffd866;
+  }
+
+  private redrawGrandVerseClashBeam(): void {
+    if (!this.grandVerseGraphics || !this.grandVerse?.active) return;
+    const g = this.grandVerseGraphics;
+    g.clear();
+
+    const gv = this.grandVerse;
+    const boss = this.enemies[gv.bossSlotIndex] ?? this.getTargetEnemy();
+    const leadSlot = this.squadSlots[0];
+    const bossSlot = this.enemySlots[boss?.slotIndex ?? 0] ?? this.enemySlots[0];
+    if (!leadSlot || !bossSlot) return;
+
+    const px = leadSlot.x + 36;
+    const py = leadSlot.y - 78;
+    const bx = bossSlot.x - 36;
+    const by = bossSlot.y - 78;
+
+    const progress = getGrandVerseProgress(gv.phrase, gv.typed.length).progressRatio;
+    const clashT = clamp(0.24 + progress * 0.68, 0.24, 0.92);
+    const cx = px + (bx - px) * clashT;
+    const cy = py + (by - py) * clashT - 8 + Math.sin(this.grandVersePulse * 1.4) * 3;
+    const pulse = 0.85 + Math.sin(this.grandVersePulse * 2.1) * 0.15;
+
+    const bossColor = this.resolveAccentHex(gv.bossAccentColor, boss?.element);
+
+    // Player radiant emerald-cyan stream pushing right
+    g.lineStyle(12 + progress * 8, 0x36f082, 0.28 * pulse);
+    g.lineBetween(px, py, cx, cy);
+    g.lineStyle(5 + progress * 4, 0x7ef7ff, 0.88);
+    g.lineBetween(px, py, cx, cy);
+    g.lineStyle(2.5, 0xffffff, 0.96);
+    g.lineBetween(px, py, cx, cy);
+
+    // Boss opposing surge pushing left
+    g.lineStyle(11, bossColor, 0.34 * pulse);
+    g.lineBetween(bx, by, cx, cy);
+    g.lineStyle(4.5, 0xffe066, 0.82);
+    g.lineBetween(bx, by, cx, cy);
+
+    // Crackling center clash orb that grows as player approaches 100%
+    const coreRad = (14 + progress * 14) * pulse;
+    g.fillStyle(0xffe066, 0.26);
+    g.fillCircle(cx, cy, coreRad * 1.65);
+    g.fillStyle(0x7ef7ff, 0.55);
+    g.fillCircle(cx, cy, coreRad);
+    g.fillStyle(0xffffff, 0.96);
+    g.fillCircle(cx, cy, coreRad * 0.48);
+    g.lineStyle(3, 0xffe066, 0.95);
+    g.strokeCircle(cx, cy, coreRad * 1.28);
+  }
+
   private startGrandVerseClash(boss: BattleEnemyState): void {
     this.grandVerseTriggered = true;
+    this.closeBattleActionPicker();
+    this.cinematic?.dismissAceCutIn(true);
+
     if (this.parry?.active) {
       this.parry = null;
-      this.safeAudioHook('setBattleDucking', false);
     }
     if (this.lockTarget) {
       this.unlockCurrentTarget();
     }
+
+    const bossAccentColor = this.trainer?.accentColor ?? '#ffd866';
+    const bossPortraitPath = this.trainer
+      ? resolveTrainerLpcPortrait(this.trainer)
+      : `./assets/icons/${encodeURIComponent(boss.monsterId)}.webp`;
+
     this.grandVerse = createGrandVerseState({
       biomeId: this.biomeId,
       bossSlotIndex: boss.slotIndex,
       bossName: this.trainer?.name ?? boss.name,
+      bossMonsterName: boss.name,
+      bossAccentColor,
+      bossPortraitPath,
+      bossQuote: this.trainer?.acePhaseQuote,
       rollingWpm: this.getEffectiveWpm(),
       tempoScale: this.save.settings.tempoScale,
       cozyMode: this.save.settings.cozyMode,
       nowMs: performance.now(),
     });
+    this.grandVersePulse = 0;
     this.currentTypoChars = [];
     this.consecutiveCharTypos = 0;
     this.lastKeyProgressAtMs = performance.now();
-    soundManager.playParryTelegraph();
-    this.hud?.showToast(
-      `✦ GRAND VERSE CLASH! TYPE FULL PHRASE WITH [SPACE] TO SHATTER ${boss.name.toUpperCase()}! ✦`,
-      'gold',
-      2200
-    );
+    this.postWordGraceUntil = performance.now() + 180;
+
+    // Distinct dramatic clash audio & subtle cinematic camera focus (never the parry alarm!)
+    this.safeAudioHook('setBattleDucking', true);
+    this.safeAudioHook('setFlowShimmer', true);
+    void soundManager.playSfx('flow_ready', { gain: 0.95 });
+    void soundManager.playSfx('vs_shutter_slam', { gain: 0.65 });
+
+    const leadSlot = this.squadSlots[0] ?? { x: 390, y: 515 };
+    const bossSlot = this.enemySlots[boss.slotIndex] ?? this.enemySlots[0] ?? { x: 915, y: 520 };
+    const accentHex = this.resolveAccentHex(bossAccentColor, boss.element);
+    this.vfx?.playGrandVerseStartVfx(leadSlot.x + 28, leadSlot.y - 78, bossSlot.x, bossSlot.y - 78, accentHex);
+
+    this.redrawGrandVerseClashBeam();
     this.syncHud();
   }
 
@@ -3000,18 +3098,59 @@ export class BattleScene extends Phaser.Scene {
     const expected = gv.phrase[gv.typed.length];
     if (!expected) return;
 
-    this.totalKeystrokes += 1;
+    const lead = this.getLeadMember();
+    const boss = this.enemies[gv.bossSlotIndex] ?? this.getTargetEnemy();
+    const leadSlot = this.squadSlots[0] ?? { x: 390, y: 515 };
+    const bossSlot = this.enemySlots[boss?.slotIndex ?? 0] ?? this.enemySlots[0] ?? { x: 915, y: 520 };
+    const accentHex = this.resolveAccentHex(gv.bossAccentColor, boss?.element);
+
     if (matchesGrandVerseChar(key, expected)) {
+      this.totalKeystrokes += 1;
+      const typedIdx = gv.typed.length;
       gv.typed += expected;
       this.keystrokeCombo += 1;
       this.consecutiveCharTypos = 0;
       this.lastKeyProgressAtMs = performance.now();
+
+      const progress = getGrandVerseProgress(gv.phrase, gv.typed.length);
+      const completedWord =
+        expected !== ' ' &&
+        (gv.typed.length >= gv.phrase.length || gv.phrase[gv.typed.length] === ' ');
+      const wordCharIdx = gv.typed.length - (gv.typed.lastIndexOf(' ') + 1);
+
       soundManager.playKeyThock(this.keystrokeCombo);
+      soundManager.playPentatonicKeystroke(
+        Math.max(0, wordCharIdx - 1),
+        completedWord || expected === ' ',
+        expected === ' ' ? 'Volt' : lead.element
+      );
+      this.hud?.triggerGrandVerseLetterPop(typedIdx);
+
+      if (completedWord) {
+        soundManager.playComboChime(progress.currentWordIndex + 2);
+        this.hud?.triggerGrandVerseWordPulse();
+      }
+
+      this.vfx?.playGrandVerseKeystrokePulse(
+        leadSlot.x + 28,
+        leadSlot.y - 78,
+        bossSlot.x,
+        bossSlot.y - 78,
+        progress.progressRatio,
+        completedWord,
+        accentHex
+      );
+
       if (gv.typed.length >= gv.phrase.length) {
         this.resolveGrandVerseSuccess();
         return;
       }
     } else {
+      // Brief inertia guard on char 0 so a trailing stroke from the move that triggered Grand Verse never buzzes
+      if (gv.typed.length === 0 && performance.now() < this.postWordGraceUntil) {
+        return;
+      }
+      this.totalKeystrokes += 1;
       gv.typos += 1;
       this.totalTypos += 1;
       this.keystrokeCombo = 0;
@@ -3020,7 +3159,7 @@ export class BattleScene extends Phaser.Scene {
         this.currentTypoChars.push(expected.toLowerCase());
       }
       soundManager.playTypoThud();
-      this.hud?.triggerParryShake();
+      this.hud?.triggerGrandVerseShake();
     }
     this.syncHud();
   }
@@ -3029,7 +3168,10 @@ export class BattleScene extends Phaser.Scene {
     const gv = this.grandVerse;
     if (!gv) return;
     const boss = this.enemies[gv.bossSlotIndex] ?? this.getTargetEnemy();
+    const lead = this.getLeadMember();
     const leadSlot = this.squadSlots[0] ?? { x: 390, y: 515 };
+    const bossSlot = this.enemySlots[boss?.slotIndex ?? 0] ?? this.enemySlots[0] ?? { x: 915, y: 520 };
+    const accentHex = this.resolveAccentHex(gv.bossAccentColor, boss?.element);
     const elapsedMs = Math.max(400, performance.now() - gv.startedAt);
     const burstDmg = Math.max(8, Math.round((boss?.maxHp ?? 60) * 0.18));
 
@@ -3041,14 +3183,37 @@ export class BattleScene extends Phaser.Scene {
     });
 
     this.grandVerse = null;
+    this.grandVerseGraphics?.clear();
     this.currentTypoChars = [];
     this.consecutiveCharTypos = 0;
     this.lastKeyProgressAtMs = performance.now();
     this.postWordGraceUntil = performance.now() + POST_WORD_GRACE_MS;
 
+    this.safeAudioHook('setBattleDucking', false);
+    const wasFlowFull = this.flow >= 100;
     this.flow = 100;
     this.updateFlowShimmer();
-    soundManager.playSfx('flow_crit', { gain: 1.0 });
+
+    if (this.cameras?.main) {
+      this.tweens.killTweensOf(this.cameras.main);
+      this.cameras.main.setZoom(1.0);
+    }
+
+    // Climactic Grand Lexicon Beam + Boss Stance Shatter VFX & Hitstop!
+    this.playSquadAttackLunge(this.activeSquadIndex);
+    this.vfx?.playGrandVerseShatterVfx(
+      leadSlot.x + 28,
+      leadSlot.y - 78,
+      bossSlot.x,
+      bossSlot.y - 78,
+      accentHex
+    );
+    void soundManager.playSfx('vfx_synergy_beam', { gain: 0.95 });
+    void soundManager.playSfx('flow_crit', { gain: 1.0 });
+    this.hitStopMs = Math.max(this.hitStopMs, 100);
+
+    this.spawnFloatingText(leadSlot.x, leadSlot.y - 142, '✦ +100% FLOW!', '#ffe066', 1.2);
+    this.spawnFloatingText(bossSlot.x, bossSlot.y - 152, 'GRAND VERSE SHATTER!', '#7ef7ff', 1.28);
 
     if (boss && boss.currentHp > 0) {
       boss.attackChargeMs = 0;
@@ -3060,8 +3225,16 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
+    // Immediately upgrade Slot 2 card into the Lead's Signature Finisher now that Flow = 100%!
+    if (!wasFlowFull) {
+      const leadMoves = contentRegistry.getMovesForMonster(lead.monster.monsterId, lead.monster.moves);
+      if (leadMoves.some((m) => m.slot === 'Finisher')) {
+        this.refreshCard(2);
+      }
+    }
+
     this.hud?.showToast(
-      '✦ GRAND VERSE COMPLETE! BOSS STANCE SHATTERED + 100% FLOW! ✦',
+      '✦ GRAND VERSE SHATTER! BOSS STUNNED + 100% FLOW READY! ✦',
       'gold',
       2200
     );
@@ -3071,12 +3244,32 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private resolveGrandVerseExpired(): void {
+    const gv = this.grandVerse;
+    const boss = gv ? this.enemies[gv.bossSlotIndex] ?? this.getTargetEnemy() : null;
     this.grandVerse = null;
+    this.grandVerseGraphics?.clear();
     this.currentTypoChars = [];
     this.consecutiveCharTypos = 0;
     this.lastKeyProgressAtMs = performance.now();
+
+    this.safeAudioHook('setBattleDucking', false);
+    this.updateFlowShimmer();
+    if (this.cameras?.main) {
+      this.tweens.add({
+        targets: this.cameras.main,
+        zoom: 1.0,
+        duration: 220,
+        ease: 'Cubic.easeOut',
+      });
+    }
+
+    // Give a brief grace window before the Boss strikes after the overlay closes
+    if (boss && boss.currentHp > 0 && boss.attackIntervalMs > 0) {
+      boss.attackChargeMs = Math.min(boss.attackChargeMs, Math.round(boss.attackIntervalMs * 0.4));
+    }
+
     soundManager.playParryMiss();
-    this.hud?.showToast('GRAND VERSE FADED — RESUME COMBAT!', 'crimson', 1450);
+    this.hud?.showToast('GRAND VERSE TIMED OUT — RESUME COMBAT!', 'crimson', 1550);
     this.syncHud();
   }
 
@@ -3371,7 +3564,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private advanceCozyEnemyTurn(): void {
-    if (this.parry?.active) return;
+    if (this.parry?.active || this.grandVerse?.active) return;
     const readyEnemy = this.enemies.find(
       (e) => e.currentHp > 0 && !e.poise.isStaggered && e.stunMs <= 0
     );
@@ -5721,12 +5914,17 @@ export class BattleScene extends Phaser.Scene {
         ? {
             phrase: this.grandVerse.phrase,
             typed: this.grandVerse.typed,
+            typos: this.grandVerse.typos,
             remainingSec: this.grandVerse.remainingMs / 1000,
             ratio:
               this.grandVerse.durationMs > 0
                 ? this.grandVerse.remainingMs / this.grandVerse.durationMs
                 : 0,
             bossName: this.grandVerse.bossName,
+            bossMonsterName: this.grandVerse.bossMonsterName,
+            bossAccentColor: this.grandVerse.bossAccentColor,
+            bossPortraitPath: this.grandVerse.bossPortraitPath,
+            bossQuote: this.grandVerse.bossQuote,
             cozyMode: this.grandVerse.cozyUncapped,
           }
         : null,
@@ -5834,6 +6032,10 @@ export class BattleScene extends Phaser.Scene {
       tw?.stop();
     }
     this.enemyIdleTweens = [];
+
+    this.grandVerse = null;
+    this.grandVerseGraphics?.destroy();
+    this.grandVerseGraphics = null;
 
     this.particlePool = [];
     this.floatingTextPool = [];

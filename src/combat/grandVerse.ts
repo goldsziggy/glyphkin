@@ -11,7 +11,75 @@ export interface GrandVerseState {
   cozyUncapped: boolean;
   bossSlotIndex: number;
   bossName: string;
+  bossMonsterName?: string;
+  bossAccentColor?: string;
+  bossPortraitPath?: string;
+  bossQuote?: string;
   startedAt: number;
+}
+
+export interface GrandVerseProgress {
+  totalChars: number;
+  typedChars: number;
+  progressRatio: number;
+  currentWordIndex: number;
+  totalWords: number;
+  nextChar: string | null;
+  needsSpace: boolean;
+  needsShift: boolean;
+}
+
+const SHIFTED_SYMBOL_SET = new Set([
+  '!',
+  '@',
+  '#',
+  '$',
+  '%',
+  '^',
+  '&',
+  '*',
+  '(',
+  ')',
+  '_',
+  '+',
+  '?',
+  ':',
+  '"',
+  '<',
+  '>',
+  '{',
+  '}',
+  '|',
+  '~',
+]);
+
+export function requiresShiftForChar(ch: string): boolean {
+  if (!ch || ch.length !== 1) return false;
+  if (SHIFTED_SYMBOL_SET.has(ch)) return true;
+  return ch !== ch.toLowerCase() && ch === ch.toUpperCase();
+}
+
+export function getGrandVerseProgress(phrase: string, typedLength: number): GrandVerseProgress {
+  const safeTyped = clamp(Math.floor(typedLength), 0, phrase.length);
+  const words = phrase.split(' ');
+  const totalWords = Math.max(1, words.length);
+  let currentWordIndex = 0;
+  for (let i = 0; i < safeTyped; i++) {
+    if (phrase[i] === ' ') {
+      currentWordIndex = Math.min(totalWords - 1, currentWordIndex + 1);
+    }
+  }
+  const nextChar = safeTyped < phrase.length ? phrase[safeTyped] : null;
+  return {
+    totalChars: phrase.length,
+    typedChars: safeTyped,
+    progressRatio: phrase.length > 0 ? safeTyped / phrase.length : 1,
+    currentWordIndex,
+    totalWords,
+    nextChar,
+    needsSpace: nextChar === ' ',
+    needsShift: nextChar ? requiresShiftForChar(nextChar) : false,
+  };
 }
 
 /**
@@ -93,6 +161,10 @@ export function createGrandVerseState(opts: {
   biomeId: BiomeId;
   bossSlotIndex: number;
   bossName: string;
+  bossMonsterName?: string;
+  bossAccentColor?: string;
+  bossPortraitPath?: string;
+  bossQuote?: string;
   rollingWpm: number;
   tempoScale?: number;
   cozyMode?: boolean;
@@ -103,7 +175,7 @@ export function createGrandVerseState(opts: {
   const wpm = clamp(opts.rollingWpm || 25, 10, 90);
   const tempo = clamp(opts.tempoScale ?? 1.0, 0.5, 2.0);
   const charsPerSec = (wpm * 5) / 60;
-  const baseSec = clamp((phrase.length / charsPerSec) * 2.1 + 3.2, 6.5, 18.0) / tempo;
+  const baseSec = clamp((phrase.length / charsPerSec) * 1.65 + 2.8, 6.5, 13.0) / tempo;
   const durationMs = Math.round(baseSec * 1000);
 
   return {
@@ -116,6 +188,10 @@ export function createGrandVerseState(opts: {
     cozyUncapped: Boolean(opts.cozyMode),
     bossSlotIndex: opts.bossSlotIndex,
     bossName: opts.bossName,
+    bossMonsterName: opts.bossMonsterName,
+    bossAccentColor: opts.bossAccentColor,
+    bossPortraitPath: opts.bossPortraitPath,
+    bossQuote: opts.bossQuote,
     startedAt: opts.nowMs ?? Date.now(),
   };
 }

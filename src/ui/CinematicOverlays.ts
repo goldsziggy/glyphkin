@@ -32,7 +32,7 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function resolveTrainerLpcPortrait(trainer: TrainerPersonaDef): string {
+export function resolveTrainerLpcPortrait(trainer: TrainerPersonaDef): string {
   if (trainer.rank === 'scribe_boss') {
     const bossChar = contentRegistry.getBossCharacterForBiome(trainer.biome);
     if (bossChar?.portraitPath) return bossChar.portraitPath;

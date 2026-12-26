@@ -181,6 +181,14 @@ export class BattleCinematicController {
     return true;
   }
 
+  public dismissAceCutIn(markShown = false): void {
+    if (markShown) {
+      this.aceCutInShown = true;
+    }
+    this.activeCutIn?.close();
+    this.activeCutIn = null;
+  }
+
   /**
    * Climactic KO Slow-Mo Finish -> Victory Fanfare -> Trainer Concession -> Gym Seal Ceremony.
    */
