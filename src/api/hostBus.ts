@@ -1,4 +1,5 @@
 import type { GlyphkinHostInterface, MilestoneEvent, MilestoneType } from '../types';
+import { forwardMilestoneToDesktop } from '../platform/desktopBridge';
 
 function dispatchMilestoneEvent(evt: MilestoneEvent): void {
   if (typeof window === 'undefined') return;
@@ -39,6 +40,9 @@ function dispatchMilestoneEvent(evt: MilestoneEvent): void {
       // Ignore synthetic dispatch failures in non-DOM test environments
     }
   }
+
+  // Forward to Tauri desktop / Steamworks achievement bridge when running natively (no-op on web/XploreOS)
+  forwardMilestoneToDesktop(evt);
 }
 
 /**

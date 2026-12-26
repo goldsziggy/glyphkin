@@ -1,6 +1,7 @@
 import type { BiomeId, TrainerPersonaDef } from '../types';
 import { contentRegistry } from '../data/registry';
 import { soundManager } from '../audio/soundManager';
+import { getTrainerQuoteVoClip } from '../audio/voiceManifest';
 
 const CINEMATIC_STYLE_ID = 'gk-cinematic-overlays-css';
 const SKIP_GUARD_MS = 250;
@@ -409,10 +410,16 @@ export function playPreBattleTauntOverlay(opts: {
     const finish = () => {
       if (done) return;
       done = true;
+      soundManager.stopVo();
       window.removeEventListener('keydown', onKey, true);
       layer.remove();
       resolve();
     };
+
+    const introVo = getTrainerQuoteVoClip(opts.trainer.id, 'intro');
+    if (introVo) {
+      void soundManager.playVo(introVo);
+    }
 
     const onKey = (e: KeyboardEvent) => {
       if (performance.now() < readyAt) return;
@@ -582,6 +589,11 @@ export function playMidBossAceCutIn(opts: {
   `;
   root.appendChild(layer);
 
+  const aceVo = getTrainerQuoteVoClip(opts.trainer.id, 'ace');
+  if (aceVo) {
+    void soundManager.playVo(aceVo);
+  }
+
   let removed = false;
   const close = () => {
     if (removed) return;
@@ -627,10 +639,16 @@ export async function playTrainerConcessionAndSealCeremony(opts: {
     const finish = () => {
       if (done) return;
       done = true;
+      soundManager.stopVo();
       window.removeEventListener('keydown', onKey, true);
       layer.remove();
       resolve();
     };
+
+    const defeatVo = getTrainerQuoteVoClip(opts.trainer.id, 'defeat');
+    if (defeatVo) {
+      void soundManager.playVo(defeatVo);
+    }
 
     const onKey = (e: KeyboardEvent) => {
       if (performance.now() < readyAt) return;

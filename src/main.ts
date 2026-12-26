@@ -7,6 +7,7 @@ import { soundManager } from './audio/soundManager';
 import { registerCustomMonsterTexture } from './art/fallbackGuard';
 import { initHostBus } from './api/hostBus';
 import { initGlyphkinApi } from './api/glyphkinApi';
+import { installFullscreenHotkeys } from './platform/desktopBridge';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { OverworldScene } from './scenes/OverworldScene';
@@ -31,21 +32,53 @@ function applyVisualThemeFromQuery(): void {
   }
 }
 
+function installFatalErrorRecovery(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  let shown = false;
+  const showBanner = (message: string) => {
+    if (shown) return;
+    shown = true;
+    const banner = document.createElement('div');
+    banner.style.cssText =
+      'position:fixed;inset:auto 18px 18px 18px;z-index:99999;background:#261319;border:2px solid #ff7b7b;border-radius:8px;padding:12px 16px;color:#ffe6e6;font-family:system-ui,sans-serif;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,0.65);';
+    const text = document.createElement('span');
+    text.textContent = `Glyphkin encountered a runtime error: ${message.slice(0, 180)}`;
+    const btn = document.createElement('button');
+    btn.textContent = 'Reload Game';
+    btn.style.cssText =
+      'padding:6px 12px;border-radius:5px;border:1px solid #ff9d9d;background:#8c2222;color:#fff;font-weight:700;cursor:pointer;flex-shrink:0;';
+    btn.onclick = () => window.location.reload();
+    banner.appendChild(text);
+    banner.appendChild(btn);
+    document.body.appendChild(banner);
+  };
+  window.addEventListener('error', (ev) => {
+    if (ev.error instanceof Error) showBanner(ev.error.message);
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason ?? '');
+    if (reason && !/AbortError|play\(\) request was interrupted/i.test(reason)) {
+      showBanner(reason);
+    }
+  });
+}
+
 async function bootstrap(): Promise<void> {
   // 0. Apply optional host visual theme token override (?visualTheme=obsidian|toybox|fieldcraft|maker)
   applyVisualThemeFromQuery();
+  installFullscreenHotkeys();
+  installFatalErrorRecovery();
 
   // 1. Initialize standalone Host Event Bus and Open MCP Content/Coaching API
   initHostBus();
   initGlyphkinApi();
 
-  // 2. Restore local IndexedDB save & MCP mods before booting Phaser
+  // 2. Restore local IndexedDB (and desktop Steam Cloud file) save & MCP mods before booting Phaser
   const [mods, saved] = await Promise.all([saveStore.loadMods(), saveStore.loadSave()]);
   contentRegistry.applyModBundle(mods);
   if (saved) {
     gameRuntime.setSave(saved);
-    soundManager.setMuted(saved.settings.muted);
-    soundManager.setVolume(saved.settings.masterVolume);
+    soundManager.applySettings(saved.settings);
   }
 
   // Register any custom MCP cry URLs immediately

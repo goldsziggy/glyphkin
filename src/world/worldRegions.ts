@@ -363,7 +363,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
         name: 'Acolyte Ash',
         x: 470,
         y: 470,
-        intro: 'No rookie reaches Scribe Master Typorex without proving clean A-S-D-F posture!',
+        intro: 'No rookie reaches Warden Clavis & Typorex without proving clean A-S-D-F posture!',
         enemyIds: ['gk_010', 'gk_012'],
         level: 5,
       },
@@ -382,7 +382,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
       name: 'Warden Clavis',
       monsterId: 'gk_106',
       guardIds: ['gk_011', 'gk_013'],
-      level: 8,
+      level: 10,
       intro:
         'I am Warden Clavis of Meadowvale Gym! My ace Typorex and I demand unwavering Home-Row precision for the Home-Row Seal!',
       victoryLine:
@@ -500,7 +500,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
       name: 'Cantor Zephra',
       monsterId: 'gk_107',
       guardIds: ['gk_027', 'gk_029'],
-      level: 12,
+      level: 14,
       intro:
         'I am Cantor Zephra of Treetop Gym! My ace Vanegriff rides the top-row gusts—reach Q through P for the Canopy Feather Seal!',
       victoryLine:
@@ -618,7 +618,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
       name: 'Delver Balthazar',
       monsterId: 'gk_108',
       guardIds: ['gk_043', 'gk_048'],
-      level: 16,
+      level: 18,
       intro:
         'I am Delver Balthazar of Caverns Gym! My ace Jackwyrm guards the deep—strike true with Z-through-M precision for the Cavern Seal!',
       victoryLine:
@@ -736,7 +736,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
       name: 'Dame Valeria',
       monsterId: 'gk_109',
       guardIds: ['gk_059', 'gk_061'],
-      level: 20,
+      level: 21,
       intro:
         'I am Dame Valeria of Alpine Citadel Gym! Match my ace Sceptrion’s thunderous Shift precision for the Citadel Seal!',
       victoryLine:
@@ -854,7 +854,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
       name: 'Foreman Cogsworth',
       monsterId: 'gk_110',
       guardIds: ['gk_078', 'gk_081'],
-      level: 24,
+      level: 25,
       intro:
         'I am Foreman Cogsworth of Foundry Gym! Defeat my ace Clocktitan using 0–9 and symbols to claim the Foundry Gear Seal!',
       victoryLine:
@@ -903,7 +903,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
         targetMapId: 'CoralScriptReef',
         targetSpawn: { x: 205, y: 550 },
         label: 'East Ferry Dock → Tidequill Harbor (Unbound Archipelago!)',
-        requiredSeals: 3,
+        requiredSeals: 6,
       },
     ],
     wildRoamAnchors: [
@@ -919,12 +919,12 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
     npcs: [
       {
         id: 'npc_abyss_guide',
-        name: 'Archscribe Nyx',
+        name: 'Archscribe Cassian',
         role: 'guide',
         x: 785,
         y: 445,
         dialogue:
-          'You have reached Astral Quay—pinnacle of the Lexicon! Challenge Grand Master Inkraken in the Cathedral to the northeast, stock up at the Astral Quay Market, or commune with the Mythical Altar (#112–#120) across the north bridge!',
+          'You have reached Astral Quay—pinnacle of the Lexicon! Challenge Archivist Nyx & Inkraken in the Cathedral to the northeast, stock up at the Astral Quay Market, or commune with the Mythical Altar (#112–#120 & #343–#360) across the north bridge!',
       },
       {
         id: 'npc_abyss_trainer',
@@ -967,7 +967,7 @@ const RAW_WORLD_REGIONS: Record<BiomeId, RegionConfig> = {
       intro:
         'I am Archivist Nyx, Grand Scribe Master of the Lexicon League! Face my ace Inkraken and claim the final Abyssal Quill Seal!',
       victoryLine:
-        'Extraordinary! You are crowned Grand Champion of Glyphkin! The Mythical Lexicon Altar shines for you—bind all 360 Glyphkin!',
+        'Extraordinary! You are crowned Grand Champion of the Mainland! The Mythical Lexicon Altar shines for you—and the eastern ferry now sails to the Unbound Archipelago toward all 560 Glyphkin!',
     },
     mythicalAltar: {
       x: 800,
@@ -2401,7 +2401,7 @@ const RAW_WORLD_ROUTES: Record<WildernessRouteId, RegionConfig> = {
         role: 'trainer',
         x: 1110,
         y: 350,
-        dialogue: 'Beyond that swirling golden portal awaits Astral Quay, Director Redact, and Grand Master Inkraken!',
+        dialogue: 'Beyond that swirling golden portal awaits Astral Quay, Director Redact, and Archivist Nyx & Inkraken!',
         trainerEnemyIds: ['gk_103', 'gk_105'],
         trainerLevel: 26,
       },
@@ -2580,7 +2580,7 @@ export function getRegionUnlockRequirement(biomeId: BiomeId): number {
     case 'InkwellAbyss':
       return 5;
     case 'CoralScriptReef':
-      return 3; // Early Archipelago Ferry pass unlocked at 3 Seals (recommended post-Act 6)
+      return 6; // Unlocks after conquering the Mainland Lexicon League (6 Seals, or Veteran Mode)
     case 'AmberglassDunes':
       return 7;
     case 'VerdantScriptorium':

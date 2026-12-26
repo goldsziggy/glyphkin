@@ -19,6 +19,13 @@ import { getPristineIconDataUrl } from '../art/pristineRemapper';
 import { WORTHINESS_THRESHOLDS, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
+import {
+  isDesktopRuntime,
+  isFullscreenActive,
+  quitDesktopApp,
+  toggleFullscreen,
+} from '../platform/desktopBridge';
+import { openCreditsModal } from './CreditsModal';
 import { getBossGateProgress } from '../world/meadowMap';
 import {
   draftTraitChoices,
@@ -2182,6 +2189,12 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
   const renderSettingsTab = (): string => {
     const s = opts.save.settings;
     const volPct = Math.round((s.masterVolume ?? 0.75) * 100);
+    const musicPct = Math.round((s.musicVolume ?? 0.85) * 100);
+    const sfxPct = Math.round((s.sfxVolume ?? 0.9) * 100);
+    const voicePct = Math.round((s.voiceVolume ?? 0.95) * 100);
+    const voiceOn = s.voiceNarration !== false;
+    const desktopMode = isDesktopRuntime();
+    const fsActive = isFullscreenActive();
     const activeLayout = normalizeKeyboardLayout(s.keyboardLayout);
     return `
       <div>
@@ -2337,17 +2350,62 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             .join('')}
         </div>
 
-        <h3 class="gk-section-heading" style="margin-top:14px;">Audio</h3>
+        <h3 class="gk-section-heading" style="margin-top:14px;">Audio &amp; Voice Narration</h3>
         <div class="gk-setting-row">
           <div>
-            <div style="font-weight:700;">Sound Effects, Music &amp; Cries</div>
-            <div style="font-size:12px;color:var(--gk-muted);">Master Volume: <span id="gk-vol-label" class="gk-mono">${volPct}%</span></div>
+            <div style="font-weight:700;">Master Volume</div>
+            <div style="font-size:12px;color:var(--gk-muted);">Overall output: <span id="gk-vol-label" class="gk-mono">${volPct}%</span></div>
           </div>
           <div style="display:flex;align-items:center;gap:12px;">
             <input type="range" min="0" max="100" value="${volPct}" data-setting="masterVolume" style="width:130px;accent-color:var(--gk-brass-light);" />
             <button class="gk-btn gk-btn-sm ${s.muted ? 'gk-btn-danger' : ''}" data-action="toggle-mute">
               ${s.muted ? 'Unmute' : 'Mute'}
             </button>
+          </div>
+        </div>
+        <div class="gk-setting-row" style="margin-top:6px;">
+          <div>
+            <div style="font-weight:700;">Music · SFX · Character Voice Mix</div>
+            <div style="font-size:11.5px;color:var(--gk-muted);">
+              Music <span id="gk-music-vol-label" class="gk-mono">${musicPct}%</span> ·
+              SFX <span id="gk-sfx-vol-label" class="gk-mono">${sfxPct}%</span> ·
+              Voice <span id="gk-voice-vol-label" class="gk-mono">${voicePct}%</span>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#bfd0e2;">
+              Music
+              <input type="range" min="0" max="100" value="${musicPct}" data-setting="musicVolume" style="width:76px;accent-color:#63d8ff;" />
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#bfd0e2;">
+              SFX
+              <input type="range" min="0" max="100" value="${sfxPct}" data-setting="sfxVolume" style="width:76px;accent-color:var(--gk-emerald);" />
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#bfd0e2;">
+              Voice
+              <input type="range" min="0" max="100" value="${voicePct}" data-setting="voiceVolume" style="width:76px;accent-color:#f472b6;" />
+            </label>
+          </div>
+        </div>
+        <label class="gk-setting-row" style="margin-top:6px;cursor:pointer;">
+          <div>
+            <div style="font-weight:700;">Character Voice Narration (Read-Aloud)</div>
+            <div style="font-size:12px;color:var(--gk-muted);">Spoken character voices for cutscenes, Scribe Masters, Trainers, NPCs &amp; Field Manual.</div>
+          </div>
+          <input type="checkbox" data-setting="voiceNarration" ${voiceOn ? 'checked' : ''} style="width:18px;height:18px;accent-color:#f472b6;" />
+        </label>
+
+        <h3 class="gk-section-heading" style="margin-top:14px;">Display &amp; Credits</h3>
+        <div class="gk-setting-row">
+          <div>
+            <div style="font-weight:700;">Window Display Mode</div>
+            <div style="font-size:12px;color:var(--gk-muted);">Press <span class="gk-keycap" style="height:18px;font-size:10px;">F11</span> or <span class="gk-keycap" style="height:18px;font-size:10px;">ALT+ENTER</span> anytime to toggle fullscreen.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="gk-btn gk-btn-sm ${fsActive ? 'gk-btn-primary' : ''}" data-action="toggle-fullscreen">
+              ${fsActive ? 'Exit Fullscreen' : 'Fullscreen (F11)'}
+            </button>
+            <button class="gk-btn gk-btn-sm" data-action="open-credits">Credits &amp; Licenses</button>
           </div>
         </div>
 
@@ -2376,8 +2434,9 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           }
         </div>
 
-        <div style="display:flex;justify-content:flex-end;margin-top:14px;padding-top:10px;border-top:1px solid #304054;">
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:10px;border-top:1px solid #304054;">
           <button class="gk-btn gk-btn-danger" data-action="return-title">Return to Title</button>
+          ${desktopMode ? '<button class="gk-btn gk-btn-danger" data-action="quit-desktop">Quit to Desktop</button>' : ''}
         </div>
       </div>
     `;
@@ -2887,17 +2946,38 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             if (key === 'adaptiveTempo') opts.save.settings.adaptiveTempo = input.checked;
             if (key === 'autoHealAfterBattle') opts.save.settings.autoHealAfterBattle = input.checked;
             if (key === 'fingerGuideHints') opts.save.settings.fingerGuideHints = input.checked;
+            if (key === 'voiceNarration') {
+              opts.save.settings.voiceNarration = input.checked;
+              soundManager.setVoiceEnabled(input.checked);
+            }
             soundManager.playSfx('ui_click');
             persistAndNotify(opts.save);
             gameRuntime.notifyPacingChanged(opts.save.settings);
           });
-        } else if (input.type === 'range' && key === 'masterVolume') {
+        } else if (input.type === 'range') {
           input.addEventListener('input', () => {
             const vol = Number(input.value) / 100;
-            opts.save.settings.masterVolume = vol;
-            soundManager.setVolume(vol);
-            const lbl = backdrop.querySelector('#gk-vol-label');
-            if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+            if (key === 'masterVolume') {
+              opts.save.settings.masterVolume = vol;
+              soundManager.setVolume(vol);
+              const lbl = backdrop.querySelector('#gk-vol-label');
+              if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+            } else if (key === 'musicVolume') {
+              opts.save.settings.musicVolume = vol;
+              soundManager.setMusicVolume(vol);
+              const lbl = backdrop.querySelector('#gk-music-vol-label');
+              if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+            } else if (key === 'sfxVolume') {
+              opts.save.settings.sfxVolume = vol;
+              soundManager.setSfxVolume(vol);
+              const lbl = backdrop.querySelector('#gk-sfx-vol-label');
+              if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+            } else if (key === 'voiceVolume') {
+              opts.save.settings.voiceVolume = vol;
+              soundManager.setVoiceVolume(vol);
+              const lbl = backdrop.querySelector('#gk-voice-vol-label');
+              if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+            }
           });
           input.addEventListener('change', () => {
             persistAndNotify(opts.save);
@@ -2951,6 +3031,23 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         render();
       });
 
+      backdrop.querySelector('[data-action="toggle-fullscreen"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        void toggleFullscreen().then(() => {
+          if (!closed) render();
+        });
+      });
+
+      backdrop.querySelector('[data-action="open-credits"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        openCreditsModal();
+      });
+
+      backdrop.querySelector('[data-action="quit-desktop"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        void quitDesktopApp();
+      });
+
       backdrop.querySelector('[data-action="export-save"]')?.addEventListener('click', async () => {
         soundManager.playSfx('ui_click');
         try {
@@ -2994,8 +3091,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           const mods = await saveStore.loadMods();
           contentRegistry.resetToBase();
           contentRegistry.applyModBundle(mods);
-          soundManager.setMuted(imported.settings.muted);
-          soundManager.setVolume(imported.settings.masterVolume);
+          soundManager.applySettings(imported.settings);
           persistAndNotify(opts.save);
           gameRuntime.notifyPacingChanged(opts.save.settings);
           gameRuntime.notifyContentUpdated();

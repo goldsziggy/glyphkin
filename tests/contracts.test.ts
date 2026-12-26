@@ -29,8 +29,23 @@ import {
   matchesGrandVerseChar,
   requiresShiftForChar,
 } from '../src/combat/grandVerse';
-import { getRivalStarterId, getRivalStarterName } from '../src/story/storyData';
-import { WORLD_REGIONS, pickHiddenTallGrassEncounter } from '../src/world/worldRegions';
+import { STORY_BEATS, getRivalStarterId, getRivalStarterName } from '../src/story/storyData';
+import {
+  WORLD_REGIONS,
+  getNextMythicalId,
+  getOverworldMapConfig,
+  getRegionUnlockRequirement,
+  isRegionUnlocked,
+  pickHiddenTallGrassEncounter,
+} from '../src/world/worldRegions';
+import {
+  SPEAKER_VOICE_MAP,
+  VOICE_ACTORS,
+  getStoryLineVoClip,
+  getTrainerQuoteVoClip,
+  resolveVoiceActorForSpeaker,
+} from '../src/audio/voiceManifest';
+import { getDesktopPlatformInfo, isDesktopRuntime } from '../src/platform/desktopBridge';
 import { createNewSave, createPartyMonster } from '../src/storage/saveStore';
 import { gameRuntime } from '../src/gameState';
 import { createGlyphkinApi } from '../src/api/glyphkinApi';
@@ -490,5 +505,103 @@ describe('P2 Keyboard Layouts, Grand Verse Clash, Dojo Drills, Loadouts & Daily 
     });
     expect(receipt).toContain('EXPEDITION VICTORY');
     expect(receipt).toContain('2 Relics');
+  });
+
+  it('enforces scaled Archipelago story coords, sequential Archipelago gates, continuity fixes, Prismatic Altar biome, voice casting & safe desktop bridge fallback', async () => {
+    // 1) Chapters 7, 9, 10 ambushes must lie on the 2400x1350 road corridors
+    const ch7 = STORY_BEATS.find((b) => b.id === 'ch7_proofreader_lagoon')!;
+    const ch9 = STORY_BEATS.find((b) => b.id === 'ch9_proofreader_terraces')!;
+    const ch10 = STORY_BEATS.find((b) => b.id === 'ch10_zenith_showdown')!;
+    expect(ch7.triggerPos).toEqual({ x: 1260, y: 750 });
+    expect(ch9.triggerPos).toEqual({ x: 1200, y: 705 });
+    expect(ch10.triggerPos).toEqual({ x: 1200, y: 690 });
+
+    // 2) Archipelago progression gates prevent sequence-breaking to final boss
+    expect(getRegionUnlockRequirement('CoralScriptReef')).toBe(6);
+    expect(WORLD_REGIONS.CoralScriptReef.gymDoor?.requiredSeals).toBe(6);
+    expect(WORLD_REGIONS.AmberglassDunes.gymDoor?.requiredSeals).toBe(7);
+    expect(WORLD_REGIONS.VerdantScriptorium.gymDoor?.requiredSeals).toBe(8);
+    expect(WORLD_REGIONS.PrismaticSpire.gymDoor?.requiredSeals).toBe(9);
+    expect(
+      getOverworldMapConfig('Route7B_KelpAtoll').routeExits.find((e) => e.targetMapId === 'AmberglassDunes')
+        ?.requiredSeals
+    ).toBe(7);
+    expect(
+      getOverworldMapConfig('Route8B_MirageBasin').routeExits.find((e) => e.targetMapId === 'VerdantScriptorium')
+        ?.requiredSeals
+    ).toBe(8);
+    expect(
+      getOverworldMapConfig('Route9B_BambooHollow').routeExits.find((e) => e.targetMapId === 'Route10_RainbowCauseway')
+        ?.requiredSeals
+    ).toBe(9);
+
+    const starter = contentRegistry.getMonster('gk_001')!;
+    const save = createNewSave(starter);
+    expect(isRegionUnlocked(save, 'CoralScriptReef')).toBe(false);
+    save.flags.biomeSeals = {
+      HomeRowMeadows: true,
+      CanopyReach: true,
+      SunkenCaverns: true,
+      TwinPeakCitadel: true,
+      ClockworkFoundry: true,
+      InkwellAbyss: true,
+    };
+    expect(isRegionUnlocked(save, 'CoralScriptReef')).toBe(true);
+    expect(isRegionUnlocked(save, 'AmberglassDunes')).toBe(false);
+    save.flags.biomeSeals.CoralScriptReef = true;
+    expect(isRegionUnlocked(save, 'AmberglassDunes')).toBe(true);
+
+    // 3) Prismatic Spire Mythical Altar resolves Archipelago evolving Mythicals (#557 / #559)
+    const spireMythic = getNextMythicalId(save, 0, 'PrismaticSpire');
+    expect(['gk_557', 'gk_559']).toContain(spireMythic.monsterId);
+    expect(spireMythic.totalCount).toBe(2);
+
+    // 4) Zero legacy monster-as-Gym-Master names or stale 360 count in story/region text
+    const allStoryText = STORY_BEATS.flatMap((b) => [
+      b.objectiveText,
+      ...b.dialogue.map((l) => l.text),
+      ...(b.battle?.victoryDialogue?.map((l) => l.text) ?? []),
+    ]).join(' ');
+    expect(allStoryText).not.toMatch(/Scribe Master Vanegriff|Scribe Master Jackwyrm|Scribe Master Clocktitan|Grand Master Inkraken|Geode Outpost|Gearworks Town|Astral Sanctum/i);
+    expect(WORLD_REGIONS.InkwellAbyss.gymMaster.victoryLine).toContain('560 Glyphkin');
+    expect(WORLD_REGIONS.InkwellAbyss.npcs.some((n) => n.name === 'Archscribe Nyx')).toBe(false);
+
+    // 5) Character voice casting covers all story speakers & bosses cleanly
+    for (const beat of STORY_BEATS) {
+      for (const line of [...beat.dialogue, ...(beat.battle?.victoryDialogue ?? [])]) {
+        const actor = resolveVoiceActorForSpeaker(line.speaker);
+        expect(actor.voiceId.length).toBeGreaterThan(8);
+        expect(SPEAKER_VOICE_MAP[line.speaker]).toBeDefined();
+      }
+    }
+    expect(Object.keys(VOICE_ACTORS).length).toBeGreaterThanOrEqual(20);
+    expect(getStoryLineVoClip('ch1_prof_quill_intro', 'dialogue', 0)).toBe('story_ch1_prof_quill_intro_d1');
+    expect(getTrainerQuoteVoClip('boss_meadows', 'intro')).toBe('trn_boss_meadows_intro');
+
+    // Verify all 266 mastered ElevenLabs .ogg narration files exist and are non-empty on disk
+    const voDir = path.resolve(__dirname, '../public/assets/audio/vo');
+    const voFiles = fs.readdirSync(voDir).filter((f) => f.endsWith('.ogg'));
+    expect(voFiles.length).toBeGreaterThanOrEqual(266);
+    for (const p of ['manual_p1', 'manual_p2', 'manual_p3', 'manual_p4']) {
+      expect(fs.statSync(path.join(voDir, `${p}.ogg`)).size).toBeGreaterThan(2000);
+    }
+    for (const beat of STORY_BEATS) {
+      beat.dialogue.forEach((_, idx) => {
+        const fp = path.join(voDir, `${getStoryLineVoClip(beat.id, 'dialogue', idx)}.ogg`);
+        expect(fs.existsSync(fp), `Missing story VO ${fp}`).toBe(true);
+        expect(fs.statSync(fp).size).toBeGreaterThan(1000);
+      });
+      beat.battle?.victoryDialogue?.forEach((_, idx) => {
+        const fp = path.join(voDir, `${getStoryLineVoClip(beat.id, 'victory', idx)}.ogg`);
+        expect(fs.existsSync(fp), `Missing story victory VO ${fp}`).toBe(true);
+        expect(fs.statSync(fp).size).toBeGreaterThan(1000);
+      });
+    }
+
+    // 6) Desktop Tauri bridge degrades safely in web/XploreOS/Node runtimes
+    expect(isDesktopRuntime()).toBe(false);
+    const info = await getDesktopPlatformInfo();
+    expect(info.desktop).toBe(false);
+    expect(info.steamEnabled).toBe(false);
   });
 });

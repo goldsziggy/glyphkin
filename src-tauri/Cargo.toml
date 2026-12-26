@@ -1,0 +1,31 @@
+[package]
+name = "glyphkin"
+version = "3.0.0"
+description = "Glyphkin v3.0 — The Unbound Archipelago (Standalone Typing Monster-Catcher RPG & Roguelite)"
+authors = ["Glyphkin Studio"]
+edition = "2021"
+
+[lib]
+name = "glyphkin_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+steamworks = { version = "0.11", optional = true }
+
+[features]
+default = []
+# Enable with `cargo build --release --features steam` when shipping on Steamworks
+steam = ["dep:steamworks"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

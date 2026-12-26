@@ -4,6 +4,8 @@ node_modules/
 
 # Build outputs (run `pnpm run build:zip` to produce dist/glyphkin.zip)
 dist/
+src-tauri/target/
+src-tauri/gen/
 
 # Raw uncompiled ElevenLabs source renders & temp QA recordings/dumps
 assets-raw/

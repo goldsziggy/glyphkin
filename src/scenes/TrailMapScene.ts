@@ -345,8 +345,7 @@ export class TrailMapScene extends Phaser.Scene {
       this.run = createExpeditionRun(this.save);
     }
 
-    soundManager.setMuted(this.save.settings.muted);
-    soundManager.setVolume(this.save.settings.masterVolume);
+    soundManager.applySettings(this.save.settings);
     this.playActBiomeMusic();
 
     this.backdropContainer = this.add.container(0, 0).setDepth(0);

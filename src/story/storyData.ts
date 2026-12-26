@@ -233,13 +233,13 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     },
   },
 
-  // ── CHAPTER 2: WINDS OF THE TOP ROW (Treetop Village & Route 2) ───────────
+  // ── CHAPTER 2: WINDS OF THE TOP ROW (Treetop Village & Route 3) ───────────
   {
     id: 'ch2_rival_canopy',
     chapter: 2,
     chapterTitle: 'Chapter 2 · Winds of the Top Row',
     title: 'Treetop Showdown with Rook',
-    objectiveText: 'Head east across Route 2: Galebridge Walk to stop Team Redact Admin Smudge!',
+    objectiveText: 'Head east across Route 3: Galebridge Walk to stop Team Redact Admin Smudge!',
     mapId: 'CanopyReach',
     requiresBeats: ['ch1_team_redact_route1'],
     requiresSeals: ['HomeRowMeadows'],
@@ -274,7 +274,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
         {
           speaker: 'Rival Rook',
           role: 'rival',
-          text: 'Head east onto Route 2 Galebridge Walk—one of Team Redact’s Admins is blocking the Wind-Chime Shrine. And don’t forget Treetop Canopy Gym!',
+          text: 'Head east onto Route 3: Galebridge Walk—one of Team Redact’s Admins is blocking the Wind-Chime Shrine. And don’t forget Treetop Canopy Gym!',
         },
       ],
     },
@@ -317,7 +317,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
         {
           speaker: 'Ranger Pip',
           role: 'mentor',
-          text: 'You saved the Wind-Chime Shrine! Challenge Scribe Master Vanegriff in Treetop Canopy Gym for your Canopy Seal, then descend east into Route 3: Crystal Chasm Pass!',
+          text: 'You saved the Wind-Chime Shrine! Challenge Cantor Zephra & Vanegriff in Treetop Canopy Gym for your Canopy Seal, then head east past Sunbough Haven to Geode Hollow!',
         },
       ],
     },
@@ -363,7 +363,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
         {
           speaker: 'Delver Flint',
           role: 'mentor',
-          text: 'Thank goodness you stopped their drill! Continue north into Geode Outpost and earn the Cavern Seal from Scribe Master Jackwyrm!',
+          text: 'Thank goodness you stopped their drill! Return west to Geode Hollow to earn the Cavern Seal from Delver Balthazar & Jackwyrm, then continue north through Lantern Hollow!',
         },
       ],
     },
@@ -375,7 +375,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 4,
     chapterTitle: 'Chapter 4 · The Summit of Capitals',
     title: 'Rook’s Turning Point',
-    objectiveText: 'Reach Alpine Bastion and defeat Dame Valeria & Sceptrion to earn the Citadel Seal (4/10)!',
+    objectiveText: 'Challenge Dame Valeria & Sceptrion in Alpine Bastion to earn the Citadel Seal (4/10)!',
     mapId: 'Route4_FrostRidge',
     requiresBeats: ['ch3_admin_blott_route3'],
     requiresSeals: ['SunkenCaverns'],
@@ -456,7 +456,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
         {
           speaker: 'Artificer Tessa',
           role: 'mentor',
-          text: 'You shut down the Erasure Relay! Claim your 5th Seal from Scribe Master Clocktitan in Gearworks Town to unlock Route 6: Starlight Victory Road!',
+          text: 'You shut down the Erasure Relay! Claim your 5th Seal from Foreman Cogsworth & Clocktitan in Gearworks Crossing to unlock Starwatch Terrace and Route 11: Starlight Victory Road!',
         },
       ],
     },
@@ -468,7 +468,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 6,
     chapterTitle: 'Chapter 6 · The Lexicon League',
     title: 'Final Rival Test on Victory Road',
-    objectiveText: 'Cross the northern League Gate into Astral Sanctum and stop Director Redact!',
+    objectiveText: 'Cross the northern League Gate into Astral Quay and stop Director Redact!',
     mapId: 'Route6_StarlightRoad',
     requiresBeats: ['ch5_director_redact_foundry'],
     requiresSeals: ['ClockworkFoundry'],
@@ -498,7 +498,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
         {
           speaker: 'Rival Rook',
           role: 'rival',
-          text: 'Hahaha! What a battle! You’re the finest Scribe I’ve ever known. Go shut Director Redact down for good and claim the Champion crown from Grand Master Inkraken!',
+          text: 'Hahaha! What a battle! You’re the finest Scribe I’ve ever known. Go shut Director Redact down for good and claim the Champion crown from Archivist Nyx & Inkraken!',
         },
       ],
     },
@@ -508,7 +508,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     chapter: 6,
     chapterTitle: 'Chapter 6 · The Lexicon League',
     title: 'Director Redact’s Final Stand',
-    objectiveText: 'Enter the Abyssal Cathedral Gym and defeat Grand Master Inkraken to become Lexicon Champion!',
+    objectiveText: 'Enter the Abyssal Cathedral Gym and defeat Archivist Nyx & Inkraken to become Lexicon Champion!',
     mapId: 'InkwellAbyss',
     requiresBeats: ['ch6_rival_victory_road'],
     triggerPos: { x: 1200, y: 810 },
@@ -518,7 +518,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
       {
         speaker: 'Director Redact',
         role: 'villain',
-        text: 'At last, the Astral Sanctum! One strike on the Mythical Altar and every crooked letter in existence vanishes forever!',
+        text: 'At last, Astral Quay! One strike on the Mythical Altar and every crooked letter in existence vanishes forever!',
       },
       {
         speaker: 'Director Redact',
@@ -536,12 +536,12 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
         {
           speaker: 'Director Redact',
           role: 'villain',
-          text: '...I see now. Every mistake you corrected made your rhythm stronger. Erasing flaws erases growth itself. Team Redact is disbanded—the Astral Sanctum is safe.',
+          text: '...I see now. Every mistake you corrected made your rhythm stronger. Erasing flaws erases growth itself. Team Redact is disbanded—Astral Quay is safe.',
         },
         {
           speaker: 'Professor Quill (Key-Com)',
           role: 'mentor',
-          text: 'You saved the Scribe Continent! Now step into the Abyssal Cathedral and challenge Grand Master Inkraken for the 6th Seal and the title of Lexicon Champion!',
+          text: 'You saved the Scribe Continent! Now step into the Abyssal Cathedral and challenge Archivist Nyx & Inkraken for the 6th Seal and the title of Lexicon Champion!',
         },
       ],
     },
@@ -579,6 +579,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     objectiveText: 'Explore Route 13: Lagoon Ribbon & challenge Captain Marina at Tidequill Reef Gym!',
     mapId: 'CoralScriptReef',
     autoOnEnterMap: true,
+    requiresSeals: ['InkwellAbyss'],
     dialogue: [
       {
         speaker: 'Professor Quill',
@@ -600,9 +601,9 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     objectiveText: 'Defeat Captain Marina at Tidequill Reef Gym to earn the Tide-Comma Seal!',
     mapId: 'Route7_LagoonRibbon',
     requiresBeats: ['ch7_ferry_to_reef'],
-    triggerPos: { x: 840, y: 500 },
+    triggerPos: { x: 1260, y: 750 },
     triggerRadius: 110,
-    actorMarker: { name: 'Proofreader Margin', role: 'villain', x: 840, y: 500 },
+    actorMarker: { name: 'Proofreader Margin', role: 'villain', x: 1260, y: 750 },
     dialogue: [
       {
         speaker: 'Proofreader Margin',
@@ -640,6 +641,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     objectiveText: 'Cross Saffron Caravan Road & defeat Nomad Zahir at Sunserif Glass Gym!',
     mapId: 'AmberglassDunes',
     autoOnEnterMap: true,
+    requiresBeats: ['ch7_proofreader_lagoon'],
     requiresSeals: ['CoralScriptReef'],
     dialogue: [
       {
@@ -678,10 +680,11 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     title: 'Chief Proofreader Serif’s Lockdown',
     objectiveText: 'Defeat Archivist Linnea at Verdant Scriptorium Gym for the Botanical Folio Seal!',
     mapId: 'Route9_CalligraphyTerraces',
+    requiresBeats: ['ch8_rival_dunes'],
     requiresSeals: ['AmberglassDunes'],
-    triggerPos: { x: 800, y: 470 },
+    triggerPos: { x: 1200, y: 705 },
     triggerRadius: 115,
-    actorMarker: { name: 'Chief Proofreader Serif', role: 'villain', x: 800, y: 470 },
+    actorMarker: { name: 'Chief Proofreader Serif', role: 'villain', x: 1200, y: 705 },
     dialogue: [
       {
         speaker: 'Chief Proofreader Serif',
@@ -718,10 +721,11 @@ export const STORY_BEATS: readonly StoryBeatDef[] = [
     title: 'The Unbound Finale',
     objectiveText: 'Ascend to Aurora Crown and defeat Grand Illuminator Aurelia!',
     mapId: 'Route10B_ZenithCloudwalk',
+    requiresBeats: ['ch9_proofreader_terraces'],
     requiresSeals: ['VerdantScriptorium'],
-    triggerPos: { x: 800, y: 460 },
+    triggerPos: { x: 1200, y: 690 },
     triggerRadius: 115,
-    actorMarker: { name: 'Chief Proofreader Serif', role: 'villain', x: 800, y: 460 },
+    actorMarker: { name: 'Chief Proofreader Serif', role: 'villain', x: 1200, y: 690 },
     dialogue: [
       {
         speaker: 'Chief Proofreader Serif',
@@ -841,6 +845,17 @@ export function getCurrentQuestObjective(save: PlayerSaveData): {
   const hasSeal = (b: BiomeId) =>
     b === 'HomeRowMeadows' ? Boolean(seals.HomeRowMeadows || save.flags.homeRowSeal) : Boolean(seals[b]);
 
+  // If the Archipelago finale coronation is already complete, always show Post-Game
+  if (completed.has('ch10_archipelago_coronation')) {
+    return {
+      chapter: 10,
+      chapterTitle: 'Post-Game · Grand Illuminator',
+      objective: 'Hunt Mythicals (#112–#120, #343–#360 & #557–#560) and complete the 560-entry Lexidex!',
+      completedCount: completed.size,
+      totalBeats: STORY_BEATS.length,
+    };
+  }
+
   // Find the first incomplete beat in story order
   for (const beat of STORY_BEATS) {
     if (!completed.has(beat.id)) {
@@ -875,13 +890,13 @@ export function getCurrentQuestObjective(save: PlayerSaveData): {
         ch1_rival_meadowvale: 'Challenge Rival Rook by the Meadowvale wooden bridge!',
         ch1_team_redact_route1: 'Travel north to Route 1: Whispering Keypath and stop Team Redact!',
         ch2_rival_canopy: 'Travel north through Route 1 to Treetop Village & meet Rival Rook!',
-        ch2_admin_smudge_route2: 'Cross east onto Route 2: Galebridge Walk to stop Admin Smudge!',
-        ch3_admin_blott_route3: 'Descend into Route 3: Crystal Chasm Pass and confront Admin Blott!',
-        ch4_rival_frost_ridge: 'Climb north onto Route 4: Frostbanner Ridge to meet Rival Rook!',
-        ch5_director_redact_foundry: 'Advance east to Route 5: Brassworks Causeway & stop Director Redact!',
-        ch6_rival_victory_road: 'Enter Route 6: Starlight Victory Road for Rook’s final test!',
-        ch6_redact_final_stand: 'Cross into Astral Sanctum and stop Director Redact’s Final Stand!',
-        ch6_champion_coronation: 'Enter Abyssal Cathedral Gym & defeat Grand Master Inkraken!',
+        ch2_admin_smudge_route2: 'Cross east onto Route 3: Galebridge Walk to stop Admin Smudge!',
+        ch3_admin_blott_route3: 'Head north from Geode Hollow into Route 5: Crystal Chasm Pass to stop Admin Blott!',
+        ch4_rival_frost_ridge: 'Head east from Alpine Bastion onto Route 7: Frostbanner Ridge to meet Rival Rook!',
+        ch5_director_redact_foundry: 'Head north from Gearworks Crossing onto Route 9: Brassworks Causeway & stop Director Redact!',
+        ch6_rival_victory_road: 'Enter Route 11: Starlight Victory Road for Rook’s final test!',
+        ch6_redact_final_stand: 'Cross into Astral Quay and stop Director Redact’s Final Stand!',
+        ch6_champion_coronation: 'Enter Abyssal Cathedral Gym & defeat Archivist Nyx & Inkraken!',
         ch7_ferry_to_reef: 'Sail east from Astral Quay to Tidequill Harbor (Unbound Archipelago)!',
         ch7_proofreader_lagoon: 'Walk east onto Route 13: Lagoon Ribbon to stop the Unbound Proofreaders!',
         ch8_rival_dunes: 'Travel east to Sunserif Oasis in Amberglass Dunes & duel Rival Rook!',
