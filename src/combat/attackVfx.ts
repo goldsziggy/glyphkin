@@ -318,7 +318,12 @@ export class BattleVfxDirector {
     });
   }
 
-  public triggerCameraPunch(shakeIntensity: number, zoomPunch: number, durationMs = 180): void {
+  public triggerCameraPunch(
+    shakeIntensity: number,
+    zoomPunch: number,
+    durationMs = 180,
+    baseZoom = 1.0
+  ): void {
     const cam = this.scene.cameras.main;
     if (!cam) return;
     const mult = getScreenShakeMultiplier(this.shakeLevel);
@@ -329,8 +334,7 @@ export class BattleVfxDirector {
       cam.shake(Math.min(260, Math.round(durationMs * 0.9)), scaledShake);
     }
     if (scaledZoom > 0.004) {
-      const baseZoom = 1.0;
-      const targetZoom = Math.min(1.07, baseZoom + scaledZoom);
+      const targetZoom = Math.min(1.09, baseZoom + scaledZoom);
       this.scene.tweens.killTweensOf(cam);
       cam.setZoom(targetZoom);
       this.scene.tweens.add({
@@ -608,6 +612,240 @@ export class BattleVfxDirector {
     }
     this.triggerCameraPunch(0.014, 0.05, 280);
     this.triggerScreenFlash(accent, 0.26, 200);
+  }
+
+  /**
+   * Dramatic arena clash ignition when a Boss Grand Verse begins:
+   * twin power rings around Lead & Boss + golden rift flash at center stage.
+   */
+  public playGrandVerseStartVfx(
+    playerX: number,
+    playerY: number,
+    bossX: number,
+    bossY: number,
+    accentHex = 0xffd866
+  ): void {
+    const midX = (playerX + bossX) * 0.5;
+    const midY = (playerY + bossY) * 0.5 - 12;
+
+    const pRing = this.scene.add
+      .circle(playerX, playerY, 24, 0x36f082, 0.14)
+      .setStrokeStyle(4, 0x7ef7ff, 0.95)
+      .setDepth(328);
+    const bRing = this.scene.add
+      .circle(bossX, bossY, 28, accentHex, 0.16)
+      .setStrokeStyle(4, accentHex, 0.96)
+      .setDepth(328);
+
+    this.scene.tweens.add({
+      targets: [pRing, bRing],
+      scaleX: 2.9,
+      scaleY: 2.9,
+      alpha: 0,
+      duration: 360,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        pRing.destroy();
+        bRing.destroy();
+      },
+    });
+
+    // Center clash diamond ignition
+    const clashCore = this.scene.add
+      .star(midX, midY, 4, 8, 28, 0xfff5c2, 0.96)
+      .setStrokeStyle(2, accentHex, 0.95)
+      .setDepth(330)
+      .setScale(0.25);
+    this.scene.tweens.add({
+      targets: clashCore,
+      scaleX: 2.2,
+      scaleY: 2.2,
+      angle: 90,
+      alpha: 0,
+      duration: 340,
+      ease: 'Back.easeOut',
+      onComplete: () => clashCore.destroy(),
+    });
+
+    this.triggerCameraPunch(0.008, 0.03, 220, 1.035);
+    this.triggerScreenFlash(accentHex, 0.18, 165);
+  }
+
+  /**
+   * Snappy per-keystroke & per-word energy surge fired from Player Lead into the
+   * Grand Verse clash focal point, visually pushing the beam toward the Boss.
+   */
+  public playGrandVerseKeystrokePulse(
+    playerX: number,
+    playerY: number,
+    bossX: number,
+    bossY: number,
+    progressRatio: number,
+    isWordComplete: boolean,
+    accentHex = 0xffd866
+  ): void {
+    const clamped = Math.max(0, Math.min(1, progressRatio));
+    const clashT = 0.25 + clamped * 0.68;
+    const clashX = lerp(playerX, bossX, clashT);
+    const clashY = lerp(playerY, bossY, clashT) - 10;
+
+    // Fast glowing energy streak from player into clash core
+    const ang = Math.atan2(clashY - playerY, clashX - playerX);
+    const streak = this.scene.add
+      .ellipse(playerX + 12, playerY - 6, isWordComplete ? 34 : 22, isWordComplete ? 10 : 6, 0x36f082, 0.95)
+      .setStrokeStyle(2, 0xfff5c2, 0.95)
+      .setRotation(ang)
+      .setDepth(325);
+    this.scene.tweens.add({
+      targets: streak,
+      x: clashX,
+      y: clashY,
+      scaleX: 0.4,
+      alpha: 0.2,
+      duration: 110,
+      ease: 'Cubic.easeIn',
+      onComplete: () => streak.destroy(),
+    });
+
+    if (isWordComplete) {
+      // Word-completed surge shockwave at the advancing clash core!
+      const ring = this.scene.add
+        .circle(clashX, clashY, 16, 0xffe066, 0.18)
+        .setStrokeStyle(4, 0x7ef7ff, 0.96)
+        .setDepth(329);
+      this.scene.tweens.add({
+        targets: ring,
+        scaleX: 3.1,
+        scaleY: 3.1,
+        alpha: 0,
+        duration: 280,
+        ease: 'Cubic.easeOut',
+        onComplete: () => ring.destroy(),
+      });
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6;
+        const spark = this.scene.add
+          .star(clashX, clashY, 4, 3, 8, i % 2 === 0 ? 0xffe066 : accentHex, 0.95)
+          .setDepth(330);
+        this.scene.tweens.add({
+          targets: spark,
+          x: clashX + Math.cos(a) * 64,
+          y: clashY + Math.sin(a) * 52,
+          scale: 0.15,
+          alpha: 0,
+          duration: 250,
+          ease: 'Quad.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+      this.triggerCameraPunch(0.004, 0.015, 130, 1.035);
+    }
+  }
+
+  /**
+   * Climactic Grand Verse Completion: converging golden-cyan Lexicon Beam
+   * ripping through the Boss + prismatic Stance Shatter nova & heavy camera punch!
+   */
+  public playGrandVerseShatterVfx(
+    playerX: number,
+    playerY: number,
+    bossX: number,
+    bossY: number,
+    accentHex = 0xffd866
+  ): void {
+    const dx = bossX - playerX;
+    const dy = bossY - playerY;
+    const len = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+
+    // Massive golden-cyan Grand Lexicon Beam
+    const outerBeam = this.scene.add
+      .rectangle(playerX, playerY, len + 24, 34, accentHex, 0.88)
+      .setOrigin(0, 0.5)
+      .setRotation(ang)
+      .setDepth(332)
+      .setScale(0.08, 1);
+    const midBeam = this.scene.add
+      .rectangle(playerX, playerY, len + 24, 18, 0x7ef7ff, 0.95)
+      .setOrigin(0, 0.5)
+      .setRotation(ang)
+      .setDepth(333)
+      .setScale(0.08, 1);
+    const coreBeam = this.scene.add
+      .rectangle(playerX, playerY, len + 24, 7, 0xffffff, 1)
+      .setOrigin(0, 0.5)
+      .setRotation(ang)
+      .setDepth(334)
+      .setScale(0.08, 1);
+
+    this.scene.tweens.add({
+      targets: [outerBeam, midBeam, coreBeam],
+      scaleX: 1,
+      duration: 145,
+      ease: 'Expo.easeOut',
+      onComplete: () => {
+        this.scene.tweens.add({
+          targets: [outerBeam, midBeam, coreBeam],
+          scaleY: 0.05,
+          alpha: 0,
+          duration: 260,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            outerBeam.destroy();
+            midBeam.destroy();
+            coreBeam.destroy();
+          },
+        });
+      },
+    });
+
+    // Multi-ring Stance Shatter Nova & diamond shards at Boss!
+    for (let i = 0; i < 3; i++) {
+      const ring = this.scene.add
+        .circle(bossX, bossY, 26 + i * 16, accentHex, i === 0 ? 0.25 : 0)
+        .setStrokeStyle(6 - i * 1.5, i === 0 ? 0xffffff : i === 1 ? 0xffe066 : 0x7ef7ff, 0.98)
+        .setDepth(336);
+      this.scene.tweens.add({
+        targets: ring,
+        scaleX: 3.8 + i * 0.9,
+        scaleY: 3.8 + i * 0.9,
+        alpha: 0,
+        duration: 420 + i * 80,
+        delay: 70 + i * 45,
+        ease: 'Cubic.easeOut',
+        onComplete: () => ring.destroy(),
+      });
+    }
+
+    for (let i = 0; i < 14; i++) {
+      const a = (Math.PI * 2 * i) / 14;
+      const shard = this.scene.add
+        .polygon(
+          bossX,
+          bossY,
+          [0, -12, 8, 0, 0, 12, -8, 0],
+          i % 3 === 0 ? 0xffffff : i % 2 === 0 ? 0xffe066 : 0x7ef7ff,
+          0.98
+        )
+        .setDepth(338);
+      const dist = 92 + (i % 3) * 34;
+      this.scene.tweens.add({
+        targets: shard,
+        x: bossX + Math.cos(a) * dist,
+        y: bossY + Math.sin(a) * (dist * 0.85),
+        angle: 260,
+        scaleX: 0.15,
+        scaleY: 0.15,
+        alpha: 0,
+        duration: 460 + (i % 4) * 50,
+        delay: 75,
+        ease: 'Cubic.easeOut',
+        onComplete: () => shard.destroy(),
+      });
+    }
+
+    this.triggerCameraPunch(0.015, 0.055, 290);
+    this.triggerScreenFlash(0xfff5c0, 0.28, 210);
   }
 
   // ==================== INDIVIDUAL PATTERN CHOREOGRAPHIES ====================

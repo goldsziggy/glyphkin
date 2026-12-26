@@ -25,7 +25,9 @@ import {
 import {
   BIOME_GRAND_VERSES,
   createGrandVerseState,
+  getGrandVerseProgress,
   matchesGrandVerseChar,
+  requiresShiftForChar,
 } from '../src/combat/grandVerse';
 import { getRivalStarterId, getRivalStarterName } from '../src/story/storyData';
 import { WORLD_REGIONS, pickHiddenTallGrassEncounter } from '../src/world/worldRegions';
@@ -394,12 +396,35 @@ describe('P2 Keyboard Layouts, Grand Verse Clash, Dojo Drills, Loadouts & Daily 
       });
       expect(verse.phrase).toContain(' ');
       expect(verse.durationMs).toBeGreaterThanOrEqual(6500);
+      expect(verse.durationMs).toBeLessThanOrEqual(13000);
     }
 
     expect(matchesGrandVerseChar(' ', ' ')).toBe(true);
     expect(matchesGrandVerseChar('t', 'T')).toBe(false);
     expect(matchesGrandVerseChar('T', 'T')).toBe(true);
     expect(matchesGrandVerseChar('T', 't')).toBe(true);
+
+    // Full-sentence progress tracking for cinematic overlay (word index, Space & Shift cues)
+    const startProg = getGrandVerseProgress('Crown Shift Valor!', 0);
+    expect(startProg.totalWords).toBe(3);
+    expect(startProg.currentWordIndex).toBe(0);
+    expect(startProg.nextChar).toBe('C');
+    expect(startProg.needsShift).toBe(true);
+    expect(startProg.needsSpace).toBe(false);
+
+    const spaceProg = getGrandVerseProgress('Crown Shift Valor!', 5);
+    expect(spaceProg.needsSpace).toBe(true);
+    expect(spaceProg.needsShift).toBe(false);
+
+    const secondWordProg = getGrandVerseProgress('Crown Shift Valor!', 6);
+    expect(secondWordProg.currentWordIndex).toBe(1);
+    expect(secondWordProg.nextChar).toBe('S');
+    expect(secondWordProg.needsShift).toBe(true);
+
+    expect(requiresShiftForChar('!')).toBe(true);
+    expect(requiresShiftForChar('#')).toBe(true);
+    expect(requiresShiftForChar('a')).toBe(false);
+    expect(requiresShiftForChar(' ')).toBe(false);
   });
 
   it('builds weak-key weighted Dojo drills, unlocks Lv.15/30 milestone traits, filters Box & formats Daily Receipts', () => {

@@ -1,4 +1,5 @@
 import '../styles/battleHud.css';
+import { getGrandVerseProgress, requiresShiftForChar } from '../combat/grandVerse';
 import type {
   AetherCost,
   AetherElement,
@@ -119,9 +120,14 @@ export interface BattleHudRenderState {
   grandVerse?: {
     phrase: string;
     typed: string;
+    typos: number;
     remainingSec: number;
     ratio: number;
     bossName: string;
+    bossMonsterName?: string;
+    bossAccentColor?: string;
+    bossPortraitPath?: string;
+    bossQuote?: string;
     cozyMode: boolean;
   } | null;
   capture: CaptureState | null;
@@ -288,6 +294,14 @@ interface AetherPipRefs {
   lastVal: number;
 }
 
+interface GrandVerseWordRefs {
+  root: HTMLElement;
+  chars: HTMLElement[];
+}
+
+const GV_MAX_WORDS = 8;
+const GV_MAX_WORD_CHARS = 18;
+
 export interface BattleHudOptions {
   onSwapClick?: () => void;
   onSwapToIndex?: (partyIndex: number) => void;
@@ -339,7 +353,10 @@ export class BattleHud {
   private enemyPrismPips: HTMLElement[] = [];
   private enemyRefs: EnemyCardRefs[] = [];
 
-  // Center-Stage Parry, Grand Verse & Intent Bridge refs
+  // Top row wrapper (hidden cleanly during cinematic Grand Verse Clash)
+  private topRowEl!: HTMLElement;
+
+  // Center-Stage Parry & Intent Bridge refs
   private bridgeWrapEl!: HTMLElement;
   private bridgeBoxEl!: HTMLElement;
   private bridgeIdleTextEl!: HTMLElement;
@@ -347,12 +364,36 @@ export class BattleHud {
   private parryRemainSpan!: HTMLElement;
   private parryTimeEl!: HTMLElement;
   private parryBarFillEl!: HTMLElement;
-  private verseBossLabelEl!: HTMLElement;
-  private verseTypedSpan!: HTMLElement;
-  private verseRemainSpan!: HTMLElement;
-  private verseTimeEl!: HTMLElement;
-  private verseBarFillEl!: HTMLElement;
   private fingerGuideEl!: HTMLElement;
+
+  // Cinematic Full-Screen Grand Verse Clash Overlay refs (Zero-GC pre-allocated token pool)
+  private gvOverlayEl!: HTMLElement;
+  private gvShutterTopEl!: HTMLElement;
+  private gvPortraitFrameEl!: HTMLElement;
+  private gvPortraitImgEl!: HTMLImageElement;
+  private gvBossTitleEl!: HTMLElement;
+  private gvTimerBoxEl!: HTMLElement;
+  private gvTimeEl!: HTMLElement;
+  private gvFuseFillEl!: HTMLElement;
+  private gvQuoteRibbonEl!: HTMLElement;
+  private gvQuoteTextEl!: HTMLElement;
+  private gvPanelEl!: HTMLElement;
+  private gvDirectiveEl!: HTMLElement;
+  private gvWordCounterEl!: HTMLElement;
+  private gvAccuracyPillEl!: HTMLElement;
+  private gvSentenceEl!: HTMLElement;
+  private gvWordRefs: GrandVerseWordRefs[] = [];
+  private gvSpaceRefs: HTMLElement[] = [];
+  private gvCharSlots: HTMLElement[] = [];
+  private gvWordSpansActive: Array<{ wordEl: HTMLElement; start: number; end: number }> = [];
+  private gvChargeFillEl!: HTMLElement;
+  private gvChargePctEl!: HTMLElement;
+  private gvNextCueEl!: HTMLElement;
+  private gvNextKeycapEl!: HTMLElement;
+  private gvSpaceReminderEl!: HTMLElement;
+  private gvFingerHintEl!: HTMLElement;
+  private lastGrandVersePhrase = '';
+  private lastGrandVersePortrait = '';
 
   // Lower-third Move Deck refs (4 move cards + 1 Golden Catch card)
   private cardsTrayEl!: HTMLElement;
@@ -412,6 +453,7 @@ export class BattleHud {
     // Build entire static DOM tree ONCE (Zero-GC during live combat!)
     const topRow = document.createElement('div');
     topRow.className = 'gk-battle-top';
+    this.topRowEl = topRow;
 
     // --- 1. TOP-LEFT SQUAD HUD ---
     const squadStack = document.createElement('div');
@@ -724,6 +766,114 @@ export class BattleHud {
     }
     root.appendChild(captureOverlay);
 
+    // --- 4b. CINEMATIC GRAND VERSE CLASH OVERLAY (FULL-SCREEN FOCUS) ---
+    const gvOverlay = document.createElement('div');
+    gvOverlay.className = 'gk-grand-verse-overlay';
+    gvOverlay.setAttribute('aria-live', 'polite');
+    gvOverlay.innerHTML = `
+      <div class="gk-gv-vignette"></div>
+      <div class="gk-gv-speed-lines">
+        <span class="gk-gv-speed-line" style="top:15%;left:6%;width:160px;animation-delay:0ms;"></span>
+        <span class="gk-gv-speed-line" style="top:26%;left:64%;width:200px;animation-delay:110ms;"></span>
+        <span class="gk-gv-speed-line" style="top:39%;left:14%;width:140px;animation-delay:220ms;"></span>
+        <span class="gk-gv-speed-line" style="top:49%;left:72%;width:180px;animation-delay:65ms;"></span>
+        <span class="gk-gv-speed-line" style="top:21%;left:36%;width:120px;animation-delay:175ms;"></span>
+        <span class="gk-gv-speed-line" style="top:56%;left:42%;width:150px;animation-delay:285ms;"></span>
+      </div>
+
+      <div class="gk-gv-shutter-top" data-ref="gv-shutter-top">
+        <div class="gk-gv-top-inner">
+          <div class="gk-gv-boss-id">
+            <div class="gk-gv-portrait-frame" data-ref="gv-portrait-frame" style="display:none;">
+              <img data-ref="gv-portrait" alt="" />
+            </div>
+            <div class="gk-gv-title-stack">
+              <div class="gk-gv-kicker">✦ GRAND VERSE CLASH ✦</div>
+              <div class="gk-gv-boss-title" data-ref="gv-boss-title">BOSS CLASH</div>
+            </div>
+          </div>
+
+          <div class="gk-gv-reward-pill">⚡ SHATTER STANCE + 100% FLOW</div>
+
+          <div class="gk-gv-timer-box" data-ref="gv-timer-box">
+            <span class="gk-gv-timer-label">TIME</span>
+            <span class="gk-gv-timer-val" data-ref="gv-time">10.0s</span>
+          </div>
+        </div>
+        <div class="gk-gv-fuse-track">
+          <div class="gk-gv-fuse-fill" data-ref="gv-fuse-fill"></div>
+        </div>
+      </div>
+
+      <div class="gk-gv-quote-ribbon" data-ref="gv-quote-ribbon" style="display:none;">
+        <span data-ref="gv-quote-text"></span>
+      </div>
+
+      <div class="gk-gv-stage-wrap">
+        <div class="gk-gv-panel" data-ref="gv-panel">
+          <span class="gk-rivet tl"></span><span class="gk-rivet tr"></span>
+          <span class="gk-rivet bl"></span><span class="gk-rivet br"></span>
+
+          <div class="gk-gv-panel-head">
+            <span class="gk-gv-directive" data-ref="gv-directive">TYPE THE FULL SENTENCE TO UNLEASH FLOW BURST!</span>
+            <div class="gk-gv-stats-row">
+              <span class="gk-gv-stat-pill" data-ref="gv-word-counter">WORD 1 / 3</span>
+              <span class="gk-gv-stat-pill clean" data-ref="gv-accuracy-pill">✦ PERFECT</span>
+            </div>
+          </div>
+
+          <div class="gk-gv-sentence" data-ref="gv-sentence"></div>
+
+          <div class="gk-gv-charge-row">
+            <span class="gk-gv-charge-tag">FLOW SURGE</span>
+            <div class="gk-gv-charge-track">
+              <div class="gk-gv-charge-fill" data-ref="gv-charge-fill"></div>
+            </div>
+            <span class="gk-gv-charge-pct" data-ref="gv-charge-pct">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="gk-gv-shutter-bot">
+        <div class="gk-gv-bot-inner">
+          <div class="gk-gv-next-cue" data-ref="gv-next-cue">
+            <span class="gk-gv-next-label">NEXT KEY</span>
+            <span class="gk-gv-keycap" data-ref="gv-next-keycap">A</span>
+          </div>
+          <span class="gk-gv-space-reminder" data-ref="gv-space-reminder">PRESS [SPACE] BETWEEN WORDS</span>
+          <span class="gk-gv-finger-hint" data-ref="gv-finger-hint" style="display:none;"></span>
+        </div>
+      </div>
+    `;
+    const gvSentenceEl = gvOverlay.querySelector('[data-ref="gv-sentence"]') as HTMLElement;
+    this.gvWordRefs = [];
+    this.gvSpaceRefs = [];
+    this.gvCharSlots = [];
+    this.gvWordSpansActive = [];
+    for (let w = 0; w < GV_MAX_WORDS; w++) {
+      if (w > 0) {
+        const spaceEl = document.createElement('span');
+        spaceEl.className = 'gk-gv-space';
+        spaceEl.style.display = 'none';
+        gvSentenceEl.appendChild(spaceEl);
+        this.gvSpaceRefs.push(spaceEl);
+      }
+      const wordEl = document.createElement('span');
+      wordEl.className = 'gk-gv-word';
+      wordEl.style.display = 'none';
+      const chars: HTMLElement[] = [];
+      for (let c = 0; c < GV_MAX_WORD_CHARS; c++) {
+        const charEl = document.createElement('span');
+        charEl.className = 'gk-gv-char';
+        charEl.style.display = 'none';
+        wordEl.appendChild(charEl);
+        chars.push(charEl);
+      }
+      gvSentenceEl.appendChild(wordEl);
+      this.gvWordRefs.push({ root: wordEl, chars });
+    }
+    root.appendChild(gvOverlay);
+
     // --- 5. END BANNER ---
     const endBanner = document.createElement('div');
     endBanner.className = 'gk-end-banner';
@@ -754,16 +904,6 @@ export class BattleHud {
         </div>
         <div class="gk-parry-bar-track">
           <div class="gk-parry-bar-fill" data-ref="parry-fill"></div>
-        </div>
-      </div>
-      <div class="gk-bridge-verse-content">
-        <div class="gk-verse-headline">
-          <span data-ref="verse-boss-label">✦ GRAND VERSE CLASH — TYPE WITH [SPACE]:</span>
-          <span class="gk-parry-time" data-ref="verse-time">[10.0s]</span>
-        </div>
-        <div class="gk-verse-phrase-big"><span class="gk-typed" data-ref="verse-typed"></span><span class="gk-remain" data-ref="verse-remain"></span></div>
-        <div class="gk-parry-bar-track">
-          <div class="gk-verse-bar-fill" data-ref="verse-fill"></div>
         </div>
       </div>
     `;
@@ -887,11 +1027,31 @@ export class BattleHud {
     this.parryRemainSpan = q('parry-remain');
     this.parryTimeEl = q('parry-time');
     this.parryBarFillEl = q('parry-fill');
-    this.verseBossLabelEl = q('verse-boss-label');
-    this.verseTypedSpan = q('verse-typed');
-    this.verseRemainSpan = q('verse-remain');
-    this.verseTimeEl = q('verse-time');
-    this.verseBarFillEl = q('verse-fill');
+
+    this.gvOverlayEl = gvOverlay;
+    this.gvShutterTopEl = q('gv-shutter-top');
+    this.gvPortraitFrameEl = q('gv-portrait-frame');
+    this.gvPortraitImgEl = q('gv-portrait');
+    this.gvPortraitImgEl.onerror = () => {
+      this.gvPortraitFrameEl.style.display = 'none';
+    };
+    this.gvBossTitleEl = q('gv-boss-title');
+    this.gvTimerBoxEl = q('gv-timer-box');
+    this.gvTimeEl = q('gv-time');
+    this.gvFuseFillEl = q('gv-fuse-fill');
+    this.gvQuoteRibbonEl = q('gv-quote-ribbon');
+    this.gvQuoteTextEl = q('gv-quote-text');
+    this.gvPanelEl = q('gv-panel');
+    this.gvDirectiveEl = q('gv-directive');
+    this.gvWordCounterEl = q('gv-word-counter');
+    this.gvAccuracyPillEl = q('gv-accuracy-pill');
+    this.gvSentenceEl = gvSentenceEl;
+    this.gvChargeFillEl = q('gv-charge-fill');
+    this.gvChargePctEl = q('gv-charge-pct');
+    this.gvNextCueEl = q('gv-next-cue');
+    this.gvNextKeycapEl = q('gv-next-keycap');
+    this.gvSpaceReminderEl = q('gv-space-reminder');
+    this.gvFingerHintEl = q('gv-finger-hint');
 
     this.catchHeaderLeftSpan = q('catch-header-left');
     this.catchTypedSpan = q('catch-typed');
@@ -962,14 +1122,18 @@ export class BattleHud {
     const state = this.pendingState;
 
     const aetherOn = Boolean(state.aetherEnabled);
+    const verseActive = state.phase === 'active' && Boolean(state.grandVerse);
+    this.topRowEl.classList.toggle('gv-hidden', verseActive);
+
     this.renderSquadPanel(state.player, state.cozyMode);
     this.renderAetherBar(state.aetherPool, aetherOn);
     this.renderTelemetry(state.rollingWpm, state.cleanStreak);
     this.renderTrainerPartyPips(state.enemyPartyPips ?? null);
     this.renderEnemies(state.enemies.length > 0 ? state.enemies : [state.enemy], aetherOn);
     this.renderBridge(state);
-    this.renderFingerGuide(state.fingerGuideHint ?? null, state.phase);
+    this.renderFingerGuide(state.fingerGuideHint ?? null, state.phase, verseActive);
     this.renderCards(state);
+    this.renderGrandVerse(state.grandVerse ?? null, state.phase, state.fingerGuideHint ?? null);
     this.renderCapture(state.capture, state.phase);
     this.renderEndBanner(state.bannerMessage ?? null);
   }
@@ -1296,15 +1460,17 @@ export class BattleHud {
   }
 
   private renderBridge(state: BattleHudRenderState): void {
+    const verseActive = state.phase === 'active' && Boolean(state.grandVerse);
     const hideBridge =
-      state.phase === 'capture' || state.phase === 'victory' || state.phase === 'defeat';
+      verseActive ||
+      state.phase === 'capture' ||
+      state.phase === 'victory' ||
+      state.phase === 'defeat';
     this.bridgeWrapEl.classList.toggle('hidden', hideBridge);
     if (hideBridge) return;
 
     const parryActive = Boolean(state.parry && state.parry.active);
-    const verseActive = !parryActive && Boolean(state.grandVerse);
     this.bridgeBoxEl.classList.toggle('parry-active', parryActive);
-    this.bridgeBoxEl.classList.toggle('grand-verse-active', verseActive);
 
     if (parryActive && state.parry) {
       setText(this.parryTypedSpan, state.parry.word.slice(0, state.parry.typed.length));
@@ -1314,16 +1480,6 @@ export class BattleHud {
       const ratio =
         state.parry.durationMs > 0 ? state.parry.remainingMs / state.parry.durationMs : 0;
       setScaleX(this.parryBarFillEl, ratio);
-    } else if (verseActive && state.grandVerse) {
-      const gv = state.grandVerse;
-      setText(
-        this.verseBossLabelEl,
-        `✦ ${gv.bossName.toUpperCase()} GRAND VERSE — TYPE WITH [SPACE]:`
-      );
-      setText(this.verseTypedSpan, gv.phrase.slice(0, gv.typed.length).replace(/ /g, '␣'));
-      setText(this.verseRemainSpan, gv.phrase.slice(gv.typed.length).replace(/ /g, '␣'));
-      setText(this.verseTimeEl, gv.cozyMode ? '[COZY]' : `[${Math.max(0, gv.remainingSec).toFixed(1)}s]`);
-      setScaleX(this.verseBarFillEl, gv.cozyMode ? 1 : gv.ratio);
     } else {
       let idleText: string;
       if (state.aetherEnabled && state.intent.allStaggered) {
@@ -1342,9 +1498,9 @@ export class BattleHud {
     }
   }
 
-  private renderFingerGuide(hint: string | null, phase: BattlePhase): void {
+  private renderFingerGuide(hint: string | null, phase: BattlePhase, verseActive: boolean): void {
     if (!this.fingerGuideEl) return;
-    const show = Boolean(hint) && (phase === 'active' || phase === 'capture');
+    const show = !verseActive && Boolean(hint) && (phase === 'active' || phase === 'capture');
     this.fingerGuideEl.style.display = show ? 'block' : 'none';
     if (show && hint) {
       setText(this.fingerGuideEl, `🤚 ${hint}`);
@@ -1352,8 +1508,12 @@ export class BattleHud {
   }
 
   private renderCards(state: BattleHudRenderState): void {
+    const verseActive = state.phase === 'active' && Boolean(state.grandVerse);
     const hideCards =
-      state.phase === 'capture' || state.phase === 'victory' || state.phase === 'defeat';
+      verseActive ||
+      state.phase === 'capture' ||
+      state.phase === 'victory' ||
+      state.phase === 'defeat';
     this.cardsTrayEl.classList.toggle('hidden', hideCards);
     if (this.tacticalStripEl) {
       this.tacticalStripEl.style.display = hideCards ? 'none' : 'flex';
@@ -1524,6 +1684,183 @@ export class BattleHud {
     }
   }
 
+  private renderGrandVerse(
+    gv: BattleHudRenderState['grandVerse'],
+    phase: BattlePhase,
+    fingerGuideHint: string | null
+  ): void {
+    if (!this.gvOverlayEl) return;
+    const visible = phase === 'active' && Boolean(gv);
+    this.gvOverlayEl.classList.toggle('visible', visible);
+    if (!visible || !gv) {
+      this.lastGrandVersePhrase = '';
+      this.lastGrandVersePortrait = '';
+      return;
+    }
+
+    const accent = gv.bossAccentColor || '#ffd866';
+    this.gvOverlayEl.style.setProperty('--gk-gv-accent', accent);
+
+    // Boss header & portrait
+    const bossLabel =
+      gv.bossMonsterName && gv.bossMonsterName.toUpperCase() !== gv.bossName.toUpperCase()
+        ? `${gv.bossName.toUpperCase()} · ${gv.bossMonsterName.toUpperCase()}`
+        : gv.bossName.toUpperCase();
+    setText(this.gvBossTitleEl, bossLabel);
+
+    if (gv.bossPortraitPath) {
+      if (this.lastGrandVersePortrait !== gv.bossPortraitPath) {
+        this.lastGrandVersePortrait = gv.bossPortraitPath;
+        this.gvPortraitImgEl.src = gv.bossPortraitPath;
+        this.gvPortraitImgEl.alt = gv.bossName;
+        this.gvPortraitFrameEl.style.display = 'flex';
+      }
+    } else {
+      this.gvPortraitFrameEl.style.display = 'none';
+      this.lastGrandVersePortrait = '';
+    }
+
+    if (gv.bossQuote) {
+      this.gvQuoteRibbonEl.style.display = 'inline-flex';
+      setText(this.gvQuoteTextEl, `"${gv.bossQuote}"`);
+    } else {
+      this.gvQuoteRibbonEl.style.display = 'none';
+    }
+
+    // Countdown timer & fuse urgency
+    const urgent = !gv.cozyMode && gv.remainingSec <= 3.0;
+    this.gvTimerBoxEl.classList.toggle('urgent', urgent);
+    this.gvFuseFillEl.classList.toggle('urgent', urgent);
+    this.gvFuseFillEl.classList.toggle('cozy', gv.cozyMode);
+    setText(this.gvTimeEl, gv.cozyMode ? '∞ COZY' : `${Math.max(0, gv.remainingSec).toFixed(1)}s`);
+    setScaleX(this.gvFuseFillEl, gv.cozyMode ? 1 : gv.ratio);
+
+    // Rebuild pre-allocated word & char token layout ONLY when phrase changes (Zero-GC!)
+    if (this.lastGrandVersePhrase !== gv.phrase) {
+      this.lastGrandVersePhrase = gv.phrase;
+      this.gvCharSlots = [];
+      this.gvWordSpansActive = [];
+
+      const words = gv.phrase.split(' ');
+      let charCursor = 0;
+
+      for (let w = 0; w < this.gvWordRefs.length; w++) {
+        const wRef = this.gvWordRefs[w];
+        const word = words[w];
+        const spaceEl = w > 0 ? this.gvSpaceRefs[w - 1] : null;
+
+        if (word === undefined) {
+          wRef.root.style.display = 'none';
+          if (spaceEl) spaceEl.style.display = 'none';
+          continue;
+        }
+
+        if (spaceEl) {
+          spaceEl.style.display = 'inline-flex';
+          this.gvCharSlots[charCursor] = spaceEl;
+          charCursor += 1;
+        }
+
+        wRef.root.style.display = 'inline-flex';
+        const wordStart = charCursor;
+        for (let c = 0; c < wRef.chars.length; c++) {
+          const cEl = wRef.chars[c];
+          const ch = word[c];
+          if (ch === undefined) {
+            cEl.style.display = 'none';
+            continue;
+          }
+          cEl.style.display = 'inline-flex';
+          setText(cEl, ch);
+          if (requiresShiftForChar(ch)) {
+            cEl.dataset.shift = '1';
+          } else {
+            delete cEl.dataset.shift;
+          }
+          this.gvCharSlots[charCursor] = cEl;
+          charCursor += 1;
+        }
+        this.gvWordSpansActive.push({
+          wordEl: wRef.root,
+          start: wordStart,
+          end: charCursor,
+        });
+      }
+    }
+
+    // Update character & word visual states cleanly without DOM allocations
+    const typedLen = gv.typed.length;
+    for (let i = 0; i < this.gvCharSlots.length; i++) {
+      const el = this.gvCharSlots[i];
+      if (!el) continue;
+      const isSpace = gv.phrase[i] === ' ';
+      const isDone = i < typedLen;
+      const isCurrent = i === typedLen;
+      if (isSpace) {
+        const nextCls = `gk-gv-space${isDone ? ' done' : isCurrent ? ' current' : ''}`;
+        if (el.className !== nextCls) el.className = nextCls;
+        setText(el, isCurrent ? 'SPACE' : isDone ? '·' : '␣');
+      } else {
+        el.classList.toggle('done', isDone);
+        el.classList.toggle('current', isCurrent);
+      }
+    }
+
+    for (let w = 0; w < this.gvWordSpansActive.length; w++) {
+      const seg = this.gvWordSpansActive[w];
+      const wDone = typedLen >= seg.end;
+      const wActive = typedLen >= seg.start && typedLen < seg.end;
+      seg.wordEl.classList.toggle('word-done', wDone);
+      seg.wordEl.classList.toggle('word-active', wActive);
+    }
+
+    // Progress & dynamic action directives
+    const progress = getGrandVerseProgress(gv.phrase, typedLen);
+    setScaleX(this.gvChargeFillEl, progress.progressRatio);
+    setText(this.gvChargePctEl, `${Math.round(progress.progressRatio * 100)}%`);
+    setText(
+      this.gvWordCounterEl,
+      `WORD ${Math.min(progress.totalWords, progress.currentWordIndex + 1)} / ${progress.totalWords}`
+    );
+
+    if (gv.typos === 0) {
+      this.gvAccuracyPillEl.className = 'gk-gv-stat-pill clean';
+      setText(this.gvAccuracyPillEl, '✦ PERFECT');
+    } else {
+      this.gvAccuracyPillEl.className = 'gk-gv-stat-pill';
+      setText(this.gvAccuracyPillEl, `${gv.typos} TYPO${gv.typos === 1 ? '' : 'S'}`);
+    }
+
+    // Unmistakable live directive + Next Key indicator
+    if (progress.needsSpace) {
+      setText(this.gvDirectiveEl, 'PRESS [SPACE] NOW FOR THE NEXT WORD!');
+      this.gvDirectiveEl.classList.add('space-prompt');
+      this.gvNextCueEl.classList.add('is-space');
+      this.gvNextCueEl.classList.remove('is-shift');
+      setText(this.gvNextKeycapEl, 'SPACE');
+    } else if (progress.needsShift && progress.nextChar) {
+      setText(this.gvDirectiveEl, `HOLD [SHIFT] + TYPE "${progress.nextChar}"!`);
+      this.gvDirectiveEl.classList.remove('space-prompt');
+      this.gvNextCueEl.classList.remove('is-space');
+      this.gvNextCueEl.classList.add('is-shift');
+      setText(this.gvNextKeycapEl, `⇧ SHIFT + ${progress.nextChar}`);
+    } else if (progress.nextChar) {
+      setText(this.gvDirectiveEl, 'TYPE THE FULL SENTENCE TO UNLEASH FLOW BURST!');
+      this.gvDirectiveEl.classList.remove('space-prompt');
+      this.gvNextCueEl.classList.remove('is-space', 'is-shift');
+      setText(this.gvNextKeycapEl, progress.nextChar.toUpperCase());
+    }
+
+    if (fingerGuideHint) {
+      this.gvFingerHintEl.style.display = 'inline-flex';
+      this.gvSpaceReminderEl.style.display = 'none';
+      setText(this.gvFingerHintEl, `🤚 ${fingerGuideHint}`);
+    } else {
+      this.gvFingerHintEl.style.display = 'none';
+      this.gvSpaceReminderEl.style.display = 'inline-flex';
+    }
+  }
+
   private renderCapture(capture: CaptureState | null, phase: BattlePhase): void {
     const visible = phase === 'capture' && Boolean(capture && capture.active);
     this.captureOverlayEl.classList.toggle('visible', visible);
@@ -1646,6 +1983,23 @@ export class BattleHud {
     this.pulseClass(this.parryTypedSpan, 'gk-letter-pop', 95);
   }
 
+  triggerGrandVerseLetterPop(charIndex: number): void {
+    const slotEl = this.gvCharSlots[charIndex];
+    if (slotEl) {
+      this.pulseClass(slotEl, 'gk-gv-pop', 130);
+    }
+  }
+
+  triggerGrandVerseWordPulse(): void {
+    if (!this.gvPanelEl) return;
+    this.pulseClass(this.gvPanelEl, 'gk-gv-word-pulse', 240);
+  }
+
+  triggerGrandVerseShake(): void {
+    if (!this.gvPanelEl) return;
+    this.pulseShake(this.gvPanelEl);
+  }
+
   triggerCatchLetterPop(): void {
     if (!this.catchTypedSpan) return;
     this.pulseClass(this.catchTypedSpan, 'gk-letter-pop', 95);
@@ -1728,9 +2082,15 @@ export class BattleHud {
     this.enemyPrismPips = [];
     this.badgeChipEls = [];
     this.captureStepEls = [];
+    this.gvWordRefs = [];
+    this.gvSpaceRefs = [];
+    this.gvCharSlots = [];
+    this.gvWordSpansActive = [];
     this.aetherRefs.clear();
     this.lastTelemetryText = '';
     this.lastBridgeIdleText = '';
     this.lastBannerKey = '';
+    this.lastGrandVersePhrase = '';
+    this.lastGrandVersePortrait = '';
   }
 }
