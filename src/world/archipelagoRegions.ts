@@ -267,7 +267,7 @@ export const RAW_ARCHIPELAGO_REGIONS: Record<ArchipelagoBiomeId, RegionConfig> =
     spawnPoint: { x: 800, y: 560 },
     dojoDoor: { x: 295, y: 410, label: 'Tidequill Harbor Dojo' },
     marketDoor: { x: 935, y: 455, label: 'Tidequill Market (Orbs & Catalysts)' },
-    gymDoor: { x: 1295, y: 395, label: 'Tidequill Reef Gym', requiredSeals: 3 },
+    gymDoor: { x: 1295, y: 395, label: 'Tidequill Reef Gym', requiredSeals: 6 },
     routeExits: [
       {
         id: 'reef_west_ferry_to_abyss',
@@ -354,7 +354,7 @@ export const RAW_ARCHIPELAGO_REGIONS: Record<ArchipelagoBiomeId, RegionConfig> =
     spawnPoint: { x: 800, y: 560 },
     dojoDoor: { x: 295, y: 410, label: 'Sunserif Oasis Dojo' },
     marketDoor: { x: 935, y: 455, label: 'Sunserif Bazaar (Orbs & Quills)' },
-    gymDoor: { x: 1295, y: 395, label: 'Sunserif Glass Gym', requiredSeals: 0 },
+    gymDoor: { x: 1295, y: 395, label: 'Sunserif Glass Gym', requiredSeals: 7 },
     routeExits: [
       {
         id: 'dunes_west_to_route7b',
@@ -432,7 +432,7 @@ export const RAW_ARCHIPELAGO_REGIONS: Record<ArchipelagoBiomeId, RegionConfig> =
     spawnPoint: { x: 800, y: 560 },
     dojoDoor: { x: 295, y: 410, label: 'Folio Conservatory Dojo' },
     marketDoor: { x: 935, y: 455, label: 'Conservatory Apothecary & Inkstones' },
-    gymDoor: { x: 1295, y: 395, label: 'Verdant Scriptorium Gym', requiredSeals: 0 },
+    gymDoor: { x: 1295, y: 395, label: 'Verdant Scriptorium Gym', requiredSeals: 8 },
     routeExits: [
       {
         id: 'scriptorium_south_to_route8b',
@@ -510,7 +510,7 @@ export const RAW_ARCHIPELAGO_REGIONS: Record<ArchipelagoBiomeId, RegionConfig> =
     spawnPoint: { x: 800, y: 560 },
     dojoDoor: { x: 295, y: 410, label: 'Aurora Crown Dojo' },
     marketDoor: { x: 935, y: 455, label: 'Prism Summit Emporium' },
-    gymDoor: { x: 1295, y: 395, label: 'Prismatic Crown Sanctuary', requiredSeals: 0 },
+    gymDoor: { x: 1295, y: 395, label: 'Prismatic Crown Sanctuary', requiredSeals: 9 },
     routeExits: [
       {
         id: 'spire_south_to_route10b',
@@ -1010,7 +1010,7 @@ export const RAW_ARCHIPELAGO_ROUTES: Record<ArchipelagoRouteId, RegionConfig> = 
         targetMapId: 'AmberglassDunes',
         targetSpawn: { x: 185, y: 550 },
         label: 'East Ferry-Causeway → Sunserif Oasis (Amberglass Dunes)',
-        requiredSeals: 0,
+        requiredSeals: 7,
       },
     ],
     wildRoamAnchors: [
@@ -1168,7 +1168,7 @@ export const RAW_ARCHIPELAGO_ROUTES: Record<ArchipelagoRouteId, RegionConfig> = 
         targetMapId: 'VerdantScriptorium',
         targetSpawn: { x: 800, y: 760 },
         label: 'North Arch → Folio Grove (Verdant Scriptorium)',
-        requiredSeals: 0,
+        requiredSeals: 8,
       },
     ],
     wildRoamAnchors: [
@@ -1326,7 +1326,7 @@ export const RAW_ARCHIPELAGO_ROUTES: Record<ArchipelagoRouteId, RegionConfig> = 
         targetMapId: 'Route10_RainbowCauseway',
         targetSpawn: { x: 1425, y: 510 },
         label: 'West Sky-Lift → Route 19: Rainbow Causeway (Prismatic Spire)',
-        requiredSeals: 0,
+        requiredSeals: 9,
       },
     ],
     wildRoamAnchors: [

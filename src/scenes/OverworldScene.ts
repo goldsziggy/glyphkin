@@ -33,6 +33,13 @@ import {
 import { createNewSave, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
+import {
+  getGymAcolyteVoClip,
+  getGymMasterVictoryVoClip,
+  getOverworldNpcVoClip,
+  getStoryLineVoClip,
+  getTrainerQuoteVoClip,
+} from '../audio/voiceManifest';
 import { ensureMonsterTexture, getMonsterTextureKey } from '../art/fallbackGuard';
 import {
   getCharacterTextureKey,
@@ -510,8 +517,7 @@ export class OverworldScene extends Phaser.Scene {
       this.save.flags.biomeSeals.HomeRowMeadows = true;
     }
 
-    soundManager.setMuted(this.save.settings.muted);
-    soundManager.setVolume(this.save.settings.masterVolume);
+    soundManager.applySettings(this.save.settings);
 
     // Determine initial mapId & biome (restoring saved route/town state)
     const savedBiome: BiomeId =
@@ -747,20 +753,37 @@ export class OverworldScene extends Phaser.Scene {
         }
 
         if (completedStoryBeat?.battle?.victoryDialogue?.length) {
-          this.openStoryDialogueModal(completedStoryBeat.battle.victoryDialogue, () => {
-            this.rebuildStoryActors();
-            this.refreshHud();
-            this.checkAutoEnterStoryBeats();
-          });
+          this.openStoryDialogueModal(
+            completedStoryBeat.battle.victoryDialogue,
+            () => {
+              this.rebuildStoryActors();
+              this.refreshHud();
+              this.checkAutoEnterStoryBeats();
+            },
+            'Continue',
+            { beatId: completedStoryBeat.id, phase: 'victory' }
+          );
           return;
         }
 
         if (sealJustEarned) {
           const total = getEarnedSealCount(this.save);
+          const sealRegion = WORLD_REGIONS[this.currentBiome];
+          const gm = sealRegion?.gymMaster;
+          const bossPersona = contentRegistry.getScribeMasterForBiome(this.currentBiome);
           this.showToast(
             `★ Earned the ${sealJustEarned.sealName}! (${total}/${BIOME_ORDER.length} Gym Seals — check [M] World Map for newly unlocked routes!)`,
             5200
           );
+          if (gm?.victoryLine) {
+            this.openDialogueModal({
+              speaker: bossPersona ? `${bossPersona.title} ${bossPersona.name}` : gm.name,
+              subtitle: `★ ${sealJustEarned.sealName} Awarded · ${total}/${BIOME_ORDER.length} Gym Seals`,
+              body: gm.victoryLine,
+              accentColor: bossPersona?.accentColor ?? '#ffd754',
+              voClip: getGymMasterVictoryVoClip(gm.id),
+            });
+          }
         } else if (battleResult.outcome === 'lost') {
           const dojoLabel =
             WORLD_REGIONS[this.currentBiome].dojoDoor?.label ??
@@ -857,6 +880,9 @@ export class OverworldScene extends Phaser.Scene {
 
   private isRouteExitUnlocked(exit: RouteExitConfig): boolean {
     if (this.save.settings?.veteranMode) return true;
+    if (exit.requiredSeals > 0 && exit.targetBiome !== this.currentBiome && isRegionUnlocked(this.save, exit.targetBiome)) {
+      return true;
+    }
     return getEarnedSealCount(this.save) >= exit.requiredSeals;
   }
 
@@ -897,7 +923,8 @@ export class OverworldScene extends Phaser.Scene {
         if (spec.monsterId) requiredMonsterIds.add(spec.monsterId);
       }
       if (cfgAtCall.mythicalAltar) {
-        const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+        const altarBiome: BiomeId = biomeAtCall === 'PrismaticSpire' ? 'PrismaticSpire' : 'InkwellAbyss';
+        const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor, altarBiome);
         if (nextMythic?.monsterId) requiredMonsterIds.add(nextMythic.monsterId);
       }
     } else if (viewAtCall === 'gym') {
@@ -2204,17 +2231,20 @@ export class OverworldScene extends Phaser.Scene {
       );
     }
 
-    // 4. Mythical Lexicon Altar (InkwellAbyss North-Center)
+    // 4. Mythical Lexicon / Prismatic Altar (InkwellAbyss or PrismaticSpire)
     if (region.mythicalAltar) {
-      const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+      const altarBiome: BiomeId =
+        this.currentBiome === 'PrismaticSpire' ? 'PrismaticSpire' : 'InkwellAbyss';
+      const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor, altarBiome);
       const mythicDef = contentRegistry.getMonster(nextMythic.monsterId);
+      const altarPrefix = altarBiome === 'PrismaticSpire' ? 'PRISMATIC ALTAR' : 'MYTHICAL ALTAR';
       const altarLabel = nextMythic.allCaught
-        ? `✦ MYTHICAL ALTAR (ALL 9 BOUND!)`
-        : `✦ MYTHICAL ALTAR · ${mythicDef?.name.toUpperCase() ?? nextMythic.monsterId} (#${mythicDef?.dexNumber ?? '112'})`;
+        ? `✦ ${altarPrefix} (ALL ${nextMythic.totalCount} BOUND!)`
+        : `✦ ${altarPrefix} · ${mythicDef?.name.toUpperCase() ?? nextMythic.monsterId} (#${mythicDef?.dexNumber ?? '112'})`;
       this.createPortalBeacon(
         region.mythicalAltar.x,
         region.mythicalAltar.y,
-        0xa78bfa,
+        altarBiome === 'PrismaticSpire' ? 0xf472b6 : 0xa78bfa,
         altarLabel,
         34
       );
@@ -2348,7 +2378,9 @@ export class OverworldScene extends Phaser.Scene {
     const cfg = getOverworldMapConfig(this.currentMapId);
     if (this.viewMode !== 'exterior' || !cfg.mythicalAltar) return;
 
-    const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor);
+    const altarBiome: BiomeId =
+      this.currentBiome === 'PrismaticSpire' ? 'PrismaticSpire' : 'InkwellAbyss';
+    const nextMythic = getNextMythicalId(this.save, mythicalAltarCursor, altarBiome);
     const def = contentRegistry.getMonster(nextMythic.monsterId);
     if (!def) return;
 
@@ -2704,6 +2736,7 @@ export class OverworldScene extends Phaser.Scene {
 
         markMapVisited(this.save, targetMapId);
         this.persistPositionNow();
+    soundManager.stopVo();
         this.renderCurrentView();
 
         // Crossfade cleanly between cozy Town music & Wild Zone regional themes on every transition
@@ -3646,7 +3679,8 @@ export class OverworldScene extends Phaser.Scene {
   private openStoryDialogueModal(
     lines: readonly StoryDialogueLine[],
     onFinish: () => void,
-    finalButtonLabel = 'Continue'
+    finalButtonLabel = 'Continue',
+    voContext?: { beatId: string; phase: 'dialogue' | 'victory' }
   ): void {
     if (lines.length === 0) {
       onFinish();
@@ -3660,6 +3694,11 @@ export class OverworldScene extends Phaser.Scene {
     this.pressedKeys.clear();
     this.setHudVisible(false);
     soundManager.playSfx('ui_click');
+    if (voContext) {
+      soundManager.prefetchVo(
+        lines.map((_, i) => getStoryLineVoClip(voContext.beatId, voContext.phase, i))
+      );
+    }
 
     const root = document.getElementById('hud-overlay-root') ?? document.body;
     const backdrop = document.createElement('div');
@@ -3689,6 +3728,7 @@ export class OverworldScene extends Phaser.Scene {
     const cleanup = () => {
       if (closed) return;
       closed = true;
+      soundManager.stopVo();
       window.clearTimeout(readyTimer);
       window.removeEventListener('keydown', onKeyDown, true);
       backdrop.remove();
@@ -3725,10 +3765,21 @@ export class OverworldScene extends Phaser.Scene {
 
     const renderLine = () => {
       const line = lines[idx];
-      const meta = roleMeta[line.role] ?? roleMeta.narrator;
+      const baseMeta = roleMeta[line.role] ?? roleMeta.narrator;
+      const isProofreader =
+        line.role === 'villain' && /proofreader|serif|margin/i.test(line.speaker);
+      const meta = isProofreader
+        ? { label: 'PROOFREADERS', color: '#f472b6', bg: '#4a183b' }
+        : baseMeta;
       const speakerColor = line.accentHex ?? meta.color;
       const isLast = idx === lines.length - 1;
       const btnText = isLast ? finalButtonLabel : 'Next';
+      const lineVoClip = voContext
+        ? getStoryLineVoClip(voContext.beatId, voContext.phase, idx)
+        : null;
+      if (lineVoClip) {
+        void soundManager.playVo(lineVoClip);
+      }
 
       backdrop.innerHTML = `
         <div class="gk-panel gk-story-dialog-box">
@@ -3737,7 +3788,10 @@ export class OverworldScene extends Phaser.Scene {
               <span class="gk-role-pill" style="color:${meta.color};background:${meta.bg};">${meta.label}</span>
               <h2 class="gk-modal-title" style="color:${speakerColor};font-size:18px;">${escapeHtml(line.speaker)}</h2>
             </div>
-            <span class="gk-mono gk-story-counter">${idx + 1}/${lines.length}</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${lineVoClip ? '<button type="button" class="gk-btn gk-btn-sm" data-action="story-replay-vo" title="Replay voice line">🔊 Replay</button>' : ''}
+              <span class="gk-mono gk-story-counter">${idx + 1}/${lines.length}</span>
+            </div>
           </div>
 
           <div class="gk-story-body">
@@ -3757,6 +3811,11 @@ export class OverworldScene extends Phaser.Scene {
       `;
 
       backdrop.querySelector('[data-action="story-next"]')?.addEventListener('click', advance);
+      if (lineVoClip) {
+        backdrop.querySelector('[data-action="story-replay-vo"]')?.addEventListener('click', () => {
+          void soundManager.playVo(lineVoClip);
+        });
+      }
     };
 
     renderLine();
@@ -3813,25 +3872,35 @@ export class OverworldScene extends Phaser.Scene {
 
           const battleRegion = WORLD_REGIONS[battleSpec.biomeId];
           const isRival = battleSpec.kind === 'rival';
+          const isProofreader =
+            !isRival && (beat.chapter >= 7 || /proofreader|serif|margin/i.test(battleSpec.title));
           const storyPortrait = isRival
             ? './assets/characters/rival_02_portrait.webp'
             : './assets/characters/boss_trainer_inkwell_portrait.webp';
           const storyTrainerOverride: Partial<TrainerPersonaDef> = {
             id: `story_${beat.id}`,
             name: battleSpec.title,
-            title: isRival ? 'Crimson Scribe Rival' : 'Team Redact',
+            title: isRival
+              ? 'Crimson Scribe Rival'
+              : isProofreader
+                ? 'The Unbound Proofreaders'
+                : 'Team Redact',
             rank: 'trainer',
             biome: battleSpec.biomeId,
             actIndex: battleRegion.actNumber,
             portraitAsset: storyPortrait,
-            accentColor: isRival ? '#ff6b6b' : '#b78cff',
+            accentColor: isRival ? '#ff6b6b' : isProofreader ? '#f472b6' : '#b78cff',
             introTaunt: beat.dialogue[beat.dialogue.length - 1]?.text ?? `Prepare to battle ${battleSpec.title}!`,
             acePhaseQuote: isRival
               ? 'No holding back! My ace is giving everything!'
-              : 'Witness Team Redact’s final strike!',
+              : isProofreader
+                ? 'Behold the Unbound Proofreaders’ spotless final draft!'
+                : 'Witness Team Redact’s final strike!',
             defeatQuote: isRival
               ? 'Whoa—your typing rhythm keeps getting sharper! Next time I’ll catch up!'
-              : 'Impossible! Clean keystrokes shattered our redaction!',
+              : isProofreader
+                ? 'Impossible! Your living cadence shattered our stasis lock!'
+                : 'Impossible! Clean keystrokes shattered our redaction!',
           };
           this.startBattleTransition(
             {
@@ -3856,14 +3925,15 @@ export class OverworldScene extends Phaser.Scene {
         // Non-battle story beat (e.g. Professor Quill intro, Lexicon Champion coronation)
         markStoryBeatCompleted(this.save, beat.id);
         void saveStore.save(this.save);
-        if (beat.id === 'ch6_champion_coronation') {
+        if (beat.id === 'ch6_champion_coronation' || beat.id === 'ch10_archipelago_coronation') {
           void soundManager.playSfx('act_fanfare', { gain: 0.95 });
         }
         this.rebuildStoryActors();
         this.refreshHud();
         this.showToast(`📖 ${beat.chapterTitle} — ${beat.title}`, 4000);
       },
-      finalLabel
+      finalLabel,
+      { beatId: beat.id, phase: 'dialogue' }
     );
   }
 
@@ -3879,6 +3949,7 @@ export class OverworldScene extends Phaser.Scene {
     primaryLabel?: string;
     onPrimary?: () => void;
     mandatory?: boolean;
+    voClip?: string | null;
   }): void {
     if (this.activeOverlay) {
       this.activeOverlay.close();
@@ -3887,6 +3958,9 @@ export class OverworldScene extends Phaser.Scene {
     this.pressedKeys.clear();
     this.setHudVisible(false);
     soundManager.playSfx('ui_click');
+    if (opts.voClip) {
+      void soundManager.playVo(opts.voClip);
+    }
 
     const isMandatory = Boolean(opts.mandatory && opts.onPrimary);
     const root = document.getElementById('hud-overlay-root') ?? document.body;
@@ -3904,6 +3978,7 @@ export class OverworldScene extends Phaser.Scene {
     const cleanup = () => {
       if (closed) return;
       closed = true;
+      soundManager.stopVo();
       window.clearTimeout(readyTimer);
       window.removeEventListener('keydown', onKeyDown, true);
       backdrop.remove();
@@ -3956,7 +4031,10 @@ export class OverworldScene extends Phaser.Scene {
             <h2 class="gk-modal-title" style="color:${accent};">${escapeHtml(opts.speaker)}</h2>
             <div style="font-size:11.5px;color:var(--gk-muted);font-weight:700;">${escapeHtml(opts.subtitle)}</div>
           </div>
-          ${isMandatory ? '' : '<button class="gk-btn gk-btn-sm" data-action="close">Close (ESC)</button>'}
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${opts.voClip ? '<button type="button" class="gk-btn gk-btn-sm" data-action="replay-vo" title="Replay voice line">🔊 Replay</button>' : ''}
+            ${isMandatory ? '' : '<button class="gk-btn gk-btn-sm" data-action="close">Close (ESC)</button>'}
+          </div>
         </div>
 
         <div style="background:#172230;border:1px solid #41556e;border-radius:7px;padding:13px 15px;font-size:14px;line-height:1.55;color:var(--gk-ivory);">
@@ -3983,6 +4061,12 @@ export class OverworldScene extends Phaser.Scene {
       b.addEventListener('click', closeOnly);
     });
     backdrop.querySelector('[data-action="primary"]')?.addEventListener('click', triggerPrimary);
+    if (opts.voClip) {
+      const clipId = opts.voClip;
+      backdrop.querySelector('[data-action="replay-vo"]')?.addEventListener('click', () => {
+        void soundManager.playVo(clipId);
+      });
+    }
 
     root.appendChild(backdrop);
     this.activeOverlay = { close: cleanup };
@@ -4017,6 +4101,7 @@ export class OverworldScene extends Phaser.Scene {
     this.setHudVisible(false);
     soundManager.playSfx('ui_click');
     this.persistPositionNow();
+    soundManager.stopVo();
 
     this.activeOverlay = openPauseOverlay({
       save: this.save,
@@ -4037,6 +4122,7 @@ export class OverworldScene extends Phaser.Scene {
         this.activeOverlay = null;
         this.pauseMenuOpen = false;
         this.persistPositionNow();
+    soundManager.stopVo();
         this.scene.start('TitleScene');
       },
     });
@@ -4365,6 +4451,7 @@ export class OverworldScene extends Phaser.Scene {
           locationLabel: `${mapCfg.townName} Trainer`,
           actNumber: mapCfg.actNumber,
           mandatory: false,
+          voClip: getOverworldNpcVoClip(npc.id),
         });
       } else {
         this.openDialogueModal({
@@ -4372,6 +4459,7 @@ export class OverworldScene extends Phaser.Scene {
           subtitle: `${mapCfg.townName} · ${npc.role === 'sage' ? 'Lore Sage' : 'Town Guide'}`,
           body: npc.dialogue,
           accentColor: mapCfg.accentHex,
+          voClip: getOverworldNpcVoClip(npc.id),
         });
       }
       return;
@@ -4455,6 +4543,7 @@ export class OverworldScene extends Phaser.Scene {
         actNumber: townRegion.actNumber,
         accentFallback: '#f7b538',
         mandatory: false,
+        voClip: getGymAcolyteVoClip(ac.id),
       });
       return;
     }
@@ -4485,6 +4574,7 @@ export class OverworldScene extends Phaser.Scene {
           ? `We've sharpened our cadence since last time! My team is now Lv. ${spec.level}—care for Rematch #${wins}?`
           : (bossPersona?.introTaunt ?? gm.intro),
         accentColor: bossPersona?.accentColor ?? '#ffd754',
+        voClip: !sealEarned && bossPersona ? getTrainerQuoteVoClip(bossPersona.id, 'intro') : null,
         primaryLabel: sealEarned
           ? `Rematch Scribe Master (Lv. ${spec.level})`
           : `Challenge for ${townRegion.sealName}!`,
@@ -4750,6 +4840,7 @@ export class OverworldScene extends Phaser.Scene {
     accentFallback?: string;
     mandatory: boolean;
     skipExclamation?: boolean;
+    voClip?: string | null;
   }): void {
     const wins = getTrainerWinCount(this.save, opts.id);
     const spec = computeTrainerRematchSpec({
@@ -4785,6 +4876,7 @@ export class OverworldScene extends Phaser.Scene {
         : `${opts.locationLabel} · Lv. ${spec.level}`,
       body: bodyLine,
       accentColor: persona.accentColor,
+      voClip: !spec.isRematch ? (opts.voClip ?? getTrainerQuoteVoClip(baseTrainerId, 'intro')) : null,
       primaryLabel: spec.isRematch
         ? `Rematch (Lv. ${spec.level})!`
         : opts.mandatory
@@ -4936,6 +5028,7 @@ export class OverworldScene extends Phaser.Scene {
     this.transitioning = true;
     this.pressedKeys.clear();
     this.persistPositionNow();
+    soundManager.stopVo();
 
     pendingBattleContext = {
       view: this.viewMode,
@@ -5833,6 +5926,7 @@ export class OverworldScene extends Phaser.Scene {
     this.cleanedUp = true;
 
     this.persistPositionNow();
+    soundManager.stopVo();
 
     if (this.toastTimeout !== null) {
       window.clearTimeout(this.toastTimeout);

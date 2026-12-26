@@ -27,6 +27,14 @@ import {
   normalizeEconomyState,
 } from '../economy/economyEngine';
 import { normalizeKeyboardLayout } from '../combat/keyboardLayout';
+import {
+  deleteDesktopSaveSlot,
+  isDesktopRuntime,
+  readDesktopActiveSlot,
+  readDesktopSaveSlot,
+  writeDesktopActiveSlot,
+  writeDesktopSaveSlot,
+} from '../platform/desktopBridge';
 
 const DB_NAME = 'glyphkin_db_v1';
 const DB_VERSION = 2;
@@ -125,6 +133,10 @@ export function createDefaultSettings(): PlayerSettings {
     fingerGuideHints: true,
     muted: false,
     masterVolume: 0.75,
+    musicVolume: 0.85,
+    sfxVolume: 0.9,
+    voiceVolume: 0.95,
+    voiceNarration: true,
   };
 }
 
@@ -380,6 +392,13 @@ export class SaveStore {
   private async hydrateActiveSlotId(): Promise<SaveSlotId> {
     if (this.activeSlotHydrated) return this.activeSlotId;
     this.activeSlotHydrated = true;
+    if (isDesktopRuntime()) {
+      const desktopSlot = await readDesktopActiveSlot();
+      if (desktopSlot !== null) {
+        this.activeSlotId = normalizeSaveSlotId(desktopSlot);
+        return this.activeSlotId;
+      }
+    }
     try {
       const stored = await idbGet<number>(STORE_SAVES, ACTIVE_SLOT_KEY);
       if (stored !== null) {
@@ -417,11 +436,15 @@ export class SaveStore {
     } catch {
       // Ignore
     }
+    if (isDesktopRuntime()) {
+      void writeDesktopActiveSlot(slotId);
+    }
   }
 
   private async readSlotRaw(slotId: SaveSlotId): Promise<PlayerSaveData | null> {
     const key = slotSaveKey(slotId);
     const runKey = slotRunKey(slotId);
+    let idbSave: PlayerSaveData | null = null;
     try {
       const data = await idbGet<PlayerSaveData>(STORE_SAVES, key);
       if (data) {
@@ -430,22 +453,40 @@ export class SaveStore {
           const runSnap = await idbGet<RunSnapshot>(STORE_RUNS, runKey).catch(() => null);
           if (runSnap) migrated.activeRunSnapshot = runSnap;
         }
-        return migrated;
+        idbSave = migrated;
       }
     } catch {
       // Fall through to localStorage fallback
     }
-    try {
-      if (typeof globalThis.localStorage !== 'undefined') {
-        const raw = globalThis.localStorage.getItem(lsSlotSaveKey(slotId));
-        if (raw) {
-          return this.migrateSave(JSON.parse(raw) as PlayerSaveData);
+    if (!idbSave) {
+      try {
+        if (typeof globalThis.localStorage !== 'undefined') {
+          const raw = globalThis.localStorage.getItem(lsSlotSaveKey(slotId));
+          if (raw) {
+            idbSave = this.migrateSave(JSON.parse(raw) as PlayerSaveData);
+          }
         }
+      } catch {
+        // Ignore parse failures
       }
-    } catch {
-      // Ignore parse failures
     }
-    return this.slotCache.get(slotId) ?? null;
+
+    // In Tauri desktop runtime, also read Steam Auto-Cloud JSON file and pick the freshest timestamp
+    if (isDesktopRuntime()) {
+      try {
+        const rawDesktop = await readDesktopSaveSlot(slotId);
+        if (rawDesktop) {
+          const parsedDesktop = this.migrateSave(JSON.parse(rawDesktop) as PlayerSaveData);
+          if (!idbSave || (parsedDesktop.updatedAt || 0) >= (idbSave.updatedAt || 0)) {
+            return parsedDesktop;
+          }
+        }
+      } catch {
+        // Ignore corrupt desktop file and keep IndexedDB save
+      }
+    }
+
+    return idbSave ?? this.slotCache.get(slotId) ?? null;
   }
 
   private async readLegacySingleSave(): Promise<PlayerSaveData | null> {
@@ -531,6 +572,9 @@ export class SaveStore {
       }
     } catch {
       // Ignore quota issues
+    }
+    if (isDesktopRuntime()) {
+      await writeDesktopSaveSlot(slotId, JSON.stringify(data));
     }
   }
 
@@ -673,6 +717,9 @@ export class SaveStore {
     }
     if (targetSlot === 1) {
       await this.clearLegacySingleSaveKeys();
+    }
+    if (isDesktopRuntime()) {
+      await deleteDesktopSaveSlot(targetSlot);
     }
   }
 
@@ -1126,6 +1173,22 @@ export class SaveStore {
         fingerGuideHints:
           typeof raw.settings?.fingerGuideHints === 'boolean'
             ? raw.settings.fingerGuideHints
+            : true,
+        musicVolume:
+          typeof raw.settings?.musicVolume === 'number' && Number.isFinite(raw.settings.musicVolume)
+            ? raw.settings.musicVolume
+            : 0.85,
+        sfxVolume:
+          typeof raw.settings?.sfxVolume === 'number' && Number.isFinite(raw.settings.sfxVolume)
+            ? raw.settings.sfxVolume
+            : 0.9,
+        voiceVolume:
+          typeof raw.settings?.voiceVolume === 'number' && Number.isFinite(raw.settings.voiceVolume)
+            ? raw.settings.voiceVolume
+            : 0.95,
+        voiceNarration:
+          typeof raw.settings?.voiceNarration === 'boolean'
+            ? raw.settings.voiceNarration
             : true,
       },
       playerPosition: upgradedPos,

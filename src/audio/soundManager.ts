@@ -371,9 +371,11 @@ export class SoundManager {
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private musicDuckGain: GainNode | null = null;
+  private musicVoDuckGain: GainNode | null = null;
   private musicShimmerFilter: BiquadFilterNode | null = null;
   private musicCaptureFilter: BiquadFilterNode | null = null;
   private sfxGain: GainNode | null = null;
+  private voGain: GainNode | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private loading = new Map<string, Promise<AudioBuffer | null>>();
   private missingKeys = new Set<string>();
@@ -381,8 +383,13 @@ export class SoundManager {
   private currentMusicTrack: MusicTrackId | null = null;
   private musicRequestId = 0;
   private currentVoSource: AudioBufferSourceNode | null = null;
+  private voRequestId = 0;
   private muted = false;
   private volume = 0.75;
+  private musicVolume = 0.85;
+  private sfxVolume = 0.9;
+  private voiceVolume = 0.95;
+  private voiceEnabled = true;
   private unlocked = false;
   private customCryUrls = new Map<string, string>();
   private pendingMusicTrack: MusicTrackId | null = null;
@@ -434,14 +441,17 @@ export class SoundManager {
       this.masterGain = this.ctx.createGain();
       this.musicGain = this.ctx.createGain();
       this.musicDuckGain = this.ctx.createGain();
+      this.musicVoDuckGain = this.ctx.createGain();
       this.musicShimmerFilter = this.ctx.createBiquadFilter();
       this.musicCaptureFilter = this.ctx.createBiquadFilter();
       this.sfxGain = this.ctx.createGain();
+      this.voGain = this.ctx.createGain();
 
       // Dynamic music processing chain:
-      // [track voice gain] -> musicDuckGain -> musicShimmerFilter (highshelf 6500Hz)
+      // [track voice gain] -> musicDuckGain -> musicVoDuckGain -> musicShimmerFilter (highshelf 6500Hz)
       //                    -> musicCaptureFilter (lowpass) -> musicGain -> masterGain -> destination
       this.musicDuckGain.gain.value = this.battleDucked ? 0.708 : 1.0;
+      this.musicVoDuckGain.gain.value = 1.0;
 
       this.musicShimmerFilter.type = 'highshelf';
       this.musicShimmerFilter.frequency.value = 6500;
@@ -451,15 +461,18 @@ export class SoundManager {
       this.musicCaptureFilter.frequency.value = this.captureFilterActive ? 700 : 20000;
       this.musicCaptureFilter.Q.value = 1.0;
 
-      this.musicGain.gain.value = 0.36;
-      this.sfxGain.gain.value = 0.9;
+      this.musicGain.gain.value = 0.42 * this.musicVolume;
+      this.sfxGain.gain.value = this.sfxVolume;
+      this.voGain.gain.value = this.voiceEnabled ? this.voiceVolume : 0;
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
 
-      this.musicDuckGain.connect(this.musicShimmerFilter);
+      this.musicDuckGain.connect(this.musicVoDuckGain);
+      this.musicVoDuckGain.connect(this.musicShimmerFilter);
       this.musicShimmerFilter.connect(this.musicCaptureFilter);
       this.musicCaptureFilter.connect(this.musicGain);
       this.musicGain.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
+      this.voGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
       return this.ctx;
     } catch {
@@ -482,6 +495,82 @@ export class SoundManager {
     this.volume = Math.max(0, Math.min(1, vol));
     if (this.masterGain && !this.muted) {
       this.masterGain.gain.value = this.volume;
+    }
+  }
+
+  setMusicVolume(vol: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, vol));
+    if (this.musicGain) {
+      this.musicGain.gain.value = 0.42 * this.musicVolume;
+    }
+  }
+
+  setSfxVolume(vol: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, vol));
+    if (this.sfxGain) {
+      this.sfxGain.gain.value = this.sfxVolume;
+    }
+  }
+
+  setVoiceVolume(vol: number): void {
+    this.voiceVolume = Math.max(0, Math.min(1, vol));
+    if (this.voGain) {
+      this.voGain.gain.value = this.voiceEnabled ? this.voiceVolume : 0;
+    }
+  }
+
+  setVoiceEnabled(enabled: boolean): void {
+    this.voiceEnabled = Boolean(enabled);
+    if (this.voGain) {
+      this.voGain.gain.value = this.voiceEnabled ? this.voiceVolume : 0;
+    }
+    if (!this.voiceEnabled) {
+      this.stopVo();
+    }
+  }
+
+  isVoiceEnabled(): boolean {
+    return this.voiceEnabled;
+  }
+
+  applySettings(settings?: {
+    muted?: boolean;
+    masterVolume?: number;
+    musicVolume?: number;
+    sfxVolume?: number;
+    voiceVolume?: number;
+    voiceNarration?: boolean;
+  }): void {
+    if (!settings) return;
+    if (typeof settings.muted === 'boolean') this.setMuted(settings.muted);
+    if (typeof settings.masterVolume === 'number' && Number.isFinite(settings.masterVolume)) {
+      this.setVolume(settings.masterVolume);
+    }
+    if (typeof settings.musicVolume === 'number' && Number.isFinite(settings.musicVolume)) {
+      this.setMusicVolume(settings.musicVolume);
+    }
+    if (typeof settings.sfxVolume === 'number' && Number.isFinite(settings.sfxVolume)) {
+      this.setSfxVolume(settings.sfxVolume);
+    }
+    if (typeof settings.voiceVolume === 'number' && Number.isFinite(settings.voiceVolume)) {
+      this.setVoiceVolume(settings.voiceVolume);
+    }
+    if (typeof settings.voiceNarration === 'boolean') {
+      this.setVoiceEnabled(settings.voiceNarration);
+    }
+  }
+
+  private setVoMusicDuck(active: boolean): void {
+    if (!this.ctx || !this.musicVoDuckGain) return;
+    const now = this.ctx.currentTime;
+    const target = active ? 0.46 : 1.0;
+    const param = this.musicVoDuckGain.gain;
+    try {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(param.value, now);
+      param.linearRampToValueAtTime(target, now + (active ? 0.1 : 0.25));
+    } catch {
+      param.value = target;
     }
   }
 
@@ -625,10 +714,10 @@ export class SoundManager {
 
   private playBuffer(
     buf: AudioBuffer,
-    options?: { rate?: number; gain?: number; loop?: boolean; bus?: 'sfx' | 'music' }
+    options?: { rate?: number; gain?: number; loop?: boolean; bus?: 'sfx' | 'music' | 'vo' }
   ): AudioBufferSourceNode | null {
     const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain || !this.musicDuckGain) return null;
+    if (!ctx || !this.sfxGain || !this.musicDuckGain || !this.voGain) return null;
     if (ctx.state === 'suspended') {
       void ctx.resume();
     }
@@ -641,7 +730,13 @@ export class SoundManager {
     const nodeGain = ctx.createGain();
     nodeGain.gain.value = options?.gain ?? 1.0;
     src.connect(nodeGain);
-    nodeGain.connect(options?.bus === 'music' ? this.musicDuckGain : this.sfxGain);
+    const destBus =
+      options?.bus === 'music'
+        ? this.musicDuckGain
+        : options?.bus === 'vo'
+          ? this.voGain
+          : this.sfxGain;
+    nodeGain.connect(destBus);
     src.start(0);
     return src;
   }
@@ -936,26 +1031,52 @@ export class SoundManager {
     this.currentMusicTrack = null;
   }
 
+  prefetchVo(clipIds: readonly string[]): void {
+    for (const rawId of clipIds) {
+      if (!rawId) continue;
+      const clipId = rawId.replace(/\.(ogg|mp3|wav)$/i, '');
+      void this.loadBuffer(`vo:${clipId}`, `./assets/audio/vo/${clipId}.ogg`);
+    }
+  }
+
   async playVo(clipId: string): Promise<void> {
-    if (this.muted) return;
+    if (!clipId || this.muted || !this.voiceEnabled || this.voiceVolume <= 0.001) return;
+    const normalizedId = clipId.replace(/\.(ogg|mp3|wav)$/i, '');
     this.stopVo();
-    const url = `./assets/audio/vo/${clipId}.ogg`;
-    const buf = await this.loadBuffer(`vo:${clipId}`, url);
-    if (buf) {
-      this.currentVoSource = this.playBuffer(buf, { gain: 0.95, bus: 'sfx' });
+    const reqId = ++this.voRequestId;
+    const url = `./assets/audio/vo/${normalizedId}.ogg`;
+    const buf = await this.loadBuffer(`vo:${normalizedId}`, url);
+    if (!buf || reqId !== this.voRequestId || this.muted || !this.voiceEnabled) return;
+
+    this.setVoMusicDuck(true);
+    const src = this.playBuffer(buf, { gain: 1.0, bus: 'vo' });
+    this.currentVoSource = src;
+    if (src) {
+      src.onended = () => {
+        if (this.currentVoSource === src) {
+          this.currentVoSource = null;
+          this.setVoMusicDuck(false);
+        }
+      };
+    } else {
+      this.setVoMusicDuck(false);
     }
   }
 
   stopVo(): void {
+    this.voRequestId++;
     if (this.currentVoSource) {
+      const active = this.currentVoSource;
+      this.currentVoSource = null;
+      active.onended = null;
       try {
-        this.currentVoSource.stop();
-        this.currentVoSource.disconnect();
+        active.stop();
+        active.disconnect();
       } catch {
         // Ignore
       }
-      this.currentVoSource = null;
     }
+    this.setVoMusicDuck(false);
   }
 }
 

@@ -17,6 +17,10 @@
     "master:audio": "node scripts/master-audio.mjs",
     "test:audio": "node scripts/test-audio-levels.mjs",
     "build:zip": "pnpm run build && node scripts/package-zip.mjs",
+    "tauri:check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "tauri:dev": "npx @tauri-apps/cli dev",
+    "tauri:build": "npx @tauri-apps/cli build",
+    "tauri:build:steam": "npx @tauri-apps/cli build -- --features steam",
     "sync:gdrive": "node scripts/sync-gdrive.mjs"
   },
   "dependencies": {

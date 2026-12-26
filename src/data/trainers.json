@@ -306,7 +306,7 @@
     "accentColor": "#7ef7ff",
     "introTaunt": "The constellations spell your challenge! Ready for full-lexicon flight?",
     "acePhaseQuote": "A shooting star descends! Meet my astral ace!",
-    "defeatQuote": "Pure poetry in motion! You're ready to face Grand Archivist Noctis!",
+    "defeatQuote": "Pure poetry in motion! You're ready to face Archivist Nyx!",
     "partySpec": [
       { "monsterId": "gk_092", "level": 24 },
       { "monsterId": "gk_097", "level": 25, "isAce": true }

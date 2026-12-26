@@ -74,6 +74,10 @@ export interface PlayerSettings {
   screenShake?: ScreenShakeLevel; // 'full' | 'subtle' | 'off', default 'subtle'
   muted: boolean;
   masterVolume: number; // 0..1
+  musicVolume?: number; // 0..1, default 0.85
+  sfxVolume?: number; // 0..1, default 0.90
+  voiceVolume?: number; // 0..1, default 0.95
+  voiceNarration?: boolean; // default true
 }
 
 export interface PlayerFlags {

@@ -14,6 +14,13 @@ import { contentRegistry } from '../data/registry';
 import { MAX_SAVE_SLOTS, createNewSave, normalizeSaveSlotId, saveStore } from '../storage/saveStore';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
+import {
+  isDesktopRuntime,
+  isFullscreenActive,
+  quitDesktopApp,
+  toggleFullscreen,
+} from '../platform/desktopBridge';
+import { openCreditsModal } from '../ui/CreditsModal';
 import { ensureOverlayStyles, openSanctuaryForgeOverlay, openSoulDraftOverlay, type OverlayHandle } from '../ui/Overlays';
 import { ensureTrainerSelectStyles, startLpcCanvasPreview } from '../ui/TrainerSelectView';
 import { createExpeditionRun } from '../roguelike/runManager';
@@ -539,8 +546,7 @@ export class TitleScene extends Phaser.Scene {
       activeSummary && !activeSummary.empty && activeSummary.save ? activeSummary.save : null;
 
     if (this.existingSave) {
-      soundManager.setMuted(this.existingSave.settings.muted);
-      soundManager.setVolume(this.existingSave.settings.masterVolume);
+      soundManager.applySettings(this.existingSave.settings);
     }
     this.renderDom();
   }
@@ -577,8 +583,7 @@ export class TitleScene extends Phaser.Scene {
     if (!save || save.party.length === 0) return;
     this.selectedSlotId = normalized;
     this.existingSave = save;
-    soundManager.setMuted(save.settings.muted);
-    soundManager.setVolume(save.settings.masterVolume);
+    soundManager.applySettings(save.settings);
     soundManager.playSfx('door_open');
     gameRuntime.setSave(save);
     await saveStore.save(save, normalized);
@@ -1260,9 +1265,22 @@ export class TitleScene extends Phaser.Scene {
               </div>
             </div>
 
-            <button class="gk-btn" style="padding:9px 16px;font-size:13px;" data-action="open-manual">
-              Manual (Read-Aloud)
-            </button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="gk-btn" style="flex:1;min-width:150px;padding:9px 14px;font-size:13px;" data-action="open-manual">
+                Field Manual (Read-Aloud)
+              </button>
+              <button class="gk-btn" style="padding:9px 14px;font-size:13px;" data-action="open-credits">
+                Credits &amp; Licenses
+              </button>
+              <button class="gk-btn" style="padding:9px 12px;font-size:12.5px;" data-action="toggle-fullscreen">
+                ${isFullscreenActive() ? 'Windowed' : 'Fullscreen (F11)'}
+              </button>
+              ${
+                isDesktopRuntime()
+                  ? '<button class="gk-btn gk-btn-danger" style="padding:9px 14px;font-size:13px;" data-action="quit-desktop">Quit</button>'
+                  : ''
+              }
+            </div>
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid rgba(184,138,74,0.35);font-size:12px;color:var(--gk-muted);">
@@ -1752,6 +1770,26 @@ export class TitleScene extends Phaser.Scene {
       });
       this.overlayEl.querySelector('[data-action="open-manual"]')?.addEventListener('click', () => {
         void this.openManual();
+      });
+      this.overlayEl.querySelector('[data-action="open-credits"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        if (this.activeOverlay) {
+          this.activeOverlay.close();
+          this.activeOverlay = null;
+        }
+        this.activeOverlay = openCreditsModal(() => {
+          this.activeOverlay = null;
+        });
+      });
+      this.overlayEl.querySelector('[data-action="toggle-fullscreen"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        void toggleFullscreen().then(() => {
+          if (!this.cleanedUp) this.renderDom();
+        });
+      });
+      this.overlayEl.querySelector('[data-action="quit-desktop"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        void quitDesktopApp();
       });
     } else if (this.viewMode === 'saves') {
       this.stopStarterCanvasTimer();
