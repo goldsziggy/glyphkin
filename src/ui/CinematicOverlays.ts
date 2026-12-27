@@ -242,6 +242,9 @@ function ensureCinematicStyles(): void {
       flex-shrink: 0;
       z-index: 2;
     }
+    .gk-cin-vs-side.right .gk-cin-vs-portrait {
+      transform: scaleX(-1);
+    }
     .gk-cin-vs-meta {
       display: flex;
       flex-direction: column;

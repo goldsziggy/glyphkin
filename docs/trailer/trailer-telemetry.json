@@ -1,0 +1,269 @@
+{
+  "builtAt": "2026-12-27T12:40:08.628Z",
+  "outputPath": "C:\\Dev\\Repos\\goldsziggy\\glyphkin\\docs\\trailer\\glyphkin-official-trailer.mp4",
+  "sizeMB": 45.18,
+  "durationSec": 70.5,
+  "video": {
+    "codec": "h264",
+    "profile": "High",
+    "width": 1920,
+    "height": 1080,
+    "fps": "60/1",
+    "pixFmt": "yuv420p",
+    "bitrateKbps": 5101
+  },
+  "audio": {
+    "codec": "aac",
+    "sampleRate": 48000,
+    "channels": 2,
+    "bitrateKbps": 262,
+    "integratedLufs": -14.2,
+    "truePeakDbfs": -0.6
+  },
+  "captureConsoleErrorsCount": 0,
+  "foleyCuesMixed": 324,
+  "musicActsMixed": 5,
+  "actCuePointsSec": {
+    "act1_hook": 0,
+    "act1_world": 4.323333000000001,
+    "act2_combat": 20.953333000000004,
+    "act3_boss": 46.023334000000006,
+    "act4_finale": 60.690001
+  },
+  "segments": [
+    {
+      "id": "clip_01_cold_open",
+      "kind": "clip",
+      "act": "act1_hook",
+      "label": "Cold Open: Kinetic Typing Combat",
+      "startSec": 0,
+      "endSec": 2.583,
+      "durationSec": 2.58
+    },
+    {
+      "id": "card_hook",
+      "kind": "card",
+      "act": "act1_hook",
+      "label": "Title Card: Your Keyboard Is Your Weapon",
+      "startSec": 2.443,
+      "endSec": 4.543,
+      "durationSec": 2.1
+    },
+    {
+      "id": "clip_02_starters",
+      "kind": "clip",
+      "act": "act1_world",
+      "label": "5 Home-Row Starters",
+      "startSec": 4.323,
+      "endSec": 7.423,
+      "durationSec": 3.1
+    },
+    {
+      "id": "clip_03_overworld",
+      "kind": "clip",
+      "act": "act1_world",
+      "label": "Living Overworld: Meadowvale Town & Route 1",
+      "startSec": 7.223,
+      "endSec": 11.723,
+      "durationSec": 4.5
+    },
+    {
+      "id": "card_world",
+      "kind": "card",
+      "act": "act1_world",
+      "label": "Title Card: 10 Regions · 40 Playable Maps",
+      "startSec": 11.563,
+      "endSec": 13.313,
+      "durationSec": 1.75
+    },
+    {
+      "id": "clip_04a_canopy",
+      "kind": "clip",
+      "act": "act1_world",
+      "label": "Biome Flash: Canopy Reach",
+      "startSec": 13.313,
+      "endSec": 14.613,
+      "durationSec": 1.3
+    },
+    {
+      "id": "clip_04b_caverns",
+      "kind": "clip",
+      "act": "act1_world",
+      "label": "Biome Flash: Sunken Caverns",
+      "startSec": 14.613,
+      "endSec": 15.913,
+      "durationSec": 1.3
+    },
+    {
+      "id": "clip_04c_coral_reef",
+      "kind": "clip",
+      "act": "act1_world",
+      "label": "Biome Flash: Coral-Script Reef",
+      "startSec": 15.913,
+      "endSec": 17.213,
+      "durationSec": 1.3
+    },
+    {
+      "id": "clip_04d_prismatic_spire",
+      "kind": "clip",
+      "act": "act1_world",
+      "label": "Biome Flash: The Prismatic Spire",
+      "startSec": 17.213,
+      "endSec": 18.513,
+      "durationSec": 1.3
+    },
+    {
+      "id": "card_archipelago",
+      "kind": "card",
+      "act": "act1_world",
+      "label": "Atlas Pan: The Unbound Archipelago",
+      "startSec": 18.293,
+      "endSec": 21.093,
+      "durationSec": 2.8
+    },
+    {
+      "id": "card_combat",
+      "kind": "card",
+      "act": "act2_combat",
+      "label": "Title Card: Type to Strike · Parry on Beat",
+      "startSec": 20.953,
+      "endSec": 22.653,
+      "durationSec": 1.7
+    },
+    {
+      "id": "clip_05_battle_parry",
+      "kind": "clip",
+      "act": "act2_combat",
+      "label": "Live Typing Combat & Timed Parry Deflect",
+      "startSec": 22.653,
+      "endSec": 26.42,
+      "durationSec": 3.77
+    },
+    {
+      "id": "card_catch",
+      "kind": "card",
+      "act": "act2_combat",
+      "label": "Title Card: Bind & Evolve 560 Glyphkin",
+      "startSec": 26.28,
+      "endSec": 27.98,
+      "durationSec": 1.7
+    },
+    {
+      "id": "clip_06_soul_binding",
+      "kind": "clip",
+      "act": "act2_combat",
+      "label": "Soul-Binding 3-Word Chant & Pristine Bond",
+      "startSec": 27.98,
+      "endSec": 32.097,
+      "durationSec": 4.12
+    },
+    {
+      "id": "clip_07a_evolution",
+      "kind": "clip",
+      "act": "act2_combat",
+      "label": "Live Evolution Cutscene: Ashkit -> Candling",
+      "startSec": 31.937,
+      "endSec": 36.587,
+      "durationSec": 4.65
+    },
+    {
+      "id": "clip_07b_lexidex",
+      "kind": "clip",
+      "act": "act2_combat",
+      "label": "560-Entry Illustrated Lexidex",
+      "startSec": 36.407,
+      "endSec": 38.757,
+      "durationSec": 2.35
+    },
+    {
+      "id": "card_modes",
+      "kind": "card",
+      "act": "act2_combat",
+      "label": "Title Card: Story RPG + Roguelite Expeditions",
+      "startSec": 38.597,
+      "endSec": 40.397,
+      "durationSec": 1.8
+    },
+    {
+      "id": "clip_08a_trail_map",
+      "kind": "clip",
+      "act": "act2_combat",
+      "label": "Branching Roguelite Expedition Trail Map",
+      "startSec": 40.397,
+      "endSec": 42.847,
+      "durationSec": 2.45
+    },
+    {
+      "id": "clip_08b_3v3_synergy",
+      "kind": "clip",
+      "act": "act2_combat",
+      "label": "3v3 Tactical Aether, Poise & Synergy Combat",
+      "startSec": 42.847,
+      "endSec": 46.163,
+      "durationSec": 3.32
+    },
+    {
+      "id": "card_bosses",
+      "kind": "card",
+      "act": "act3_boss",
+      "label": "Title Card: Clash Against 10 Scribe Masters",
+      "startSec": 46.023,
+      "endSec": 47.773,
+      "durationSec": 1.75
+    },
+    {
+      "id": "clip_09_gym_vs_slam",
+      "kind": "clip",
+      "act": "act3_boss",
+      "label": "Scribe Gym Challenge & Diagonal VS Slam",
+      "startSec": 47.773,
+      "endSec": 52.173,
+      "durationSec": 4.4
+    },
+    {
+      "id": "clip_10_grand_verse",
+      "kind": "clip",
+      "act": "act3_boss",
+      "label": "Grand Verse Multi-Word Beam Clash Climax",
+      "startSec": 52.013,
+      "endSec": 57.18,
+      "durationSec": 5.17
+    },
+    {
+      "id": "clip_11a_sizzle_reef",
+      "kind": "clip",
+      "act": "act3_boss",
+      "label": "Endgame Sizzle: Coral-Script Reef Battle",
+      "startSec": 57.18,
+      "endSec": 58.43,
+      "durationSec": 1.25
+    },
+    {
+      "id": "clip_11b_sizzle_dunes",
+      "kind": "clip",
+      "act": "act3_boss",
+      "label": "Endgame Sizzle: Amberglass Dunes Battle",
+      "startSec": 58.43,
+      "endSec": 59.68,
+      "durationSec": 1.25
+    },
+    {
+      "id": "clip_11c_sizzle_spire",
+      "kind": "clip",
+      "act": "act3_boss",
+      "label": "Endgame Sizzle: Prismatic Spire Climax",
+      "startSec": 59.68,
+      "endSec": 60.93,
+      "durationSec": 1.25
+    },
+    {
+      "id": "card_finale",
+      "kind": "card",
+      "act": "act4_finale",
+      "label": "Hero Logo Reveal & End-Slate",
+      "startSec": 60.69,
+      "endSec": 70.49,
+      "durationSec": 9.8
+    }
+  ]
+}
