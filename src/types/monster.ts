@@ -53,6 +53,66 @@ export interface EvolutionSplitRule {
   requiresAccuracyOrPristine?: boolean;
 }
 
+export type AbilityTriggerKind =
+  | 'on_entry'
+  | 'on_clean_cast'
+  | 'on_fast_cast'
+  | 'on_parry'
+  | 'on_low_hp'
+  | 'on_super_hit'
+  | 'on_status_hit'
+  | 'on_finisher';
+
+export interface MonsterAbilityEffect {
+  damageMult?: number;
+  flowBonus?: number;
+  healRatio?: number;
+  shieldRatio?: number;
+  bonusDamage?: number;
+  enemyDelayMs?: number;
+  statusChance?: number;
+  statusType?: 'Burn' | 'Soak' | 'Jolt' | 'Guard' | 'Mist';
+  poiseBonus?: number;
+  atkBuffTurns?: number;
+}
+
+export interface MonsterAbilityDef {
+  id: string;
+  name: string;
+  trigger: AbilityTriggerKind;
+  summary: string;
+  lore: string;
+  vfxPattern: string;
+  accentHex: string;
+  effect: MonsterAbilityEffect;
+}
+
+export type SignatureBonusEffect =
+  | 'burn_burst'
+  | 'soak_surge'
+  | 'volt_chain'
+  | 'terra_aegis'
+  | 'gloom_drain'
+  | 'flow_overdrive'
+  | 'pierce_crit'
+  | 'time_freeze'
+  | 'prism_nova';
+
+export interface MonsterSignatureSkillDef {
+  id: string;
+  name: string;
+  /** Equipped master move ID infused with this species' signature flair & VFX */
+  moveId: string;
+  element: ElementType;
+  tagline: string;
+  description: string;
+  vfxPattern: string;
+  vfxCallout: string;
+  accentHex: string;
+  bonusPower: number;
+  bonusEffect: SignatureBonusEffect;
+}
+
 export interface MonsterDefinition {
   id: string; // gk_001 .. gk_360 (or custom mcp_*)
   dexNumber: number; // 1..360 (or 361+ for custom MCP monsters)
@@ -90,7 +150,13 @@ export interface MonsterDefinition {
   archetypeTags: ArchetypeTag[];
   draftCost: number; // 1..4 starter draft budget cost (-1 with Pristine/Worthiness III+)
   pristineTrait: string; // Trait ID unlocked on Shifted / Pristine Bond
-  moves: string[]; // 4 move IDs from moves.json
+  moves: string[]; // 4 active move IDs from moves.json
+  /** Extended species learnable move pool selectable in Move Loadout & Inspector */
+  learnset?: string[];
+  /** Species-unique innate passive ability (Pokémon-style battle trigger + screen aura VFX) */
+  ability?: MonsterAbilityDef;
+  /** Species-unique signature attack skill (Digimon/Pokémon callout + bespoke screen VFX) */
+  signatureSkill?: MonsterSignatureSkillDef;
   wildLevelBand?: [number, number];
   evolution?: EvolutionRule;
   evolutionSplits?: EvolutionSplitRule[];

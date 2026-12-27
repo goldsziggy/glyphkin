@@ -17,6 +17,13 @@ import { SUB_ROUTES, getSubRouteForMonster, type SubRouteId } from '../data/subR
 import { contentRegistry } from '../data/registry';
 import { getPristineIconDataUrl } from '../art/pristineRemapper';
 import { WORTHINESS_THRESHOLDS, saveStore } from '../storage/saveStore';
+import {
+  DIFFICULTY_PRESETS,
+  DIFFICULTY_PRESET_ORDER,
+  applyDifficultyPreset,
+  detectDifficultyPreset,
+  isDifficultyPresetId,
+} from '../storage/difficultyPresets';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
 import {
@@ -68,7 +75,9 @@ import {
   resolveEvolutionTarget,
 } from '../data/evolutionCatalog';
 import { openLexidexViewerModal } from './LexidexViewerModal';
+import { openMonsterInspectorModal } from './MonsterInspectorModal';
 import { playEvolutionCutscene } from './EvolutionCutscene';
+import { getMoveDisplayName } from '../combat/abilityEngine';
 
 export type PauseTabId = 'party' | 'lexidex' | 'stats' | 'settings';
 
@@ -1322,6 +1331,11 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
+      // If a stacked child modal (Inspector / Move Loadout / Lexidex Viewer) is open above Scribe Menu, let it handle Escape first!
+      const openBackdrops = document.querySelectorAll('.gk-modal-backdrop');
+      if (openBackdrops.length > 1 && openBackdrops[openBackdrops.length - 1] !== backdrop) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       closeWithCallback();
@@ -1346,9 +1360,21 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           const mv = contentRegistry.getMove(mid);
           const stkId = m.stickerByMoveId?.[mid];
           const stk = stkId ? contentRegistry.getSticker(stkId) : undefined;
-          return `<span class="gk-move-chip" ${stk ? `title="Sticker: ${escapeHtml(stk.name)} — ${escapeHtml(stk.description)}" style="border-color:#ebb952;color:#fff0b8;"` : ''}>${escapeHtml(mv?.word ?? mid)}${stk ? ' ✦' : ''}</span>`;
+          const isSig = Boolean(def?.signatureSkill && def.signatureSkill.moveId === mid);
+          const label = mv ? getMoveDisplayName(mv) : mid;
+          return `<button type="button" class="gk-move-chip" data-action="inspect-mon" data-loc="${location}" data-idx="${idx}" data-move-id="${escapeHtml(mid)}" style="cursor:pointer;${isSig ? 'border-color:#ffd866;color:#fff4c2;' : stk ? 'border-color:#ebb952;color:#fff0b8;' : ''}" title="Click to inspect ${escapeHtml(label)} (${escapeHtml(mv?.description ?? '')})">${isSig ? '★ ' : ''}${escapeHtml(label)}${stk ? ' ✦' : ''}</button>`;
         })
         .join(' ');
+      const abilityStripHtml = def?.ability
+        ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">
+             <span class="gk-tag-chip" style="border-color:#59c9ff;color:#ccf4ff;" title="${escapeHtml(def.ability.summary)}">⚡ ${escapeHtml(def.ability.name)}</span>
+             ${
+               def.signatureSkill
+                 ? `<span class="gk-tag-chip" style="border-color:#ffd866;color:#fff2b8;" title="${escapeHtml(def.signatureSkill.description)}">★ ${escapeHtml(def.signatureSkill.name)}</span>`
+                 : ''
+             }
+           </div>`
+        : '';
       const traitChips = (m.traitIds ?? [])
         .map((tid) => contentRegistry.getTrait(tid))
         .filter((t): t is PassiveTraitDef => Boolean(t))
@@ -1394,6 +1420,9 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           )}!">${catItem?.icon ?? '💎'} CATALYST!</button>`
         );
       }
+      actions.push(
+        `<button class="gk-btn gk-btn-sm gk-btn-primary" data-action="inspect-mon" data-loc="${location}" data-idx="${idx}" title="Inspect stats, Unique Ability, Signature Skill &amp; full Move List">🔍 Inspect</button>`
+      );
       if (location === 'party') {
         actions.push(
           `<button class="gk-btn gk-btn-sm" data-action="open-move-loadout" data-pidx="${idx}" title="Customize 4-move loadout &amp; emboss Move Stickers">⚔ Moves &amp; Stickers</button>`
@@ -1475,6 +1504,7 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
               )};"></div>
             </div>
           </div>
+          ${abilityStripHtml}
           <div style="display:flex;gap:4px;flex-wrap:wrap;">${moveChips}</div>
           ${traitChips ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${traitChips}</div>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">${actions.join('')}</div>
@@ -1799,8 +1829,30 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
 
     const movesHtml = contentRegistry
       .getMovesForMonster(selectedDef.id)
-      .map((mv) => `<span class="gk-move-chip">${escapeHtml(mv.word)}</span>`)
+      .map((mv) => {
+        const isSig = Boolean(selectedDef.signatureSkill && selectedDef.signatureSkill.moveId === mv.id);
+        return `<span class="gk-move-chip" ${isSig ? 'style="border-color:#ffd866;color:#fff4c2;"' : ''} title="${escapeHtml(getMoveDisplayName(mv))} (${escapeHtml(mv.slot)}, Pwr ${mv.power || 'Buff'}): ${escapeHtml(mv.description)}">${isSig ? '★ ' : ''}${escapeHtml(getMoveDisplayName(mv))}</span>`;
+      })
       .join(' ');
+    const lexAbilityHtml =
+      selectedDef.ability || selectedDef.signatureSkill
+        ? `<div style="display:flex;flex-direction:column;gap:4px;">
+             ${
+               selectedDef.ability
+                 ? `<div style="background:#132736;border:1px solid #59c9ff;border-radius:5px;padding:4px 7px;font-size:10.5px;">
+                      <strong style="color:#8ae8ff;">⚡ ${escapeHtml(selectedDef.ability.name)}</strong>: <span style="color:#dff3ff;">${escapeHtml(selectedDef.ability.summary)}</span>
+                    </div>`
+                 : ''
+             }
+             ${
+               selectedDef.signatureSkill
+                 ? `<div style="background:#30210d;border:1px solid #ffd866;border-radius:5px;padding:4px 7px;font-size:10.5px;">
+                      <strong style="color:#ffe680;">★ ${escapeHtml(selectedDef.signatureSkill.name)}</strong>: <span style="color:#fff4d1;">${escapeHtml(selectedDef.signatureSkill.description)}</span>
+                    </div>`
+                 : ''
+             }
+           </div>`
+        : '';
 
     const roleBadge = selectedDef.isMythical
       ? '<span class="gk-tag-chip" style="border-color:#ffd754;color:#ffe999;">MYTHICAL</span>'
@@ -1914,6 +1966,8 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           )
           .join('')}
       </div>
+
+      ${lexAbilityHtml}
 
       <div>
         <div style="font-size:10px;color:var(--gk-muted);margin-bottom:3px;font-weight:700;">SIGNATURE MOVES</div>
@@ -2196,8 +2250,44 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
     const desktopMode = isDesktopRuntime();
     const fsActive = isFullscreenActive();
     const activeLayout = normalizeKeyboardLayout(s.keyboardLayout);
+    const activeDifficulty = detectDifficultyPreset(s);
+    const tempoVal = Number((s.tempoScale ?? 1.0).toFixed(2));
     return `
       <div>
+        <h3 class="gk-section-heading">Difficulty Preset ${
+          activeDifficulty === 'custom'
+            ? '<span class="gk-mono" style="margin-left:8px;padding:1px 6px;border-radius:4px;border:1px solid #ffd754;color:#ffe699;font-size:10px;">✦ CUSTOM</span>'
+            : ''
+        }</h3>
+        <div style="font-size:11.5px;color:#b8d7eb;margin-bottom:8px;">
+          Switch difficulty presets or customize any individual setting below at any time — changes apply immediately and save automatically.
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:14px;">
+          ${DIFFICULTY_PRESET_ORDER.map((pid) => {
+            const p = DIFFICULTY_PRESETS[pid];
+            const active = activeDifficulty === pid;
+            return `
+              <button
+                type="button"
+                data-difficulty-preset="${pid}"
+                style="text-align:left;padding:10px 12px;border-radius:7px;cursor:pointer;border:2px solid ${
+                  active ? 'var(--gk-emerald)' : '#445770'
+                };background:${
+                  active ? 'linear-gradient(180deg,#1f3b35 0%,#16282a 100%)' : '#17212e'
+                };color:var(--gk-ivory);"
+              >
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px;">
+                  <span style="font-size:12.5px;font-weight:800;color:${
+                    active ? 'var(--gk-emerald)' : 'var(--gk-ivory)'
+                  };">${active ? '● ' : '○ '}${escapeHtml(p.name)}</span>
+                  <span class="gk-mono" style="font-size:9.5px;color:${p.accentHex};">${escapeHtml(p.badge ?? p.shortLabel)}</span>
+                </div>
+                <div style="font-size:11px;line-height:1.32;color:#bfd0e2;">${escapeHtml(p.tagline)}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
         <h3 class="gk-section-heading">Keyboard Layout &amp; Touch-Typing Ergonomics</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:8px;margin-bottom:8px;">
           ${KEYBOARD_LAYOUT_ORDER.map((lid) => {
@@ -2263,6 +2353,15 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           </div>
           <input type="checkbox" data-setting="adaptiveTempo" ${s.adaptiveTempo ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
         </label>
+        <div class="gk-setting-row">
+          <div>
+            <div style="font-weight:700;">Battle Tempo Speed</div>
+            <div style="font-size:12px;color:var(--gk-muted);">
+              Multiplier for enemy attack speed &amp; parry pace: <span id="gk-tempo-label" class="gk-mono" style="color:var(--gk-brass-light);">${tempoVal.toFixed(2)}×</span> (0.50× calm · 1.00× default · 2.00× turbo)
+            </div>
+          </div>
+          <input type="range" min="50" max="200" step="5" value="${Math.round(tempoVal * 100)}" data-setting="tempoScale" style="width:140px;accent-color:var(--gk-brass-light);" />
+        </div>
 
         <h3 class="gk-section-heading" style="margin-top:14px;">Soul-Binding Catch Mode</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:8px;">
@@ -2443,6 +2542,10 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
   };
 
   const render = () => {
+    const prevBodyScroll =
+      activeTab === 'settings'
+        ? backdrop.querySelector<HTMLElement>('.gk-modal-body')?.scrollTop ?? 0
+        : 0;
     const lexStartMs = activeTab === 'lexidex' ? performance.now() : 0;
     if (lexScrollRaf !== null) {
       cancelAnimationFrame(lexScrollRaf);
@@ -2477,6 +2580,11 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
         <div class="gk-modal-body">${bodyHtml}</div>
       </div>
     `;
+
+    if (activeTab === 'settings' && prevBodyScroll > 0) {
+      const nextBody = backdrop.querySelector<HTMLElement>('.gk-modal-body');
+      if (nextBody) nextBody.scrollTop = prevBodyScroll;
+    }
 
     // Wire tab switches
     backdrop.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
@@ -2556,6 +2664,29 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           soundManager.playSfx('ui_click');
           persistAndNotify(opts.save);
           render();
+        });
+      });
+
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-action="inspect-mon"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const loc = btn.dataset.loc === 'box' ? 'box' : 'party';
+          const idx = Number(btn.dataset.idx ?? 0);
+          const targetMon = loc === 'box' ? opts.save.box[idx] : opts.save.party[idx];
+          if (!targetMon) return;
+          soundManager.playSfx('ui_click');
+          openMonsterInspectorModal({
+            save: opts.save,
+            monster: targetMon,
+            location: loc,
+            partyIndex: loc === 'party' ? idx : undefined,
+            initialMoveId: btn.dataset.moveId || undefined,
+            onSaveChanged: () => {
+              persistAndNotify(opts.save);
+            },
+            onClose: () => {
+              if (!closed) render();
+            },
+          });
         });
       });
 
@@ -2936,6 +3067,19 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
 
     // Wire Settings controls (only when Settings tab is mounted)
     if (activeTab === 'settings') {
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-difficulty-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.difficultyPreset;
+          if (isDifficultyPresetId(pid)) {
+            opts.save.settings = applyDifficultyPreset(opts.save.settings, pid);
+            soundManager.playSfx('ui_click');
+            persistAndNotify(opts.save);
+            gameRuntime.notifyPacingChanged(opts.save.settings);
+            render();
+          }
+        });
+      });
+
       backdrop.querySelectorAll<HTMLInputElement>('input[data-setting]').forEach((input) => {
         const key = input.dataset.setting;
         if (!key) return;
@@ -2953,9 +3097,17 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             soundManager.playSfx('ui_click');
             persistAndNotify(opts.save);
             gameRuntime.notifyPacingChanged(opts.save.settings);
+            render();
           });
         } else if (input.type === 'range') {
           input.addEventListener('input', () => {
+            if (key === 'tempoScale') {
+              const tempo = Math.min(2.0, Math.max(0.5, Number((Number(input.value) / 100).toFixed(2))));
+              opts.save.settings.tempoScale = tempo;
+              const lbl = backdrop.querySelector('#gk-tempo-label');
+              if (lbl) lbl.textContent = `${tempo.toFixed(2)}×`;
+              return;
+            }
             const vol = Number(input.value) / 100;
             if (key === 'masterVolume') {
               opts.save.settings.masterVolume = vol;
@@ -2981,6 +3133,10 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
           });
           input.addEventListener('change', () => {
             persistAndNotify(opts.save);
+            if (key === 'tempoScale') {
+              gameRuntime.notifyPacingChanged(opts.save.settings);
+              render();
+            }
           });
         }
       });

@@ -128,6 +128,16 @@ import {
   snapToNearestWalkable,
 } from '../world/walkability';
 import {
+  ENCOUNTER_TUNING,
+  ROAMING_TUNING,
+  canRoamerAggroPlayer,
+  createWildGrassStepTracker,
+  distanceToRoadCorridorPx,
+  getRoadCorridorPoints,
+  tickWildGrassEncounter,
+  type WildGrassStepTracker,
+} from '../world/encounterEngine';
+import {
   STORY_BEATS,
   getActiveStoryBeatsForMap,
   getCurrentQuestObjective,
@@ -292,7 +302,7 @@ interface PendingStoryBeatContext {
 }
 
 const NAMEPLATE_PROXIMITY_PX = 180;
-const RESPAWN_COOLDOWN_MS = 25000;
+const RESPAWN_COOLDOWN_MS = ROAMING_TUNING.respawnCooldownMs;
 const defeatedCooldowns = new Map<string, number>();
 const defeatedTrainerIds = new Set<string>();
 let mythicalAltarCursor = 0;
@@ -404,8 +414,7 @@ export class OverworldScene extends Phaser.Scene {
   private prevLivingPlayerY = 720;
   private prevLivingFollowerX = 850;
   private prevLivingFollowerY = 720;
-  private tallGrassSteps = 0;
-  private grassEncounterCooldownMs = 1200;
+  private wildGrassTracker: WildGrassStepTracker = createWildGrassStepTracker();
   private cleanedUp = false;
 
   constructor() {
@@ -490,10 +499,15 @@ export class OverworldScene extends Phaser.Scene {
     this.pauseMenuOpen = false;
     this.activeOverlay = null;
     this.nearbyTarget = null;
-    this.spawnGraceMs = this.initData.battleResult ? 1300 : 850;
+    this.spawnGraceMs = this.initData.battleResult
+      ? ENCOUNTER_TUNING.postBattleGraceMs
+      : ENCOUNTER_TUNING.entryGraceMs;
     this.exitGraceMs = 1000;
-    this.tallGrassSteps = 0;
-    this.grassEncounterCooldownMs = 1400;
+    this.wildGrassTracker = createWildGrassStepTracker(
+      this.initData.battleResult
+        ? ENCOUNTER_TUNING.postEncounterCooldownMs
+        : ENCOUNTER_TUNING.initialGrassCooldownMs
+    );
 
     gameRuntime.setScreen('overworld');
     ensureOverworldStyles();
@@ -1723,8 +1737,7 @@ export class OverworldScene extends Phaser.Scene {
     const townRegion = WORLD_REGIONS[this.currentBiome];
 
     if (this.viewMode === 'exterior') {
-      this.tallGrassSteps = 0;
-      this.grassEncounterCooldownMs = 1200;
+      this.wildGrassTracker = createWildGrassStepTracker();
       this.livingWorld = new LivingWorldPlugin(
         this,
         this.worldContainer,
@@ -2566,7 +2579,17 @@ export class OverworldScene extends Phaser.Scene {
     for (const ex of cfg.routeExits) {
       zones.push({ x: ex.x, y: ex.y, radius: buf, label: ex.id });
     }
-    this.patrolExclusionZones = zones;
+    // Also keep roaming wilds off the main safe road corridor so walking down roads never gets ambushed
+    const roadZones: ExclusionZone[] = [...zones];
+    for (const [rx, ry] of getRoadCorridorPoints(this.currentMapId)) {
+      roadZones.push({
+        x: rx,
+        y: ry,
+        radius: ROAMING_TUNING.roadSafeCorridorPx,
+        label: 'road_corridor',
+      });
+    }
+    this.patrolExclusionZones = roadZones;
 
     const pendingAtlasIds = new Set<string>();
     const pendingEntities: Array<{ monsterId: string; sprite: Phaser.GameObjects.Sprite }> = [];
@@ -2578,7 +2601,20 @@ export class OverworldScene extends Phaser.Scene {
       const def = contentRegistry.getMonster(spec.monsterId);
       if (!def) continue;
 
-      const safeHome = sanitizePatrolAnchor(this.currentMapId, spec.homeX, spec.homeY, zones);
+      // Prefer off-road wild pocket; if the route is a narrow catwalk with no off-road area, skip road-blocking spawns
+      const offRoadCandidate = sanitizePatrolAnchor(this.currentMapId, spec.homeX, spec.homeY, roadZones);
+      const isOffRoad =
+        isOutsideExclusionZones(offRoadCandidate.x, offRoadCandidate.y, roadZones) &&
+        distanceToRoadCorridorPx(this.currentMapId, offRoadCandidate.x, offRoadCandidate.y) >=
+          ROAMING_TUNING.roadSafeCorridorPx * 0.85;
+      if (!isOffRoad) {
+        const fallback = sanitizePatrolAnchor(this.currentMapId, spec.homeX, spec.homeY, zones);
+        const minRoadDist = distanceToRoadCorridorPx(this.currentMapId, fallback.x, fallback.y);
+        if (minRoadDist < ROAMING_TUNING.roadSafeCorridorPx * 0.85) continue;
+      }
+      const safeHome = isOffRoad
+        ? offRoadCandidate
+        : sanitizePatrolAnchor(this.currentMapId, spec.homeX, spec.homeY, zones);
       const sx = safeHome.x;
       const sy = safeHome.y;
 
@@ -5082,9 +5118,6 @@ export class OverworldScene extends Phaser.Scene {
     if (this.exitGraceMs > 0) {
       this.exitGraceMs = Math.max(0, this.exitGraceMs - delta);
     }
-    if (this.grassEncounterCooldownMs > 0) {
-      this.grassEncounterCooldownMs = Math.max(0, this.grassEncounterCooldownMs - delta);
-    }
 
     // 1. 4-directional movement (WASD + Arrows + Shift Sprint) with 22x14 ankle collider,
     //    Chamfered Corner-Sliding & 2D NavGrid A* Click-to-Walk coexistence!
@@ -5457,53 +5490,54 @@ export class OverworldScene extends Phaser.Scene {
 
       this.livingWorld.update(time, dt, this.livingSamples, this.cameras.main.worldView);
 
-      // 7. Surprise Wild Encounters in Tall Grass (Wilderness Routes only — never in Safe Cities!)
+      // 7. Surprise Wild Encounters STRICTLY in Verified Tall Grass / Moss / Spore Habitats
+      //    (Distance-stepped with grace steps, road reset, and never in Safe Cities or on roads!)
+      this.livingWorld.consumePlayerGrassRustle();
       if (
         this.viewMode === 'exterior' &&
         isWildernessRouteMap(this.currentMapId) &&
-        this.livingWorld.consumePlayerGrassRustle() &&
-        this.spawnGraceMs <= 0 &&
-        this.grassEncounterCooldownMs <= 0 &&
-        !this.transitioning &&
-        !isCalmBellActive(this.save)
+        !this.transitioning
       ) {
-        this.tallGrassSteps += 1;
-        this.grassEncounterCooldownMs = 950;
-        if (this.tallGrassSteps >= 2) {
-          const hasIncense = (this.save.economy?.activeBuffs?.glyphIncenseEncounters ?? 0) > 0;
-          const encounterChance = this.tallGrassSteps >= 8 ? 1.0 : hasIncense ? 0.28 : 0.18;
-          if (Math.random() < encounterChance) {
-            const visibleIds = this.roamingEntities.map((r) => r.spec.monsterId);
-            const pick = pickHiddenTallGrassEncounter(
-              this.currentMapId,
-              contentRegistry.getBiomeSpawns(this.currentBiome),
-              this.save,
-              visibleIds,
-              Math.random,
-              {
-                incenseActive: hasIncense,
-                resolveMonster: (id) => contentRegistry.getMonster(id),
-              }
-            );
-            if (pick) {
-              this.tallGrassSteps = 0;
-              this.grassEncounterCooldownMs = 4500;
-              const def = contentRegistry.getMonster(pick.monsterId);
-              const mapCfg = getOverworldMapConfig(this.currentMapId);
-              this.showToast(
-                `🌿 Hidden ${def?.name ?? 'Glyphkin'} leaped from the tall grass!`,
-                1800
-              );
-              this.startBattleTransition({
-                enemyMonsterId: pick.monsterId,
-                enemyLevel: pick.level,
-                mode: 'wild',
-                biomeId: mapCfg.biomeId,
-                wordPackId: BIOME_WORD_PACK_MAP[mapCfg.biomeId],
-                actIndex: mapCfg.actNumber,
-                returnScene: 'OverworldScene',
-              });
+        const hasIncense = (this.save.economy?.activeBuffs?.glyphIncenseEncounters ?? 0) > 0;
+        const grassRes = tickWildGrassEncounter(this.wildGrassTracker, {
+          mapId: this.currentMapId,
+          playerX: this.playerX,
+          playerY: this.playerY,
+          movedDistPx: movedDist,
+          deltaMs: delta,
+          spawnGraceMs: this.spawnGraceMs,
+          calmBellActive: isCalmBellActive(this.save),
+          incenseActive: hasIncense,
+        });
+        if (grassRes.triggeredEncounter) {
+          const visibleIds = this.roamingEntities.map((r) => r.spec.monsterId);
+          const pick = pickHiddenTallGrassEncounter(
+            this.currentMapId,
+            contentRegistry.getBiomeSpawns(this.currentBiome),
+            this.save,
+            visibleIds,
+            Math.random,
+            {
+              incenseActive: hasIncense,
+              resolveMonster: (id) => contentRegistry.getMonster(id),
             }
+          );
+          if (pick) {
+            const def = contentRegistry.getMonster(pick.monsterId);
+            const mapCfg = getOverworldMapConfig(this.currentMapId);
+            this.showToast(
+              `🌿 Hidden ${def?.name ?? 'Glyphkin'} leaped from the tall grass!`,
+              1800
+            );
+            this.startBattleTransition({
+              enemyMonsterId: pick.monsterId,
+              enemyLevel: pick.level,
+              mode: 'wild',
+              biomeId: mapCfg.biomeId,
+              wordPackId: BIOME_WORD_PACK_MAP[mapCfg.biomeId],
+              actIndex: mapCfg.actNumber,
+              returnScene: 'OverworldScene',
+            });
           }
         }
       }
@@ -5784,11 +5818,22 @@ export class OverworldScene extends Phaser.Scene {
       }
 
       const distToPlayer = Math.hypot(this.playerX - ent.x, this.playerY - ent.y);
-      const alertRadius = 112;
-      const touchRadius = 38;
+      const alertRadius = ROAMING_TUNING.alertRadiusPx;
+      const touchRadius = ROAMING_TUNING.touchRadiusPx;
+      const canAggro =
+        !calmBellActive &&
+        distToPlayer <= alertRadius &&
+        canRoamerAggroPlayer(
+          this.currentMapId,
+          ent.homeX,
+          ent.homeY,
+          ent.spec.wanderRadius,
+          this.playerX,
+          this.playerY
+        );
 
-      // Calm-Cadence Bell suppression: when active, wild Glyphkin do NOT alert or dash/aggro toward the player!
-      if (!calmBellActive && distToPlayer <= alertRadius) {
+      // Calm-Cadence Bell & Safe-Road Corridor: wild Glyphkin only pursue closely inside their wild territory!
+      if (canAggro) {
         if (!ent.alerted) {
           ent.alerted = true;
           ent.alertGroup.setVisible(true);
@@ -5799,12 +5844,16 @@ export class OverworldScene extends Phaser.Scene {
         }
         ent.facingLeft = this.playerX < ent.x;
 
-        // Gentle aggro dash toward the player while respecting walkable bounds & exclusion zones
+        // Gentle leashed aggro dash toward the player while staying inside wild pocket & walkable bounds
         if (distToPlayer > touchRadius * 0.7) {
-          const dashStep = 74 * dt;
+          const dashStep = ROAMING_TUNING.dashSpeedPxPerSec * dt;
           const candX = ent.x + ((this.playerX - ent.x) / distToPlayer) * dashStep;
           const candY = ent.y + ((this.playerY - ent.y) / distToPlayer) * dashStep;
+          const withinLeash =
+            Math.hypot(candX - ent.homeX, candY - ent.homeY) <=
+            ent.spec.wanderRadius + ROAMING_TUNING.leashExtraPx;
           if (
+            withinLeash &&
             isMapPointWalkable(this.currentMapId, candX, candY, 8) &&
             isOutsideExclusionZones(candX, candY, this.patrolExclusionZones)
           ) {
@@ -5838,7 +5887,9 @@ export class OverworldScene extends Phaser.Scene {
 
         if (
           isMapPointWalkable(this.currentMapId, nextX, nextY, 8) &&
-          isOutsideExclusionZones(nextX, nextY, this.patrolExclusionZones)
+          isOutsideExclusionZones(nextX, nextY, this.patrolExclusionZones) &&
+          distanceToRoadCorridorPx(this.currentMapId, nextX, nextY) >=
+            ROAMING_TUNING.roadSafeCorridorPx * 0.8
         ) {
           if (Math.abs(nextX - ent.x) > 0.06) {
             ent.facingLeft = nextX < ent.x;

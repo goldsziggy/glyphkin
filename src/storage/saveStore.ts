@@ -200,6 +200,7 @@ export function createNewSave(
     cozyMode?: boolean;
     adaptiveTempo?: boolean;
     catchMode?: CatchMode;
+    settings?: Partial<PlayerSettings>;
     scribeClass?: ScribeClassId;
     extraStarters?: MonsterDefinition[];
   }
@@ -242,6 +243,55 @@ export function createNewSave(
     }
   }
 
+  const defaultSettings = createDefaultSettings();
+  const rawSettings = options?.settings;
+  const clampVolume = (val: unknown, fallback: number): number =>
+    typeof val === 'number' && Number.isFinite(val)
+      ? Math.min(1, Math.max(0, Number(val.toFixed(2))))
+      : fallback;
+  const clampTempo = (val: unknown, fallback: number): number =>
+    typeof val === 'number' && Number.isFinite(val)
+      ? Math.min(2.0, Math.max(0.5, Number(val.toFixed(2))))
+      : fallback;
+
+  const mergedSettings: PlayerSettings = {
+    ...defaultSettings,
+    ...(rawSettings ?? {}),
+    cozyMode: options?.cozyMode ?? rawSettings?.cozyMode ?? defaultSettings.cozyMode,
+    veteranMode:
+      typeof rawSettings?.veteranMode === 'boolean'
+        ? rawSettings.veteranMode
+        : defaultSettings.veteranMode,
+    adaptiveTempo:
+      options?.adaptiveTempo ?? rawSettings?.adaptiveTempo ?? defaultSettings.adaptiveTempo,
+    autoHealAfterBattle:
+      typeof rawSettings?.autoHealAfterBattle === 'boolean'
+        ? rawSettings.autoHealAfterBattle
+        : defaultSettings.autoHealAfterBattle,
+    tempoScale: clampTempo(rawSettings?.tempoScale, defaultSettings.tempoScale),
+    catchMode: normalizeCatchMode(
+      options?.catchMode ?? rawSettings?.catchMode ?? defaultSettings.catchMode
+    ),
+    screenShake: normalizeScreenShake(rawSettings?.screenShake ?? defaultSettings.screenShake),
+    keyboardLayout: normalizeKeyboardLayout(
+      rawSettings?.keyboardLayout ?? defaultSettings.keyboardLayout
+    ),
+    fingerGuideHints:
+      typeof rawSettings?.fingerGuideHints === 'boolean'
+        ? rawSettings.fingerGuideHints
+        : defaultSettings.fingerGuideHints,
+    muted:
+      typeof rawSettings?.muted === 'boolean' ? rawSettings.muted : defaultSettings.muted,
+    masterVolume: clampVolume(rawSettings?.masterVolume, defaultSettings.masterVolume),
+    musicVolume: clampVolume(rawSettings?.musicVolume, defaultSettings.musicVolume ?? 0.85),
+    sfxVolume: clampVolume(rawSettings?.sfxVolume, defaultSettings.sfxVolume ?? 0.9),
+    voiceVolume: clampVolume(rawSettings?.voiceVolume, defaultSettings.voiceVolume ?? 0.95),
+    voiceNarration:
+      typeof rawSettings?.voiceNarration === 'boolean'
+        ? rawSettings.voiceNarration
+        : defaultSettings.voiceNarration,
+  };
+
   const now = Date.now();
   return {
     version: CURRENT_SAVE_VERSION,
@@ -272,12 +322,7 @@ export function createNewSave(
       tutorialSeen: false,
       biomeSeals: {},
     },
-    settings: {
-      ...createDefaultSettings(),
-      cozyMode: options?.cozyMode ?? false,
-      adaptiveTempo: options?.adaptiveTempo ?? true,
-      catchMode: normalizeCatchMode(options?.catchMode),
-    },
+    settings: mergedSettings,
     playerPosition: {
       biome: 'HomeRowMeadows',
       x: 885,
@@ -1167,6 +1212,10 @@ export class SaveStore {
       settings: {
         ...createDefaultSettings(),
         ...(raw.settings ?? {}),
+        tempoScale:
+          typeof raw.settings?.tempoScale === 'number' && Number.isFinite(raw.settings.tempoScale)
+            ? Math.min(2.0, Math.max(0.5, Number(raw.settings.tempoScale.toFixed(2))))
+            : 1.0,
         catchMode: normalizeCatchMode(raw.settings?.catchMode),
         screenShake: normalizeScreenShake(raw.settings?.screenShake),
         keyboardLayout: normalizeKeyboardLayout(raw.settings?.keyboardLayout),
