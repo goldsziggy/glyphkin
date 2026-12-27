@@ -41,6 +41,49 @@ export function ensureTrainerSelectStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+    .gk-tp-gender-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 6px;
+      border-radius: 10px;
+      background: #121a26;
+      border: 2px solid #41556e;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
+    }
+    .gk-tp-gender-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 7px;
+      border: 2px solid #445872;
+      background: linear-gradient(180deg, #223044 0%, #172130 100%);
+      color: #c7d6ea;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 90ms ease, border-color 120ms ease, background 120ms ease;
+    }
+    .gk-tp-gender-btn:hover {
+      border-color: #e6be6c;
+      color: #fff8e6;
+    }
+    .gk-tp-gender-btn.active.male {
+      border-color: #5bc2ff;
+      background: linear-gradient(180deg, #1f558f 0%, #14365e 100%);
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(91, 194, 255, 0.28), 0 3px 0 rgba(10, 14, 20, 0.75);
+    }
+    .gk-tp-gender-btn.active.female {
+      border-color: #ff85a8;
+      background: linear-gradient(180deg, #8f2d56 0%, #5c1b37 100%);
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(255, 133, 168, 0.28), 0 3px 0 rgba(10, 14, 20, 0.75);
+    }
     .gk-tp-gender-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -48,6 +91,7 @@ export function ensureTrainerSelectStyles(): void {
     }
     @media (max-width: 720px) {
       .gk-tp-gender-grid { grid-template-columns: 1fr; }
+      .gk-tp-card:not(.selected) { display: none; }
     }
     .gk-tp-card {
       background: linear-gradient(180deg, #253347 0%, #182230 100%);
@@ -111,13 +155,14 @@ export function ensureTrainerSelectStyles(): void {
       image-rendering: crisp-edges;
     }
     .gk-tp-portrait {
-      width: 68px;
-      height: 68px;
+      width: 78px;
+      height: 78px;
       image-rendering: pixelated;
-      border-radius: 8px;
+      border-radius: 9px;
       border: 2px solid #e6be6c;
-      background: #16202e;
+      background: radial-gradient(circle at 50% 60%, #2b425e 0%, #141e2c 100%);
       object-fit: contain;
+      padding: 2px 2px 0;
     }
     .gk-tp-swatches {
       display: flex;
@@ -422,19 +467,38 @@ export function openTravelersMirrorModal(opts: {
 
         <div class="gk-modal-header" style="margin-bottom:12px;">
           <div>
-            <h2 class="gk-modal-title">✦ TRAVELER'S MIRROR — TRAINER WARDROBE</h2>
+            <h2 class="gk-modal-title">✦ TRAVELER'S MIRROR — GENDER &amp; OUTFIT</h2>
             <div style="font-size:12px;color:var(--gk-muted);margin-top:2px;">
-              Switch between Boy &amp; Girl LPC Explorers or change outfits anytime! [1–6] Quick Select · [A/D] Switch · [ENTER] Save
+              Choose Male or Female Trainer &amp; swap outfits anytime! [A/D] Gender · [1–6] Outfits · [ENTER] Save
             </div>
           </div>
           <button type="button" class="gk-btn gk-btn-sm" data-action="close">Close (ESC)</button>
         </div>
 
+        <div class="gk-tp-gender-switch" role="radiogroup" aria-label="Choose Your Gender" style="margin-bottom:12px;">
+          <button
+            type="button"
+            class="gk-tp-gender-btn male ${selectedStyle === 'boy' ? 'active' : ''}"
+            data-pick-style="boy"
+            aria-pressed="${selectedStyle === 'boy' ? 'true' : 'false'}"
+          >
+            <span>♂ Male</span>
+          </button>
+          <button
+            type="button"
+            class="gk-tp-gender-btn female ${selectedStyle === 'girl' ? 'active' : ''}"
+            data-pick-style="girl"
+            aria-pressed="${selectedStyle === 'girl' ? 'true' : 'false'}"
+          >
+            <span>♀ Female</span>
+          </button>
+        </div>
+
         <div class="gk-tp-gender-grid">
           <div class="gk-tp-card ${selectedStyle === 'boy' ? 'selected' : ''}" data-pick-style="boy">
             <div class="gk-tp-head">
-              <strong style="font-size:16px;color:#fff6dc;">Boy Trainer</strong>
-              <span class="gk-tp-badge">${selectedStyle === 'boy' ? '✓ SELECTED' : 'CLICK TO PICK'}</span>
+              <strong style="font-size:16px;color:#fff6dc;">♂ Male Trainer</strong>
+              <span class="gk-tp-badge">${selectedStyle === 'boy' ? '✓ MALE' : 'SELECT MALE'}</span>
             </div>
             <div class="gk-tp-stage">
               <canvas class="gk-tp-canvas" width="96" height="96" data-canvas="boy"></canvas>
@@ -446,8 +510,8 @@ export function openTravelersMirrorModal(opts: {
 
           <div class="gk-tp-card ${selectedStyle === 'girl' ? 'selected' : ''}" data-pick-style="girl">
             <div class="gk-tp-head">
-              <strong style="font-size:16px;color:#fff6dc;">Girl Trainer</strong>
-              <span class="gk-tp-badge">${selectedStyle === 'girl' ? '✓ SELECTED' : 'CLICK TO PICK'}</span>
+              <strong style="font-size:16px;color:#fff6dc;">♀ Female Trainer</strong>
+              <span class="gk-tp-badge">${selectedStyle === 'girl' ? '✓ FEMALE' : 'SELECT FEMALE'}</span>
             </div>
             <div class="gk-tp-stage">
               <canvas class="gk-tp-canvas" width="96" height="96" data-canvas="girl"></canvas>
@@ -461,7 +525,7 @@ export function openTravelersMirrorModal(opts: {
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid #35475e;">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <label style="font-size:12px;font-weight:800;color:#d6e3f2;">
-              Explorer Name:
+              Trainer Name:
               <input type="text" class="gk-tp-name-input" maxlength="18" value="${escapeHtml(playerName)}" data-input="name" />
             </label>
             <button type="button" class="gk-btn gk-btn-sm" data-action="toggle-pose">

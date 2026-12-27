@@ -126,16 +126,22 @@ body {
   color: var(--gk-ivory);
   font-family: var(--gk-font-ui);
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #app {
   position: relative;
   width: 100vw;
+  width: 100dvw;
   height: 100vh;
+  height: var(--gk-vvh, 100dvh);
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--gk-canvas-bg);
+  overflow: hidden;
 }
 
 #game-root {
@@ -145,6 +151,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 #game-root canvas {

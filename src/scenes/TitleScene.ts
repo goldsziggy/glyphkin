@@ -38,6 +38,8 @@ import {
   toggleFullscreen,
 } from '../platform/desktopBridge';
 import { openCreditsModal } from '../ui/CreditsModal';
+import { openMobilePlayModal } from '../ui/MobilePlayPromptModal';
+import { mobileSupport } from '../platform/mobileSupport';
 import { ensureOverlayStyles, openSanctuaryForgeOverlay, openSoulDraftOverlay, type OverlayHandle } from '../ui/Overlays';
 import { ensureTrainerSelectStyles, startLpcCanvasPreview } from '../ui/TrainerSelectView';
 import { createExpeditionRun } from '../roguelike/runManager';
@@ -155,7 +157,9 @@ function ensureTitleStyles(): void {
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: calc(14px + var(--gk-safe-top, 0px)) 14px calc(14px + var(--gk-safe-bottom, 0px));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       pointer-events: auto;
       z-index: 30;
     }
@@ -165,14 +169,27 @@ function ensureTitleStyles(): void {
       grid-template-columns: 270px 1fr;
       gap: 22px;
       align-items: center;
+      margin: auto 0;
     }
     @media (max-width: 760px) {
+      .gk-title-root {
+        align-items: flex-start;
+        padding: calc(10px + var(--gk-safe-top, 0px)) 10px calc(14px + var(--gk-safe-bottom, 0px));
+      }
       .gk-title-layout {
         grid-template-columns: 1fr;
         max-width: 520px;
+        width: 100%;
       }
       .gk-cover-column {
         display: none;
+      }
+      .gk-crest-panel {
+        padding: 15px 14px !important;
+        gap: 12px !important;
+      }
+      .gk-logo-title {
+        font-size: 30px !important;
       }
     }
     .gk-cover-frame {
@@ -583,6 +600,250 @@ function ensureTitleStyles(): void {
       border-color: var(--gk-emerald);
       background: linear-gradient(180deg, #1f3b35 0%, #16282a 100%);
     }
+
+    /* ==================== OPTION A: ZERO-SCROLL MOBILE TITLE SCREEN ==================== */
+    .gk-mobile-title-shell {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: var(--gk-vvh, 100dvh);
+      background:
+        linear-gradient(180deg, rgba(16, 36, 56, 0.18) 0%, rgba(12, 22, 34, 0.04) 44%, rgba(10, 16, 24, 0.62) 72%, rgba(10, 15, 22, 0.94) 100%),
+        url('./assets/title_mobile_bg.webp') center 44% / cover no-repeat;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: calc(10px + var(--gk-safe-top, 0px)) calc(12px + var(--gk-safe-right, 0px)) calc(10px + var(--gk-safe-bottom, 0px)) calc(12px + var(--gk-safe-left, 0px));
+      overflow: hidden;
+      z-index: 32;
+      pointer-events: auto;
+    }
+    .gk-mt-topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .gk-mt-icon-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      color: #16283a;
+      font-family: var(--gk-font-ui);
+      font-size: 10.5px;
+      font-weight: 800;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+      touch-action: manipulation;
+    }
+    .gk-mt-icon-box {
+      width: 42px;
+      height: 42px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, #2d3c52 0%, #1b2636 100%);
+      border: 2.5px solid #d4a657;
+      box-shadow: inset 0 0 0 1.5px #111720, 0 3px 0 rgba(10, 15, 22, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      color: #f6d48a;
+    }
+    .gk-mt-hero {
+      text-align: center;
+      margin-top: 8px;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    @media (max-width: 760px) {
+      .gk-starter-shell .gk-toggle-bar {
+        position: sticky;
+        bottom: 0;
+        z-index: 20;
+        background: linear-gradient(180deg, rgba(24, 33, 45, 0.94) 0%, #16202d 100%);
+        padding: 10px 8px calc(8px + var(--gk-safe-bottom, 0px));
+        border-top: 2px solid var(--gk-brass-mid);
+        margin: 4px -8px -8px;
+        border-radius: 0 0 8px 8px;
+      }
+    }
+    .gk-mt-logo {
+      margin: 0;
+      font-size: clamp(36px, 11.2vw, 52px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      line-height: 0.96;
+      background: linear-gradient(180deg, #fff7cc 0%, #f8cc5c 48%, #c98521 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 3px 0 #3d2409) drop-shadow(0 5px 10px rgba(10, 16, 24, 0.35));
+    }
+    .gk-mt-sub {
+      margin-top: 4px;
+      font-size: clamp(11px, 3.2vw, 13px);
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #154252;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
+      text-transform: uppercase;
+    }
+    .gk-mt-spacer {
+      flex: 1 1 auto;
+      min-height: 48px;
+      pointer-events: none;
+    }
+    .gk-mt-dock {
+      width: min(440px, 100%);
+      margin: 0 auto;
+      padding: 11px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, rgba(35, 48, 66, 0.97) 0%, rgba(22, 31, 44, 0.99) 100%);
+      border: 3px solid #c99c52;
+      border-radius: 12px;
+      box-shadow: inset 0 0 0 2px #101620, 0 8px 26px rgba(6, 10, 16, 0.78);
+    }
+    .gk-mt-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 8px;
+      background: #141c28;
+      border: 2px solid #3c4f67;
+    }
+    .gk-mt-tab {
+      border: 1.5px solid transparent;
+      border-radius: 6px;
+      padding: 8px 6px;
+      background: transparent;
+      color: #9bb0c9;
+      font-family: var(--gk-font-ui);
+      font-size: 12.5px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+    }
+    .gk-mt-tab.active-overworld {
+      background: linear-gradient(180deg, #d7a652 0%, #9f7028 100%);
+      border-color: #ffe299;
+      color: #ffffff;
+      text-shadow: 0 1px 0 rgba(36, 22, 4, 0.7);
+    }
+    .gk-mt-tab.active-roguelite {
+      background: linear-gradient(180deg, #6242a8 0%, #3f2878 100%);
+      border-color: #c2a4ff;
+      color: #ffffff;
+      text-shadow: 0 1px 0 rgba(20, 10, 44, 0.7);
+    }
+    .gk-mt-hero-cta {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .gk-mt-hero-cta.emerald {
+      background: linear-gradient(180deg, #2fa057 0%, #1d703b 100%);
+      border: 2.5px solid #88f5ae;
+      box-shadow: inset 0 0 0 1.5px #123820, 0 4px 0 #0d2415;
+      color: #ffffff;
+    }
+    .gk-mt-hero-cta.violet {
+      background: linear-gradient(180deg, #5d3fa3 0%, #3b2473 100%);
+      border: 2.5px solid #bca0ff;
+      box-shadow: inset 0 0 0 1.5px #201242, 0 4px 0 #140b29;
+      color: #ffffff;
+    }
+    .gk-mt-hero-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 7px;
+      background: #132230;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .gk-mt-hero-title {
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gk-mt-hero-sub {
+      font-family: var(--gk-font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: rgba(235, 255, 242, 0.92);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gk-mt-row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .gk-mt-row2 .gk-btn {
+      padding: 10px 8px;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      touch-action: manipulation;
+    }
+    .gk-mt-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(184, 138, 74, 0.35);
+      font-size: 11px;
+      color: #a9bcd1;
+    }
+    .gk-mt-link-btn {
+      background: transparent;
+      border: none;
+      color: #b7c8db;
+      font-family: var(--gk-font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 4px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    @media (max-height: 670px) {
+      .gk-mt-logo { font-size: 34px; }
+      .gk-mt-icon-box { width: 36px; height: 36px; font-size: 16px; }
+      .gk-mt-dock { padding: 8px 10px 8px; gap: 7px; }
+      .gk-mt-tab { padding: 6px 4px; font-size: 11.5px; }
+      .gk-mt-hero-cta { padding: 8px 10px; }
+      .gk-mt-hero-icon { width: 38px; height: 38px; }
+      .gk-mt-row2 .gk-btn { padding: 8px 6px; font-size: 12px; }
+    }
   `;
   document.head.appendChild(style);
 }
@@ -610,6 +871,9 @@ export class TitleScene extends Phaser.Scene {
   private targetSlotId: SaveSlotId = 1;
   private confirmAction: { slotId: SaveSlotId; kind: 'delete' | 'overwrite' } | null = null;
   private viewMode: 'main' | 'saves' | 'trainer' | 'starter' | 'difficulty' = 'main';
+  private mobileTitleTab: 'overworld' | 'roguelite' = 'overworld';
+  private unsubMobileTitle: (() => void) | null = null;
+  private lastMobileTitleFlag = false;
   private pendingModeAfterStarter: 'overworld' | 'roguelite' = 'overworld';
   private selectedStyle: TrainerGenderStyle = 'boy';
   private selectedBoyPresetId = 'boy_cobalt';
@@ -680,10 +944,36 @@ export class TitleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.cleanup());
 
+    this.lastMobileTitleFlag = this.shouldUseMobileTitleLayout();
+    this.unsubMobileTitle = mobileSupport.subscribe(() => {
+      if (this.cleanedUp || this.viewMode !== 'main') return;
+      const nextFlag = this.shouldUseMobileTitleLayout();
+      if (nextFlag !== this.lastMobileTitleFlag) {
+        this.lastMobileTitleFlag = nextFlag;
+        this.renderDom();
+      }
+    });
+
     this.renderDom();
+
+    if (mobileSupport.shouldOfferMobileExperience()) {
+      openMobilePlayModal({
+        isOffer: true,
+        onDone: () => {
+          if (!this.cleanedUp) this.renderDom();
+        },
+      });
+    }
 
     // Load all 10 IndexedDB save slots asynchronously and hydrate active slot cleanly
     void this.refreshSaveSlots(true);
+  }
+
+  private shouldUseMobileTitleLayout(): boolean {
+    if (typeof window === 'undefined') return false;
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 800;
+    return w <= 760 || (mobileSupport.isMobileModeActive() && h > w && w <= 900);
   }
 
   private async refreshSaveSlots(pickInitialSlot = false): Promise<void> {
@@ -1365,7 +1655,8 @@ export class TitleScene extends Phaser.Scene {
     const totalSeals = BIOME_ORDER.length;
     const daily = getDailyChallengeLoadout();
     const occupiedCount = this.saveSlots.filter((s) => !s.empty).length;
-    const firstEmptySlot = this.saveSlots.find((s) => s.empty)?.slotId ?? null;
+    const firstEmptySlot =
+      this.saveSlots.length === 0 ? 1 : (this.saveSlots.find((s) => s.empty)?.slotId ?? null);
     const sealsCount = save
       ? Object.values(save.flags?.biomeSeals ?? {}).filter(Boolean).length
       : 0;
@@ -1417,6 +1708,117 @@ export class TitleScene extends Phaser.Scene {
       firstEmptySlot !== null
         ? `NEW ADVENTURE (SLOT ${firstEmptySlot})`
         : `NEW ADVENTURE (ALL ${MAX_SAVE_SLOTS} SLOTS FULL — PICK SLOT)`;
+
+    if (this.shouldUseMobileTitleLayout()) {
+      const mobileActive = mobileSupport.isMobileModeActive();
+      const tab = this.mobileTitleTab;
+      const mobileLeadIcon =
+        save && lead
+          ? `<img src="${escapeHtml(leadDef?.iconUrl || `./assets/icons/${lead.monsterId}.webp`)}" alt="${escapeHtml(leadDef?.name ?? lead.monsterId)}" class="gk-pixel" style="width:38px;height:38px;" onerror="this.style.display='none';" />`
+          : `<img src="./assets/icons/gk_001.webp" alt="Ashkit" class="gk-pixel" style="width:38px;height:38px;" onerror="this.style.display='none';" />`;
+
+      const overworldTabHtml = `
+        ${
+          save && lead
+            ? `<button type="button" class="gk-mt-hero-cta emerald" data-action="continue">
+                 <div class="gk-mt-hero-icon">${mobileLeadIcon}</div>
+                 <div style="flex:1;min-width:0;">
+                   <div class="gk-mt-hero-title">CONTINUE · ${escapeHtml(saveExplorerName.toUpperCase())}</div>
+                   <div class="gk-mt-hero-sub">Lv.${lead.level} · Lexidex ${caughtCount}/${totalDex} · ${save.economy?.copperNibs ?? 0} Nibs</div>
+                 </div>
+               </button>`
+            : `<button type="button" class="gk-mt-hero-cta emerald" data-action="new-adventure">
+                 <div class="gk-mt-hero-icon">${mobileLeadIcon}</div>
+                 <div style="flex:1;min-width:0;">
+                   <div class="gk-mt-hero-title">START NEW ADVENTURE</div>
+                   <div class="gk-mt-hero-sub">Pick Trainer &amp; Starter · Slot ${firstEmptySlot ?? 1}</div>
+                 </div>
+               </button>`
+        }
+        <div class="gk-mt-row2">
+          <button type="button" class="gk-btn ${occupiedCount > 0 ? 'gk-btn-amber' : ''}" data-action="open-save-slots">
+            SAVE FILES (${occupiedCount}/${MAX_SAVE_SLOTS})
+          </button>
+          <button type="button" class="gk-btn" data-action="new-adventure">
+            NEW GAME
+          </button>
+        </div>
+      `;
+
+      const rogueliteTabHtml = `
+        ${
+          save && activeRun
+            ? `<button type="button" class="gk-mt-hero-cta emerald" style="border-color:#ffd754;" data-action="resume-expedition">
+                 <div class="gk-mt-hero-icon" style="color:#ffd754;font-size:20px;font-weight:900;">♛</div>
+                 <div style="flex:1;min-width:0;">
+                   <div class="gk-mt-hero-title">RESUME EXPEDITION</div>
+                   <div class="gk-mt-hero-sub">Act ${activeRun.currentActIndex} · Nodes ${activeRun.nodesCleared} · ${activeRun.inkDrops} Drops</div>
+                 </div>
+               </button>`
+            : `<button type="button" class="gk-mt-hero-cta violet" data-action="start-roguelite">
+                 <div class="gk-mt-hero-icon" style="color:#d6c2ff;font-size:20px;">⚔</div>
+                 <div style="flex:1;min-width:0;">
+                   <div class="gk-mt-hero-title">ROGUELITE EXPEDITION</div>
+                   <div class="gk-mt-hero-sub">Aether · Poise Stagger · Dual Synergy · Relics</div>
+                 </div>
+               </button>`
+        }
+        <div class="gk-mt-row2">
+          <button type="button" class="gk-btn" style="border-color:#63d8ff;background:linear-gradient(180deg,#1a3b52 0%,#122838 100%);color:#dff7ff;" data-action="start-daily-challenge" title="Daily Seed (${escapeHtml(daily.dateKey)})">
+            📅 DAILY RUN
+          </button>
+          ${
+            save
+              ? `<button type="button" class="gk-btn gk-btn-amber" data-action="open-forge">Forge (${save.inkShards ?? 0} ◆)</button>`
+              : `<button type="button" class="gk-btn" data-action="start-roguelite">SOUL DRAFT</button>`
+          }
+        </div>
+      `;
+
+      return `
+        <div class="gk-mobile-title-shell">
+          <div class="gk-mt-topbar">
+            <button type="button" class="gk-mt-icon-btn" data-action="open-manual" aria-label="Field Manual">
+              <span class="gk-mt-icon-box">📖</span>
+              <span>Manual</span>
+            </button>
+            <button type="button" class="gk-mt-icon-btn" data-action="open-mobile-play" aria-label="Mobile Settings">
+              <span class="gk-mt-icon-box">⚙</span>
+              <span>Settings</span>
+            </button>
+          </div>
+
+          <div class="gk-mt-hero">
+            <h1 class="gk-mt-logo">GLYPHKIN</h1>
+            <div class="gk-mt-sub">Typing Monster-Catcher RPG</div>
+          </div>
+
+          <div class="gk-mt-spacer"></div>
+
+          <div class="gk-mt-dock">
+            <div class="gk-mt-tabs" role="tablist" aria-label="Game Modes">
+              <button type="button" role="tab" aria-selected="${tab === 'overworld' ? 'true' : 'false'}" class="gk-mt-tab ${tab === 'overworld' ? 'active-overworld' : ''}" data-mobile-tab="overworld">
+                OVERWORLD
+              </button>
+              <button type="button" role="tab" aria-selected="${tab === 'roguelite' ? 'true' : 'false'}" class="gk-mt-tab ${tab === 'roguelite' ? 'active-roguelite' : ''}" data-mobile-tab="roguelite">
+                ROGUELITE
+              </button>
+            </div>
+
+            ${tab === 'overworld' ? overworldTabHtml : rogueliteTabHtml}
+
+            <div class="gk-mt-footer">
+              <button type="button" class="gk-mobile-mode-pill ${mobileActive ? 'active' : ''}" data-action="open-mobile-play" style="padding:4px 9px;font-size:11px;">
+                ${mobileActive ? '● Mobile Play: ON' : '○ Mobile Play: OFF'}
+              </button>
+              <button type="button" class="gk-mt-link-btn" data-action="open-credits">
+                v3.0 · Offline · Credits
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     return `
       <div class="gk-title-layout">
@@ -1508,13 +1910,28 @@ export class TitleScene extends Phaser.Scene {
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid rgba(184,138,74,0.35);font-size:12px;color:var(--gk-muted);">
-            <span>
-              <span class="gk-keycap">W</span>
-              <span class="gk-keycap">A</span>
-              <span class="gk-keycap">S</span>
-              <span class="gk-keycap">D</span> Move ·
-              <span class="gk-keycap">SPACE</span> Interact
-            </span>
+            ${
+              mobileSupport.isMobileModeActive()
+                ? `<button type="button" class="gk-mobile-mode-pill active" data-action="open-mobile-play">
+                    📱 Mobile Play: ON · ${mobileSupport.getState().prefs.keyboardStyle === 'native' ? 'Native OS KB' : 'Glyph KB'} ⚙
+                  </button>`
+                : mobileSupport.isPhoneOrMobile()
+                  ? `<button type="button" class="gk-mobile-mode-pill" data-action="open-mobile-play">
+                      📱 Enable Mobile Play Mode
+                    </button>`
+                  : `<span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span>
+                        <span class="gk-keycap">W</span>
+                        <span class="gk-keycap">A</span>
+                        <span class="gk-keycap">S</span>
+                        <span class="gk-keycap">D</span> Move ·
+                        <span class="gk-keycap">SPACE</span> Interact
+                      </span>
+                      <button type="button" class="gk-mobile-mode-pill" data-action="open-mobile-play" title="Configure or preview touch mobile controls">
+                        📱 Mobile Play
+                      </button>
+                    </span>`
+            }
             <span class="gk-mono">100% Standalone · ${MAX_SAVE_SLOTS} Offline Save Slots</span>
           </div>
         </div>
@@ -1680,9 +2097,9 @@ export class TitleScene extends Phaser.Scene {
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h2 class="gk-modal-title" style="font-size:22px;">STEP 1 OF 3 · CHOOSE YOUR SCRIBE EXPLORER <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
+            <h2 class="gk-modal-title" style="font-size:21px;">STEP 1 OF 3 · CHOOSE YOUR GENDER <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
             <div style="font-size:12.5px;color:var(--gk-muted);margin-top:2px;">
-              Pick a Boy or Girl LPC Trainer &amp; outfit style! [A/D] Switch · [1–6] Outfits · [ENTER] Next
+              Choose Male or Female Trainer &amp; pick your starter outfit! [A/D] Gender · [1–6] Outfits · [ENTER] Next
             </div>
           </div>
           <div style="display:flex;gap:8px;">
@@ -1691,11 +2108,30 @@ export class TitleScene extends Phaser.Scene {
           </div>
         </div>
 
+        <div class="gk-tp-gender-switch" role="radiogroup" aria-label="Choose Your Gender">
+          <button
+            type="button"
+            class="gk-tp-gender-btn male ${this.selectedStyle === 'boy' ? 'active' : ''}"
+            data-pick-gender="boy"
+            aria-pressed="${this.selectedStyle === 'boy' ? 'true' : 'false'}"
+          >
+            <span>♂ Male</span>
+          </button>
+          <button
+            type="button"
+            class="gk-tp-gender-btn female ${this.selectedStyle === 'girl' ? 'active' : ''}"
+            data-pick-gender="girl"
+            aria-pressed="${this.selectedStyle === 'girl' ? 'true' : 'false'}"
+          >
+            <span>♀ Female</span>
+          </button>
+        </div>
+
         <div class="gk-tp-gender-grid">
           <div class="gk-tp-card ${this.selectedStyle === 'boy' ? 'selected' : ''}" data-pick-gender="boy">
             <div class="gk-tp-head">
-              <strong style="font-size:17px;color:#fff6dc;">Boy Trainer</strong>
-              <span class="gk-tp-badge">${this.selectedStyle === 'boy' ? '✓ SELECTED' : 'SELECT BOY'}</span>
+              <strong style="font-size:17px;color:#fff6dc;">♂ Male Trainer</strong>
+              <span class="gk-tp-badge">${this.selectedStyle === 'boy' ? '✓ MALE' : 'SELECT MALE'}</span>
             </div>
             <div class="gk-tp-stage">
               <canvas class="gk-tp-canvas" width="96" height="96" data-lpc-canvas="boy"></canvas>
@@ -1709,8 +2145,8 @@ export class TitleScene extends Phaser.Scene {
 
           <div class="gk-tp-card ${this.selectedStyle === 'girl' ? 'selected' : ''}" data-pick-gender="girl">
             <div class="gk-tp-head">
-              <strong style="font-size:17px;color:#fff6dc;">Girl Trainer</strong>
-              <span class="gk-tp-badge">${this.selectedStyle === 'girl' ? '✓ SELECTED' : 'SELECT GIRL'}</span>
+              <strong style="font-size:17px;color:#fff6dc;">♀ Female Trainer</strong>
+              <span class="gk-tp-badge">${this.selectedStyle === 'girl' ? '✓ FEMALE' : 'SELECT FEMALE'}</span>
             </div>
             <div class="gk-tp-stage">
               <canvas class="gk-tp-canvas" width="96" height="96" data-lpc-canvas="girl"></canvas>
@@ -1726,15 +2162,15 @@ export class TitleScene extends Phaser.Scene {
         <div class="gk-toggle-bar">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <label style="font-size:12.5px;font-weight:800;color:#dce6f2;display:inline-flex;align-items:center;gap:8px;">
-              <span>Explorer Name:</span>
+              <span>Trainer Name:</span>
               <input type="text" class="gk-tp-name-input" maxlength="18" value="${escapeHtml(this.playerDisplayName)}" id="gk-trainer-name-input" placeholder="Explorer" />
             </label>
             <button type="button" class="gk-btn gk-btn-sm" data-action="toggle-trainer-pose">
-              Preview: ${this.trainerPreviewAction === 'walk' ? 'Walk Cycle' : 'Prism Throw'}
+              Preview: ${this.trainerPreviewAction === 'walk' ? 'Walk Cycle' : this.trainerPreviewAction === 'prism_throw' ? 'Prism Throw' : 'Victory Cheer'}
             </button>
           </div>
           <button type="button" class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:14.5px;" data-action="next-starter">
-            Next: Pick Starter as ${escapeHtml(activePreset.name)} (ENTER) ▸
+            Next: Pick Starter as ${this.selectedStyle === 'girl' ? '♀' : '♂'} ${escapeHtml(activePreset.name)} (ENTER) ▸
           </button>
         </div>
       </div>
@@ -2325,22 +2761,26 @@ export class TitleScene extends Phaser.Scene {
         this.renderDom();
       });
       this.overlayEl
-        .querySelector('[data-action="new-adventure"]')
-        ?.addEventListener('click', () => {
-          const firstEmpty = this.saveSlots.find((s) => s.empty)?.slotId ?? null;
-          if (firstEmpty === null && this.saveSlots.length >= MAX_SAVE_SLOTS) {
-            // All 10 slots full -> let the user pick which slot to overwrite
-            soundManager.playSfx('ui_click');
-            this.confirmAction = null;
-            this.viewMode = 'saves';
-            this.renderDom();
-            return;
-          }
-          this.startNewAdventureInSlot(firstEmpty ?? 1, 'overworld');
-        });
-      this.overlayEl.querySelector('[data-action="start-roguelite"]')?.addEventListener('click', () => {
-        this.startRogueliteFlow();
-      });
+        .querySelectorAll('[data-action="new-adventure"]')
+        .forEach((btn) =>
+          btn.addEventListener('click', () => {
+            const firstEmpty = this.saveSlots.find((s) => s.empty)?.slotId ?? null;
+            if (firstEmpty === null && this.saveSlots.length >= MAX_SAVE_SLOTS) {
+              // All 10 slots full -> let the user pick which slot to overwrite
+              soundManager.playSfx('ui_click');
+              this.confirmAction = null;
+              this.viewMode = 'saves';
+              this.renderDom();
+              return;
+            }
+            this.startNewAdventureInSlot(firstEmpty ?? 1, 'overworld');
+          })
+        );
+      this.overlayEl.querySelectorAll('[data-action="start-roguelite"]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          this.startRogueliteFlow();
+        })
+      );
       this.overlayEl.querySelector('[data-action="start-daily-challenge"]')?.addEventListener('click', () => {
         void this.startDailyChallengeFlow();
       });
@@ -2374,6 +2814,27 @@ export class TitleScene extends Phaser.Scene {
         }
         this.activeOverlay = openCreditsModal(() => {
           this.activeOverlay = null;
+        });
+      });
+      this.overlayEl.querySelectorAll<HTMLElement>('[data-mobile-tab]').forEach((tabBtn) => {
+        tabBtn.addEventListener('click', () => {
+          const nextTab = tabBtn.dataset.mobileTab === 'roguelite' ? 'roguelite' : 'overworld';
+          if (this.mobileTitleTab !== nextTab) {
+            this.mobileTitleTab = nextTab;
+            soundManager.playSfx('ui_click');
+            this.renderDom();
+          }
+        });
+      });
+      this.overlayEl.querySelectorAll('[data-action="open-mobile-play"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          soundManager.playSfx('ui_click');
+          openMobilePlayModal({
+            isOffer: false,
+            onDone: () => {
+              if (!this.cleanedUp) this.renderDom();
+            },
+          });
         });
       });
       this.overlayEl.querySelector('[data-action="toggle-fullscreen"]')?.addEventListener('click', () => {
@@ -2497,7 +2958,12 @@ export class TitleScene extends Phaser.Scene {
         this.playerDisplayName = (e.target as HTMLInputElement).value;
       });
       this.overlayEl.querySelector('[data-action="toggle-trainer-pose"]')?.addEventListener('click', () => {
-        this.trainerPreviewAction = this.trainerPreviewAction === 'walk' ? 'prism_throw' : 'walk';
+        this.trainerPreviewAction =
+          this.trainerPreviewAction === 'walk'
+            ? 'prism_throw'
+            : this.trainerPreviewAction === 'prism_throw'
+              ? 'victory_emote'
+              : 'walk';
         soundManager.playSfx('ui_click');
         this.renderDom();
       });
@@ -2749,6 +3215,10 @@ export class TitleScene extends Phaser.Scene {
     if (this.activeOverlay) {
       this.activeOverlay.close();
       this.activeOverlay = null;
+    }
+    if (this.unsubMobileTitle) {
+      this.unsubMobileTitle();
+      this.unsubMobileTitle = null;
     }
     if (this.keydownHandler) {
       window.removeEventListener('keydown', this.keydownHandler);

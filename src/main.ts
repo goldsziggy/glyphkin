@@ -1,4 +1,5 @@
 import './style.css';
+import './styles/mobileSupport.css';
 import Phaser from 'phaser';
 import { contentRegistry } from './data/registry';
 import { saveStore } from './storage/saveStore';
@@ -8,6 +9,7 @@ import { registerCustomMonsterTexture } from './art/fallbackGuard';
 import { initHostBus } from './api/hostBus';
 import { initGlyphkinApi } from './api/glyphkinApi';
 import { installFullscreenHotkeys } from './platform/desktopBridge';
+import { mobileSupport } from './platform/mobileSupport';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { OverworldScene } from './scenes/OverworldScene';
@@ -66,6 +68,7 @@ function installFatalErrorRecovery(): void {
 async function bootstrap(): Promise<void> {
   // 0. Apply optional host visual theme token override (?visualTheme=obsidian|toybox|fieldcraft|maker)
   applyVisualThemeFromQuery();
+  mobileSupport.init();
   installFullscreenHotkeys();
   installFatalErrorRecovery();
 
@@ -88,12 +91,14 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  // 3. Boot Phaser 3 with automatic Canvas 2D fallback & crisp pixel art settings
+  // 3. Boot Phaser 3 with full-viewport responsive sizing (zero black letterbox bars on mobile & desktop)
+  const initialW = Math.max(320, Math.round(window.innerWidth || 1280));
+  const initialH = Math.max(320, Math.round(window.visualViewport?.height ?? window.innerHeight ?? 800));
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     parent: 'game-root',
-    width: 1280,
-    height: 800,
+    width: initialW,
+    height: initialH,
     backgroundColor: '#18212d',
     pixelArt: true,
     roundPixels: true,
@@ -103,16 +108,35 @@ async function bootstrap(): Promise<void> {
       forceSetTimeOut: false,
     },
     scale: {
-      mode: Phaser.Scale.FIT,
+      mode: Phaser.Scale.RESIZE,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: 1280,
-      height: 800,
+      width: initialW,
+      height: initialH,
     },
     scene: [BootScene, TitleScene, OverworldScene, TrailMapScene, BattleScene],
   };
 
   const game = new Phaser.Game(config);
   gameRuntime.setGame(game);
+
+  // Sync Phaser canvas cleanly whenever orientation, window size, or mobile viewport changes
+  const syncCanvasViewport = () => {
+    requestAnimationFrame(() => {
+      try {
+        const w = Math.max(320, Math.round(window.innerWidth || 1280));
+        const h = Math.max(320, Math.round(window.visualViewport?.height ?? window.innerHeight ?? 800));
+        if (game.scale.width !== w || game.scale.height !== h) {
+          game.scale.resize(w, h);
+        } else {
+          game.scale.refresh();
+        }
+      } catch {
+        // ignore during teardown
+      }
+    });
+  };
+  mobileSupport.subscribe(syncCanvasViewport);
+  window.addEventListener('resize', syncCanvasViewport, { passive: true });
 
   // Hot-register any persisted custom MCP monster sprite sheets once Phaser boots
   game.events.once('ready', () => {

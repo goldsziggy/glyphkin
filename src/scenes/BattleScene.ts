@@ -36,6 +36,8 @@ import { soundManager } from '../audio/soundManager';
 import { ensureMonsterTexture, getMonsterTextureKey } from '../art/fallbackGuard';
 import { queueCharacterAtlas } from '../art/lpcCharacter';
 import { emitMilestone } from '../api/hostBus';
+import { mobileSupport } from '../platform/mobileSupport';
+import { MobileKeyboardOverlay } from '../ui/MobileKeyboardOverlay';
 import {
   computeBattleNibsPayout,
   consumeCaptureOrb,
@@ -213,6 +215,7 @@ export class BattleScene extends Phaser.Scene {
   private biomeId: BiomeId = 'HomeRowMeadows';
   private save!: PlayerSaveData;
   private hud: BattleHud | null = null;
+  private mobileKeyboard: MobileKeyboardOverlay | null = null;
   private wordPuller = new WordPuller(12);
 
   private phase: BattlePhase = 'intro';
@@ -292,6 +295,7 @@ export class BattleScene extends Phaser.Scene {
   private outroRunning = false;
 
   // Stage positions & sprites
+  private backdropImg: Phaser.GameObjects.Image | null = null;
   private squadSlots: StagePos[] = [];
   private enemySlots: StagePos[] = [];
   private squadSprites: Array<Phaser.GameObjects.Sprite | null> = [];
@@ -640,31 +644,10 @@ export class BattleScene extends Phaser.Scene {
     const w = this.scale.width || 1280;
     const h = this.scale.height || 800;
 
-    // 3v3 Stage positions (Lead forward ~390,515 + 2 Supports ~235,455 & ~260,575)
-    this.squadSlots = [
-      { x: Math.round(w * 0.305), y: Math.round(h * 0.644), scale: 3.0, depth: 12 },
-      { x: Math.round(w * 0.184), y: Math.round(h * 0.569), scale: 2.35, depth: 9 },
-      { x: Math.round(w * 0.203), y: Math.round(h * 0.719), scale: 2.35, depth: 11 },
-    ];
-
-    if (this.enemies.length === 1) {
-      this.enemySlots = [
-        { x: Math.round(w * 0.715), y: Math.round(h * 0.65), scale: 3.0, depth: 11 },
-      ];
-    } else if (this.enemies.length === 2) {
-      this.enemySlots = [
-        { x: Math.round(w * 0.675), y: Math.round(h * 0.675), scale: 3.0, depth: 12 },
-        { x: Math.round(w * 0.8), y: Math.round(h * 0.575), scale: 2.65, depth: 9 },
-      ];
-    } else {
-      this.enemySlots = [
-        { x: Math.round(w * 0.665), y: Math.round(h * 0.645), scale: 2.95, depth: 12 },
-        { x: Math.round(w * 0.795), y: Math.round(h * 0.555), scale: 2.55, depth: 9 },
-        { x: Math.round(w * 0.785), y: Math.round(h * 0.725), scale: 2.6, depth: 11 },
-      ];
-    }
+    this.computeStageSlots(w, h);
 
     this.renderBackdrop(w, h);
+    this.scale.on('resize', this.handleScaleResize, this);
     this.vfx = new BattleVfxDirector(this, this.save.settings.screenShake ?? 'subtle');
     this.cinematic = new BattleCinematicController(this, this.trainer);
     this.initFxPools();
@@ -696,8 +679,51 @@ export class BattleScene extends Phaser.Scene {
       onInspectStateChange: (isOpen) => {
         this.moveInspectorOpen = isOpen;
       },
+      onEndBannerClick: () => {
+        if (
+          (this.phase === 'victory' || this.phase === 'defeat') &&
+          performance.now() >= this.endReadyAt
+        ) {
+          this.finishExitBattle();
+        }
+      },
     });
     this.hud.mount();
+
+    const overlayRoot = document.getElementById('hud-overlay-root');
+    if (overlayRoot) {
+      this.mobileKeyboard = new MobileKeyboardOverlay(
+        overlayRoot,
+        this.save.settings.keyboardLayout,
+        {
+          onKey: (ch) => this.handleVirtualKeyInput(ch),
+          onSwap: () => {
+            if (this.phase === 'active' && !this.grandVerse?.active) {
+              this.swapToNextPartyMonster();
+            }
+          },
+          onSatchel: () => {
+            if (this.phase === 'active' && !this.grandVerse?.active) {
+              this.openBattleActionPicker('item');
+            }
+          },
+          onCatch: () => {
+            if (this.phase === 'active' && !this.grandVerse?.active && this.isCatchAvailable()) {
+              this.unlockCurrentTarget();
+              for (const ch of CATCH_WORD) {
+                if (this.phase !== 'active') break;
+                this.handleActiveCombatKey(ch);
+              }
+            }
+          },
+          onUnlock: () => {
+            if (this.phase === 'active' && !this.grandVerse?.active) {
+              this.unlockCurrentTarget();
+            }
+          },
+        }
+      );
+    }
 
     // Seed starting Aether + fire on_battle_start traits/relics/class
     this.applyBattleStartEffects();
@@ -1233,6 +1259,118 @@ export class BattleScene extends Phaser.Scene {
 
   // ==================== BACKDROP, SPRITES & POOLED FX ====================
 
+  private computeStageSlots(w: number, h: number): void {
+    const isPortraitPhone = w < 760 && h > w;
+    const isLandscapePhone = h <= 520 && w > h;
+
+    if (isPortraitPhone) {
+      // Frame combatants cleanly in the open arena strip (between top HUD and bottom cards + keyboard)
+      const leadScale = Math.max(1.9, Math.min(2.6, w / 162));
+      const supScale = leadScale * 0.76;
+      const baseY = Math.round(h * 0.435);
+      this.squadSlots = [
+        { x: Math.round(w * 0.27), y: baseY, scale: leadScale, depth: 12 },
+        { x: Math.round(w * 0.14), y: Math.round(h * 0.375), scale: supScale, depth: 9 },
+        { x: Math.round(w * 0.16), y: Math.round(h * 0.485), scale: supScale, depth: 11 },
+      ];
+
+      if (this.enemies.length === 1) {
+        this.enemySlots = [
+          { x: Math.round(w * 0.74), y: baseY, scale: leadScale, depth: 11 },
+        ];
+      } else if (this.enemies.length === 2) {
+        this.enemySlots = [
+          { x: Math.round(w * 0.69), y: Math.round(h * 0.455), scale: leadScale, depth: 12 },
+          { x: Math.round(w * 0.84), y: Math.round(h * 0.385), scale: leadScale * 0.86, depth: 9 },
+        ];
+      } else {
+        this.enemySlots = [
+          { x: Math.round(w * 0.68), y: baseY, scale: leadScale * 0.96, depth: 12 },
+          { x: Math.round(w * 0.84), y: Math.round(h * 0.375), scale: leadScale * 0.82, depth: 9 },
+          { x: Math.round(w * 0.83), y: Math.round(h * 0.49), scale: leadScale * 0.84, depth: 11 },
+        ];
+      }
+      return;
+    }
+
+    if (isLandscapePhone) {
+      const leadScale = Math.max(1.85, Math.min(2.45, h / 182));
+      const supScale = leadScale * 0.78;
+      this.squadSlots = [
+        { x: Math.round(w * 0.27), y: Math.round(h * 0.56), scale: leadScale, depth: 12 },
+        { x: Math.round(w * 0.15), y: Math.round(h * 0.49), scale: supScale, depth: 9 },
+        { x: Math.round(w * 0.17), y: Math.round(h * 0.62), scale: supScale, depth: 11 },
+      ];
+      if (this.enemies.length === 1) {
+        this.enemySlots = [
+          { x: Math.round(w * 0.73), y: Math.round(h * 0.56), scale: leadScale, depth: 11 },
+        ];
+      } else if (this.enemies.length === 2) {
+        this.enemySlots = [
+          { x: Math.round(w * 0.69), y: Math.round(h * 0.58), scale: leadScale, depth: 12 },
+          { x: Math.round(w * 0.82), y: Math.round(h * 0.49), scale: leadScale * 0.86, depth: 9 },
+        ];
+      } else {
+        this.enemySlots = [
+          { x: Math.round(w * 0.68), y: Math.round(h * 0.56), scale: leadScale * 0.96, depth: 12 },
+          { x: Math.round(w * 0.82), y: Math.round(h * 0.48), scale: leadScale * 0.82, depth: 9 },
+          { x: Math.round(w * 0.81), y: Math.round(h * 0.62), scale: leadScale * 0.84, depth: 11 },
+        ];
+      }
+      return;
+    }
+
+    // Desktop / Tablet standard 3v3 stage positions
+    this.squadSlots = [
+      { x: Math.round(w * 0.305), y: Math.round(h * 0.644), scale: 3.0, depth: 12 },
+      { x: Math.round(w * 0.184), y: Math.round(h * 0.569), scale: 2.35, depth: 9 },
+      { x: Math.round(w * 0.203), y: Math.round(h * 0.719), scale: 2.35, depth: 11 },
+    ];
+
+    if (this.enemies.length === 1) {
+      this.enemySlots = [
+        { x: Math.round(w * 0.715), y: Math.round(h * 0.65), scale: 3.0, depth: 11 },
+      ];
+    } else if (this.enemies.length === 2) {
+      this.enemySlots = [
+        { x: Math.round(w * 0.675), y: Math.round(h * 0.675), scale: 3.0, depth: 12 },
+        { x: Math.round(w * 0.8), y: Math.round(h * 0.575), scale: 2.65, depth: 9 },
+      ];
+    } else {
+      this.enemySlots = [
+        { x: Math.round(w * 0.665), y: Math.round(h * 0.645), scale: 2.95, depth: 12 },
+        { x: Math.round(w * 0.795), y: Math.round(h * 0.555), scale: 2.55, depth: 9 },
+        { x: Math.round(w * 0.785), y: Math.round(h * 0.725), scale: 2.6, depth: 11 },
+      ];
+    }
+  }
+
+  private handleScaleResize = (): void => {
+    if (this.exited || !this.scale) return;
+    const w = this.scale.width || 1280;
+    const h = this.scale.height || 800;
+    this.computeStageSlots(w, h);
+    if (this.backdropImg && this.backdropImg.active) {
+      this.backdropImg.setPosition(w / 2, h / 2);
+      const scale = Math.max(w / this.backdropImg.width, h / this.backdropImg.height);
+      this.backdropImg.setScale(scale);
+    }
+    this.squadSprites.forEach((sp, idx) => {
+      const slot = this.getSquadVisualSlotFor(idx);
+      if (sp && sp.active) {
+        sp.setPosition(slot.x, slot.y).setScale(slot.scale).setDepth(slot.depth);
+      }
+    });
+    this.enemySprites.forEach((sp, idx) => {
+      const slot = this.enemySlots[idx];
+      if (sp && sp.active && slot) {
+        sp.setPosition(slot.x, slot.y).setScale(slot.scale).setDepth(slot.depth);
+      }
+    });
+    this.redrawTerraArmor();
+    this.redrawTargetReticle();
+  };
+
   private renderBackdrop(w: number, h: number): void {
     const biomeMeta = BIOME_METADATA[this.biomeId] ?? BIOME_METADATA.HomeRowMeadows;
     const preferredKey = this.textures.exists(biomeMeta.battleBackdropKey)
@@ -1245,6 +1383,7 @@ export class BattleScene extends Phaser.Scene {
       const bg = this.add.image(w / 2, h / 2, preferredKey);
       const scale = Math.max(w / bg.width, h / bg.height);
       bg.setScale(scale).setDepth(0);
+      this.backdropImg = bg;
       return;
     }
 
@@ -1851,6 +1990,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.save) {
       this.save.settings = { ...this.save.settings, ...settings };
     }
+    this.mobileKeyboard?.setLayout(this.save?.settings?.keyboardLayout);
     this.vfx?.setShakeLevel(this.save?.settings?.screenShake ?? 'subtle');
     this.recomputeEnemyIntervals();
     if (settings.cozyMode) {
@@ -1938,6 +2078,7 @@ export class BattleScene extends Phaser.Scene {
         let chargeRate = 1.0;
         if (this.hasStatus(enemy.statuses, 'Soak')) chargeRate *= 0.8;
         if (this.hasStatus(enemy.statuses, 'Mist')) chargeRate *= 0.85;
+        if (mobileSupport.isTouchPacingAssistActive()) chargeRate *= 0.78;
         enemy.attackChargeMs += dt * chargeRate;
 
         if (enemy.attackChargeMs >= enemy.attackIntervalMs) {
@@ -2026,8 +2167,10 @@ export class BattleScene extends Phaser.Scene {
       computeParryWindowSec(word.length, this.getEffectiveWpm(), this.save.settings.tempoScale) +
       mods.parryWindowBonusSec +
       charmMods.parryWindowBonusSec;
+    const touchBonusSec = mobileSupport.isTouchPacingAssistActive() ? 1.2 : 0;
+    const totalSec = baseSec + touchBonusSec;
     const durationMs = Math.round(
-      (this.save.settings.cozyMode ? Math.min(7.5, baseSec * 1.35) : Math.min(7.5, baseSec)) * 1000
+      (this.save.settings.cozyMode ? Math.min(8.5, totalSec * 1.35) : Math.min(8.5, totalSec)) * 1000
     );
 
     const inkBlotRiskRatio = attacker.isBoss ? 0.25 : attacker.isAlpha ? 0.2 : 0.15;
@@ -2058,6 +2201,35 @@ export class BattleScene extends Phaser.Scene {
 
   // ==================== ZERO-FRUSTRATION KEYBOARD INPUT ====================
 
+  private handleVirtualKeyInput(key: string): void {
+    if (this.introRunning || this.outroRunning || this.battlePickerOverlay) {
+      return;
+    }
+    if (this.phase === 'victory' || this.phase === 'defeat') {
+      if (performance.now() >= this.endReadyAt) {
+        this.finishExitBattle();
+      }
+      return;
+    }
+    if (key === ' ') {
+      if (this.phase === 'active' && this.grandVerse?.active) {
+        this.handleGrandVerseKey(' ');
+      }
+      return;
+    }
+    if (this.phase === 'capture') {
+      this.handleCaptureKey(key);
+      return;
+    }
+    if (this.phase === 'active') {
+      if (this.moveInspectorOpen) {
+        this.hud?.closeInspector();
+        this.moveInspectorOpen = false;
+      }
+      this.handleActiveCombatKey(key);
+    }
+  }
+
   private handleKeyDown = (event: KeyboardEvent): void => {
     const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
@@ -2065,6 +2237,10 @@ export class BattleScene extends Phaser.Scene {
     if (event.repeat) return;
 
     const key = event.key;
+
+    if (event.isTrusted && (key.length === 1 || key === 'Tab' || key === 'Enter')) {
+      mobileSupport.notePhysicalKeyboardInput();
+    }
 
     if (this.introRunning || this.outroRunning) {
       return;
@@ -6142,6 +6318,67 @@ export class BattleScene extends Phaser.Scene {
     };
 
     this.hud.render(state);
+    this.syncMobileKeyboardHints(livingPartyCount);
+  }
+
+  private syncMobileKeyboardHints(livingPartyCount: number): void {
+    if (!this.mobileKeyboard) return;
+    const isCombatVisible =
+      !this.introRunning &&
+      !this.outroRunning &&
+      !this.battlePickerOverlay &&
+      (this.phase === 'active' || this.phase === 'capture');
+
+    let parryChar: string | null = null;
+    const attackChars = new Set<string>();
+    let spaceHint = false;
+    let shiftHint = false;
+
+    if (this.phase === 'capture' && this.capture?.active) {
+      const w = this.capture.words[this.capture.currentWordIndex] ?? '';
+      const next = w[this.capture.typed.length];
+      if (next) attackChars.add(next);
+    } else if (this.grandVerse?.active) {
+      const next = this.grandVerse.phrase[this.grandVerse.typed.length];
+      if (next === ' ') {
+        spaceHint = true;
+      } else if (next) {
+        attackChars.add(next);
+        if (/^[A-Z!@#$%^&*()_+{}|:"<>?]$/.test(next)) shiftHint = true;
+      }
+    } else if (this.phase === 'active') {
+      if (this.parry?.active) {
+        parryChar = this.parry.word[this.parry.typed.length] ?? null;
+      }
+      if (this.lockTarget?.kind === 'card') {
+        const lockedCard = this.cards[this.lockTarget.slotIndex];
+        const next = lockedCard?.word[lockedCard.typed.length];
+        if (next) attackChars.add(next);
+      } else if (this.lockTarget?.kind === 'catch') {
+        const next = CATCH_WORD[this.catchTyped.length];
+        if (next) attackChars.add(next);
+      } else {
+        for (const c of this.cards) {
+          if (c.word[0]) attackChars.add(c.word[0]);
+        }
+      }
+    }
+
+    const totalItems = getTotalBattleItems(this.save);
+    this.mobileKeyboard.updateHints({
+      visible: isCombatVisible,
+      parryChar,
+      attackChars,
+      spaceHint,
+      shiftHint,
+      catchAvailable: this.isCatchAvailable(),
+      swapAvailable: livingPartyCount > 1 && !this.grandVerse?.active,
+      itemAvailable: totalItems > 0 && !this.grandVerse?.active,
+      itemCount: totalItems,
+      canUnlock: Boolean(this.lockTarget && this.lockTarget.kind !== 'parry'),
+      isGrandVerse: Boolean(this.grandVerse?.active),
+      isCapture: this.phase === 'capture',
+    });
   }
 
   private buildSnapshotSlice() {
@@ -6200,6 +6437,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private cleanup(): void {
+    this.scale.off('resize', this.handleScaleResize, this);
+    this.backdropImg = null;
     this.closeBattleActionPicker();
     window.removeEventListener('keydown', this.handleKeyDown);
     this.safeAudioHook('setBattleDucking', false);
@@ -6241,6 +6480,10 @@ export class BattleScene extends Phaser.Scene {
     this.cinematic = null;
 
     gameRuntime.setBattleSnapshotProvider(null);
+    if (this.mobileKeyboard) {
+      this.mobileKeyboard.destroy();
+      this.mobileKeyboard = null;
+    }
     if (this.hud) {
       this.hud.destroy();
       this.hud = null;

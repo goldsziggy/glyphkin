@@ -338,6 +338,7 @@ export interface BattleHudOptions {
   onCycleOrbClick?: () => void;
   onItemWordClick?: () => void;
   onInspectStateChange?: (isOpen: boolean) => void;
+  onEndBannerClick?: () => void;
 }
 
 export class BattleHud {
@@ -349,6 +350,7 @@ export class BattleHud {
   private onCycleOrbClick?: () => void;
   private onItemWordClick?: () => void;
   private onInspectStateChange?: (isOpen: boolean) => void;
+  private onEndBannerClick?: () => void;
 
   // Move / Monster Inspector popover state (opens when player clicks `?` before typing!)
   private inspectorTarget: { kind: 'card'; slotIndex: number } | { kind: 'monster' } | null = null;
@@ -476,6 +478,7 @@ export class BattleHud {
     this.onCycleOrbClick = options?.onCycleOrbClick;
     this.onItemWordClick = options?.onItemWordClick;
     this.onInspectStateChange = options?.onInspectStateChange;
+    this.onEndBannerClick = options?.onEndBannerClick;
   }
 
   mount(parent?: HTMLElement | null): void {
@@ -937,8 +940,12 @@ export class BattleHud {
     endBanner.innerHTML = `
       <div class="gk-end-title" data-ref="end-title"></div>
       <div class="gk-end-sub" data-ref="end-sub"></div>
-      <div class="gk-end-hint">[SPACE / ENTER] CONTINUE</div>
+      <div class="gk-end-hint">TAP OR PRESS [SPACE / ENTER] TO CONTINUE</div>
     `;
+    endBanner.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onEndBannerClick?.();
+    });
     root.appendChild(endBanner);
 
     // --- 6. LOWER SECTION: PARRY/INTENT BRIDGE + MOVE DECK ---
