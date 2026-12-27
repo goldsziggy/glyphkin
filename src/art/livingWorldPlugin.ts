@@ -9,6 +9,7 @@ import {
   type LivingMapLayout,
 } from '../world/cc0OverworldTiles';
 import { isMapPointWalkable } from '../world/walkability';
+import { isPointInWildEncounterZone } from '../world/encounterEngine';
 
 export interface LivingEntitySample {
   x: number;
@@ -1123,7 +1124,10 @@ export class LivingWorldPlugin {
                 }
 
                 this.stats.rustleCount++;
-                if (ent.isPlayer) {
+                if (
+                  ent.isPlayer &&
+                  isPointInWildEncounterZone(this.layout.mapId, this.reactX[idx], this.reactY[idx])
+                ) {
                   this.playerRustledGrass = true;
                 }
                 this.spawnBurstParticles(this.reactX[idx], this.reactY[idx], kickDir, isSpore);

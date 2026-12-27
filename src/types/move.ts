@@ -15,7 +15,9 @@ export type MoveTier = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6';
 export type StatusEffect = 'Burn' | 'Soak' | 'Jolt' | 'Guard' | 'Mist' | 'None';
 
 export interface MoveDefinition {
-  id: string; // emb_01 .. pry_10
+  id: string; // emb_01 .. uni_20, pry_01 .. pry_10
+  /** Display name of the technique (e.g. "Cinder Spark", "Supernova Crest") */
+  name?: string;
   word: string;
   element: MoveElement;
   slot: MoveSlot;
@@ -25,6 +27,8 @@ export interface MoveDefinition {
   status: StatusEffect;
   flags: string[];
   description: string;
+  /** Human-readable screen VFX label shown in Move Inspector & menus */
+  vfxLabel?: string;
   /** Shared Elemental Aether pips generated on clean cast (1-2 for standard moves, 0 for costly finishers) */
   aetherGen: number;
   /** Total shared Aether pips spent to cast (0 for Quick Jab/Heavy, 2-4 for Synergy Skills/Finishers) */

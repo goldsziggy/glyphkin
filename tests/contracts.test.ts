@@ -46,7 +46,20 @@ import {
   resolveVoiceActorForSpeaker,
 } from '../src/audio/voiceManifest';
 import { getDesktopPlatformInfo, isDesktopRuntime } from '../src/platform/desktopBridge';
-import { createNewSave, createPartyMonster } from '../src/storage/saveStore';
+import {
+  createDefaultSettings,
+  createNewSave,
+  createPartyMonster,
+  saveStore,
+} from '../src/storage/saveStore';
+import {
+  DEFAULT_DIFFICULTY_PRESET,
+  DIFFICULTY_PRESETS,
+  DIFFICULTY_PRESET_ORDER,
+  applyDifficultyPreset,
+  detectDifficultyPreset,
+  hasCustomPersonalPreferences,
+} from '../src/storage/difficultyPresets';
 import { gameRuntime } from '../src/gameState';
 import { createGlyphkinApi } from '../src/api/glyphkinApi';
 import { buildDojoDrillWords } from '../src/ui/DojoDrillModal';
@@ -62,6 +75,25 @@ import {
   getDailyChallengeLoadout,
 } from '../src/ui/RunReceiptCard';
 import { createExpeditionRun, finalizeExpeditionRun } from '../src/roguelike/runManager';
+import {
+  ENCOUNTER_TUNING,
+  ROAMING_TUNING,
+  canRoamerAggroPlayer,
+  computeTallGrassEncounterChance,
+  createWildGrassStepTracker,
+  getRoadCorridorPoints,
+  getWildEncounterCellCount,
+  isPointInWildEncounterZone,
+  isPointOnSafeRoadCorridor,
+  tickWildGrassEncounter,
+} from '../src/world/encounterEngine';
+import {
+  evaluateMonsterAbility,
+  evaluateSignatureSkillBonus,
+  explainMoveFlags,
+  getMoveDisplayName,
+} from '../src/combat/abilityEngine';
+import { MOVE_VFX_RECIPES } from '../src/combat/attackVfx';
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -603,5 +635,260 @@ describe('P2 Keyboard Layouts, Grand Verse Clash, Dojo Drills, Loadouts & Daily 
     const info = await getDesktopPlatformInfo();
     expect(info.desktop).toBe(false);
     expect(info.steamEnabled).toBe(false);
+  });
+});
+
+describe('Wild-Grass Encounter Zones, Fair Pacing & Non-Ambushing Roamers', () => {
+  it('restricts hidden wild encounters strictly to verified wild-grass routes and never towns or metal catwalks', () => {
+    expect(getWildEncounterCellCount('HomeRowMeadows')).toBe(0);
+    expect(getWildEncounterCellCount('Town_Millbrook')).toBe(0);
+    expect(isPointInWildEncounterZone('HomeRowMeadows', 900, 700)).toBe(false);
+
+    // Tall-grass routes have pixel-verified wild cells; bare metal catwalk routes have 0 hidden grass cells
+    expect(getWildEncounterCellCount('Route1_WhisperingPath')).toBeGreaterThan(80);
+    expect(getWildEncounterCellCount('Route3_CrystalPass')).toBeGreaterThan(10);
+    expect(getWildEncounterCellCount('Route5_BrassCauseway')).toBe(0);
+
+    // Main road corridor points are never inside wild-grass encounter zones & suppress roaming aggro
+    const route1Road = getRoadCorridorPoints('Route1_WhisperingPath');
+    expect(route1Road.length).toBeGreaterThan(3);
+    for (const [rx, ry] of route1Road) {
+      expect(isPointInWildEncounterZone('Route1_WhisperingPath', rx, ry)).toBe(false);
+      expect(isPointOnSafeRoadCorridor('Route1_WhisperingPath', rx, ry)).toBe(true);
+      expect(canRoamerAggroPlayer('Route1_WhisperingPath', rx + 50, ry, 34, rx, ry)).toBe(false);
+    }
+    expect(ROAMING_TUNING.alertRadiusPx).toBeLessThanOrEqual(70);
+    expect(ROAMING_TUNING.dashSpeedPxPerSec).toBeLessThan(60);
+  });
+
+  it('enforces grace steps, gradual probabilities, road-reset, and Calm Bell suppression', () => {
+    // Steps 1..graceSteps have 0% chance; pityStep is guaranteed 100%
+    for (let s = 1; s <= ENCOUNTER_TUNING.graceSteps; s++) {
+      expect(computeTallGrassEncounterChance(s, false)).toBe(0);
+    }
+    expect(computeTallGrassEncounterChance(ENCOUNTER_TUNING.graceSteps + 1, false)).toBeGreaterThan(0);
+    expect(computeTallGrassEncounterChance(ENCOUNTER_TUNING.graceSteps + 1, false)).toBeLessThan(0.12);
+    expect(computeTallGrassEncounterChance(ENCOUNTER_TUNING.pityStep, false)).toBe(1.0);
+
+    // Find a verified wild-grass coordinate on Route 1
+    let grassX = 0;
+    let grassY = 0;
+    outer: for (let gy = 1; gy < 27; gy++) {
+      for (let gx = 1; gx < 49; gx++) {
+        const wx = gx * 48 + 24;
+        const wy = gy * 48 + 24;
+        if (isPointInWildEncounterZone('Route1_WhisperingPath', wx, wy)) {
+          grassX = wx;
+          grassY = wy;
+          break outer;
+        }
+      }
+    }
+    expect(grassX).toBeGreaterThan(0);
+
+    const tracker = createWildGrassStepTracker(0);
+    // First 3 steps NEVER trigger even with rng = 0
+    for (let i = 0; i < ENCOUNTER_TUNING.graceSteps; i++) {
+      const res = tickWildGrassEncounter(tracker, {
+        mapId: 'Route1_WhisperingPath',
+        playerX: grassX,
+        playerY: grassY,
+        movedDistPx: ENCOUNTER_TUNING.stepDistancePx + 4,
+        deltaMs: ENCOUNTER_TUNING.stepCooldownMs + 50,
+        spawnGraceMs: 0,
+        calmBellActive: false,
+        incenseActive: false,
+        rng: () => 0,
+      });
+      expect(res.triggeredEncounter).toBe(false);
+    }
+    expect(tracker.steps).toBe(ENCOUNTER_TUNING.graceSteps);
+
+    // Calm Bell blocks step triggers even past grace steps
+    const calmRes = tickWildGrassEncounter(tracker, {
+      mapId: 'Route1_WhisperingPath',
+      playerX: grassX,
+      playerY: grassY,
+      movedDistPx: ENCOUNTER_TUNING.stepDistancePx + 4,
+      deltaMs: ENCOUNTER_TUNING.stepCooldownMs + 50,
+      spawnGraceMs: 0,
+      calmBellActive: true,
+      incenseActive: false,
+      rng: () => 0,
+    });
+    expect(calmRes.triggeredEncounter).toBe(false);
+
+    // Leaving wild grass onto the road resets accumulated step count
+    const roadPt = getRoadCorridorPoints('Route1_WhisperingPath')[2];
+    tickWildGrassEncounter(tracker, {
+      mapId: 'Route1_WhisperingPath',
+      playerX: roadPt[0],
+      playerY: roadPt[1],
+      movedDistPx: 50,
+      deltaMs: ENCOUNTER_TUNING.outsideGrassResetMs + 100,
+      spawnGraceMs: 0,
+      calmBellActive: false,
+      incenseActive: false,
+      rng: () => 0,
+    });
+    expect(tracker.steps).toBe(0);
+  });
+});
+
+describe('160 Master Moves, 560 Unique Monster Abilities & Signature Skills, and Screen VFX', () => {
+  it('assigns every one of the 560 monsters a unique Ability, unique Signature Skill, and valid 160-move learnset', () => {
+    const moves = contentRegistry.listMoves();
+    expect(moves).toHaveLength(160);
+    for (const mv of moves) {
+      expect(getMoveDisplayName(mv).length).toBeGreaterThan(2);
+      expect(mv.vfxLabel?.length).toBeGreaterThan(3);
+      expect(MOVE_VFX_RECIPES[mv.id], `Missing VFX recipe for ${mv.id}`).toBeDefined();
+    }
+
+    const monsters = contentRegistry.listMonsters();
+    expect(monsters).toHaveLength(560);
+    const abilityNames = new Set<string>();
+    const skillNames = new Set<string>();
+
+    for (const mon of monsters) {
+      expect(mon.ability, `${mon.id} missing unique ability`).toBeDefined();
+      expect(mon.signatureSkill, `${mon.id} missing unique signatureSkill`).toBeDefined();
+      abilityNames.add(mon.ability!.name);
+      skillNames.add(mon.signatureSkill!.name);
+      expect(mon.moves).toContain(mon.signatureSkill!.moveId);
+      expect((mon.learnset ?? []).length).toBeGreaterThanOrEqual(8);
+      for (const mid of mon.learnset ?? []) {
+        expect(contentRegistry.getMove(mid), `${mon.id} learnset move ${mid} missing`).toBeDefined();
+      }
+    }
+
+    expect(abilityNames.size).toBe(560);
+    expect(skillNames.size).toBe(560);
+  });
+
+  it('evaluates Innate Abilities, Signature Skill bonuses, and human-readable move flags accurately', () => {
+    const ashkit = contentRegistry.getMonster('gk_001')!;
+    const pebblin = contentRegistry.getMonster('gk_007')!;
+    const fusekit = contentRegistry.getMonster('gk_121')!;
+
+    const cleanProc = evaluateMonsterAbility(ashkit, 'on_clean_cast', {
+      move: contentRegistry.getMove('emb_01')!,
+      typos: 0,
+    });
+    expect(cleanProc.triggered).toBe(true);
+    expect(cleanProc.damageMult).toBeGreaterThan(1.0);
+    expect(cleanProc.flowBonus).toBeGreaterThan(0);
+
+    const entryProc = evaluateMonsterAbility(pebblin, 'on_entry', {});
+    expect(entryProc.triggered).toBe(true);
+    expect(entryProc.shieldRatio).toBeGreaterThan(0);
+
+    const fastProc = evaluateMonsterAbility(fusekit, 'on_fast_cast', {
+      wordWpm: 50,
+      rollingWpm: 30,
+    });
+    expect(fastProc.triggered).toBe(true);
+    expect(fastProc.damageMult).toBeGreaterThan(1.0);
+
+    const sigMove = contentRegistry.getMove(ashkit.signatureSkill!.moveId)!;
+    const sigRes = evaluateSignatureSkillBonus(ashkit, sigMove, 30);
+    expect(sigRes.triggered).toBe(true);
+    expect(sigRes.bonusPower).toBeGreaterThanOrEqual(10);
+    expect(sigRes.statusApply).toBe('Burn');
+
+    const flags = explainMoveFlags(contentRegistry.getMove('emb_26')!);
+    expect(flags.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('New User Onboarding Difficulty Presets & Full Settings Customization', () => {
+  it('defines 3 default difficulty presets that preserve personal ergonomics/audio and detect custom tweaks', () => {
+    expect(DIFFICULTY_PRESET_ORDER).toEqual(['cozy', 'standard', 'master']);
+    expect(DEFAULT_DIFFICULTY_PRESET).toBe('standard');
+
+    const defaults = createDefaultSettings();
+    expect(detectDifficultyPreset(defaults)).toBe('standard');
+    expect(hasCustomPersonalPreferences(defaults)).toBe(false);
+
+    // Personal preferences survive switching between all 3 presets
+    const personalBase = {
+      ...defaults,
+      keyboardLayout: 'colemak' as const,
+      screenShake: 'full' as const,
+      masterVolume: 0.6,
+      voiceNarration: false,
+    };
+    expect(hasCustomPersonalPreferences(personalBase)).toBe(true);
+
+    const cozy = applyDifficultyPreset(personalBase, 'cozy');
+    expect(cozy.cozyMode).toBe(true);
+    expect(cozy.autoHealAfterBattle).toBe(true);
+    expect(cozy.catchMode).toBe('relaxed');
+    expect(cozy.tempoScale).toBe(0.85);
+    expect(cozy.keyboardLayout).toBe('colemak');
+    expect(cozy.screenShake).toBe('full');
+    expect(cozy.masterVolume).toBe(0.6);
+    expect(cozy.voiceNarration).toBe(false);
+    expect(detectDifficultyPreset(cozy)).toBe('cozy');
+
+    const master = applyDifficultyPreset(personalBase, 'master');
+    expect(master.cozyMode).toBe(false);
+    expect(master.veteranMode).toBe(true);
+    expect(master.catchMode).toBe('hard');
+    expect(master.tempoScale).toBe(1.3);
+    expect(master.fingerGuideHints).toBe(false);
+    expect(master.keyboardLayout).toBe('colemak');
+    expect(detectDifficultyPreset(master)).toBe('master');
+
+    // Tweaking any gameplay knob switches detection cleanly to 'custom'
+    const custom = { ...DIFFICULTY_PRESETS.standard.settings, ...defaults, autoHealAfterBattle: true };
+    expect(detectDifficultyPreset(custom)).toBe('custom');
+  });
+
+  it('persists all customized onboarding settings through createNewSave and SaveStore round-trip', async () => {
+    const starter = contentRegistry.getMonster('gk_004')!;
+    const customized = {
+      ...applyDifficultyPreset(createDefaultSettings(), 'cozy'),
+      tempoScale: 1.15,
+      veteranMode: true,
+      keyboardLayout: 'dvorak' as const,
+      screenShake: 'off' as const,
+      muted: true,
+      masterVolume: 0.45,
+      musicVolume: 0.5,
+      sfxVolume: 0.7,
+      voiceVolume: 0.8,
+      voiceNarration: false,
+    };
+    expect(detectDifficultyPreset(customized)).toBe('custom');
+
+    const save = createNewSave(starter, {
+      playerName: 'Nova',
+      settings: customized,
+    });
+    expect(save.settings).toMatchObject({
+      cozyMode: true,
+      veteranMode: true,
+      adaptiveTempo: true,
+      autoHealAfterBattle: true,
+      tempoScale: 1.15,
+      catchMode: 'relaxed',
+      keyboardLayout: 'dvorak',
+      fingerGuideHints: true,
+      screenShake: 'off',
+      muted: true,
+      masterVolume: 0.45,
+      musicVolume: 0.5,
+      sfxVolume: 0.7,
+      voiceVolume: 0.8,
+      voiceNarration: false,
+    });
+
+    // Save to slot 9 and reload to verify IndexedDB normalization preserves every field
+    await saveStore.save(save, 9);
+    const loaded = await saveStore.loadSave(9);
+    expect(loaded).not.toBeNull();
+    expect(loaded!.settings).toEqual(save.settings);
+    await saveStore.deleteSaveSlot(9);
   });
 });

@@ -93,7 +93,7 @@ describe('Glyphkin v3.0 Canonical Data, 560 Lexidex & Sanitized K-3 Dictionary',
     contentRegistry.resetToBase();
   });
 
-  it('loads all 100 master moves, 560 Lexidex monsters, 48 traits, 24 relics, 16 stickers, 4 classes & 8 upgrades', () => {
+  it('loads all 160 master moves, 560 Lexidex monsters, 48 traits, 24 relics, 16 stickers, 4 classes & 8 upgrades', () => {
     const moves = contentRegistry.listMoves();
     const monsters = contentRegistry.listMonsters();
     const traits = contentRegistry.listTraits();
@@ -103,7 +103,7 @@ describe('Glyphkin v3.0 Canonical Data, 560 Lexidex & Sanitized K-3 Dictionary',
     const upgrades = contentRegistry.listSanctuaryUpgrades();
     const packs = contentRegistry.listWordPacks();
 
-    expect(moves).toHaveLength(100);
+    expect(moves).toHaveLength(160);
     expect(monsters).toHaveLength(560);
     expect(traits).toHaveLength(48);
     expect(relics).toHaveLength(24);
@@ -855,9 +855,9 @@ describe('Full 560 Compiled Sprites, 560 Cries, 68+ SFX & Stereo Music Audit', (
     }
   }, 45000);
 
-  it('maps ALL 100 canonical moves to explicit bespoke Attack VFX choreographies & computes post-battle grades accurately', () => {
+  it('maps ALL 160 canonical moves to explicit bespoke Attack VFX choreographies & computes post-battle grades accurately', () => {
     const moves = contentRegistry.listMoves();
-    expect(moves).toHaveLength(100);
+    expect(moves).toHaveLength(160);
     const patterns = new Set<string>();
     for (const mv of moves) {
       expect(MOVE_VFX_RECIPES[mv.id], `Missing explicit VFX recipe for ${mv.id}`).toBeDefined();
@@ -866,7 +866,7 @@ describe('Full 560 Compiled Sprites, 560 Cries, 68+ SFX & Stereo Music Audit', (
       expect(recipe.scale).toBeGreaterThanOrEqual(0.8);
       patterns.add(recipe.pattern);
     }
-    expect(patterns.size).toBeGreaterThanOrEqual(22);
+    expect(patterns.size).toBeGreaterThanOrEqual(38);
 
     expect(
       computeBattleGrade({

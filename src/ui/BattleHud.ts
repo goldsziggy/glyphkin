@@ -1,5 +1,11 @@
 import '../styles/battleHud.css';
 import { getGrandVerseProgress, requiresShiftForChar } from '../combat/grandVerse';
+import {
+  explainMoveFlags,
+  formatAbilityTriggerLabel,
+  getMoveDisplayName,
+} from '../combat/abilityEngine';
+import { contentRegistry } from '../data/registry';
 import type {
   AetherCost,
   AetherElement,
@@ -10,6 +16,9 @@ import type {
   BattlePhase,
   CaptureState,
   ElementType,
+  MonsterAbilityDef,
+  MonsterSignatureSkillDef,
+  MoveDefinition,
   MoveSlot,
   PoiseShieldState,
 } from '../types';
@@ -36,9 +45,16 @@ export interface BattleHudBadgeIcon {
 }
 
 export interface BattleHudPlayerState {
+  monsterId?: string;
   name: string;
   level: number;
   element: ElementType;
+  atk?: number;
+  def?: number;
+  spd?: number;
+  ability?: MonsterAbilityDef;
+  signatureSkill?: MonsterSignatureSkillDef;
+  equippedMoves?: MoveDefinition[];
   currentHp: number;
   maxHp: number;
   inkBlotHp: number;
@@ -207,22 +223,33 @@ function formatAetherCostCompact(cost?: AetherCost): string {
   return parts.length > 0 ? parts.join(' + ') : 'SYNERGY';
 }
 
-function getSlotPillLabel(card: ActiveMoveCard, synergyTitle?: string | null): string {
+function getSlotPillLabel(
+  card: ActiveMoveCard,
+  synergyTitle?: string | null,
+  signatureSkill?: MonsterSignatureSkillDef
+): string {
   if (card.isSynergy) {
     return synergyTitle ? `✦ ${synergyTitle.toUpperCase()}` : '✦ DUAL SYNERGY';
   }
-  const slot: MoveSlot = card.move.slot;
-  if (slot === 'Quick Jab') return 'QUICK JAB';
-  if (slot === 'Heavy Strike') return 'HEAVY STRIKE';
-  if (slot === 'Finisher') return `${card.move.element.toUpperCase()} FINISHER`;
-  if (slot === 'Skill') {
-    const el =
-      card.move.element === 'Universal' || card.move.element === 'Neutral'
-        ? 'LEXICON'
-        : card.move.element.toUpperCase();
-    return `${el} SKILL`;
+  if (signatureSkill && signatureSkill.moveId === card.move.id) {
+    return `★ ${signatureSkill.name.toUpperCase()}`;
   }
-  return card.move.word.toUpperCase();
+  const mvName = getMoveDisplayName(card.move).toUpperCase();
+  const slot: MoveSlot = card.move.slot;
+  if (slot === 'Quick Jab') return `QUICK · ${mvName}`;
+  if (slot === 'Heavy Strike') return `HEAVY · ${mvName}`;
+  if (slot === 'Finisher') return `★ FINISHER · ${mvName}`;
+  if (slot === 'Skill') return `SKILL · ${mvName}`;
+  return mvName;
+}
+
+function escapeHtmlHud(s: string): string {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 const lastScaleXMap = new WeakMap<HTMLElement, string>();
@@ -281,6 +308,8 @@ interface CardDomRefs {
   aetherBadge: HTMLElement;
   flowBadge: HTMLElement;
   stickerBadge: HTMLElement;
+  sigBadge: HTMLElement;
+  infoBtn: HTMLButtonElement;
   typedSpan: HTMLElement;
   remainSpan: HTMLElement;
   sizzleTrack: HTMLElement;
@@ -308,6 +337,7 @@ export interface BattleHudOptions {
   onTargetEnemyClick?: (slotIndex: number) => void;
   onCycleOrbClick?: () => void;
   onItemWordClick?: () => void;
+  onInspectStateChange?: (isOpen: boolean) => void;
 }
 
 export class BattleHud {
@@ -318,6 +348,14 @@ export class BattleHud {
   private onTargetEnemyClick?: (slotIndex: number) => void;
   private onCycleOrbClick?: () => void;
   private onItemWordClick?: () => void;
+  private onInspectStateChange?: (isOpen: boolean) => void;
+
+  // Move / Monster Inspector popover state (opens when player clicks `?` before typing!)
+  private inspectorTarget: { kind: 'card'; slotIndex: number } | { kind: 'monster' } | null = null;
+  private inspectorEl!: HTMLElement;
+  private leadAbilityBtnEl!: HTMLButtonElement;
+  private leadAbilityLabelEl!: HTMLElement;
+  private lastRenderedState: BattleHudRenderState | null = null;
 
   // rAF Zero-GC batch scheduler
   private pendingState: BattleHudRenderState | null = null;
@@ -437,6 +475,7 @@ export class BattleHud {
     this.onTargetEnemyClick = options?.onTargetEnemyClick;
     this.onCycleOrbClick = options?.onCycleOrbClick;
     this.onItemWordClick = options?.onItemWordClick;
+    this.onInspectStateChange = options?.onInspectStateChange;
   }
 
   mount(parent?: HTMLElement | null): void {
@@ -518,6 +557,24 @@ export class BattleHud {
     this.swapBtnEl.style.display = 'none';
     this.swapBtnEl.addEventListener('click', this.handleSwapBtnClick);
     pMeta.appendChild(this.swapBtnEl);
+
+    // Clickable Lead Monster Ability & Full Skill Inspector pill
+    this.leadAbilityBtnEl = document.createElement('button');
+    this.leadAbilityBtnEl.type = 'button';
+    this.leadAbilityBtnEl.className = 'gk-ability-pill-btn';
+    this.leadAbilityBtnEl.style.display = 'none';
+    this.leadAbilityBtnEl.title = 'Click to inspect active Glyphkin stats, Ability, Signature Skill & Move List (pauses battle while reading)';
+    this.leadAbilityBtnEl.innerHTML = `<span>✦</span><span data-ref="p-ability-label">ABILITY</span><span class="gk-ability-q">?</span>`;
+    this.leadAbilityLabelEl = this.leadAbilityBtnEl.querySelector('[data-ref="p-ability-label"]') as HTMLElement;
+    this.leadAbilityBtnEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.leadAbilityBtnEl.blur();
+      this.toggleMonsterInspector();
+    });
+    const abilityWrap = document.createElement('div');
+    abilityWrap.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:2px;';
+    abilityWrap.appendChild(this.leadAbilityBtnEl);
+    squadStack.appendChild(abilityWrap);
 
     // 2 Support mini-bars
     const supportRow = document.createElement('div');
@@ -916,6 +973,13 @@ export class BattleHud {
     this.fingerGuideEl.style.display = 'none';
     lower.appendChild(this.fingerGuideEl);
 
+    // Move & Monster Info Popover (opens above the move deck when clicking `?` on any card or ability pill)
+    this.inspectorEl = document.createElement('div');
+    this.inspectorEl.className = 'gk-battle-inspector';
+    this.inspectorEl.setAttribute('role', 'dialog');
+    this.inspectorEl.setAttribute('aria-label', 'Move and Skill Inspector');
+    lower.appendChild(this.inspectorEl);
+
     // Tactical Shortcut Action Strip ([TAB] Swap & [ENTER] Satchel)
     this.tacticalStripEl = document.createElement('div');
     this.tacticalStripEl.className = 'gk-tactical-strip';
@@ -947,9 +1011,11 @@ export class BattleHud {
         <div class="gk-card-top-badges">
           <span class="gk-card-elem-dot"><span class="gk-dot" data-c="dot"></span><span data-c="elem"></span></span>
           <span class="gk-card-badge-group">
+            <span class="gk-mini-badge sig" data-c="sig" style="display:none;">★ SIG</span>
             <span class="gk-mini-badge super" data-c="eff" style="display:none;"></span>
             <span class="gk-mini-badge flow" data-c="flow" style="display:none;">1.5× FLOW</span>
             <span class="gk-mini-badge sticker" data-c="sticker" style="display:none;">✦</span>
+            <button type="button" class="gk-card-info-btn" data-c="info-btn" data-card-slot="${i}" title="Inspect this move before typing (pauses enemy timer while reading)" aria-label="Inspect move details">?</button>
           </span>
         </div>
         <div class="gk-card-word"><span class="gk-typed" data-c="typed"></span><span class="gk-remain" data-c="remain"></span></div>
@@ -964,6 +1030,12 @@ export class BattleHud {
       if (i === 3) {
         cardEl.style.display = 'none';
       }
+      const infoBtn = cardEl.querySelector('[data-c="info-btn"]') as HTMLButtonElement;
+      infoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        infoBtn.blur();
+        this.toggleCardInspector(i);
+      });
       this.cardsTrayEl.appendChild(cardEl);
       this.cardRefs.push({
         root: cardEl,
@@ -975,6 +1047,8 @@ export class BattleHud {
         aetherBadge: cardEl.querySelector('[data-c="aether"]') as HTMLElement,
         flowBadge: cardEl.querySelector('[data-c="flow"]') as HTMLElement,
         stickerBadge: cardEl.querySelector('[data-c="sticker"]') as HTMLElement,
+        sigBadge: cardEl.querySelector('[data-c="sig"]') as HTMLElement,
+        infoBtn,
         typedSpan: cardEl.querySelector('[data-c="typed"]') as HTMLElement,
         remainSpan: cardEl.querySelector('[data-c="remain"]') as HTMLElement,
         sizzleTrack: cardEl.querySelector('[data-c="sizzle-track"]') as HTMLElement,
@@ -1120,10 +1194,15 @@ export class BattleHud {
     if (!this.root || !this.dirty || !this.pendingState) return;
     this.dirty = false;
     const state = this.pendingState;
+    this.lastRenderedState = state;
 
     const aetherOn = Boolean(state.aetherEnabled);
     const verseActive = state.phase === 'active' && Boolean(state.grandVerse);
     this.topRowEl.classList.toggle('gv-hidden', verseActive);
+
+    if (state.phase !== 'active' || verseActive) {
+      if (this.inspectorTarget) this.closeInspector();
+    }
 
     this.renderSquadPanel(state.player, state.cozyMode);
     this.renderAetherBar(state.aetherPool, aetherOn);
@@ -1136,6 +1215,207 @@ export class BattleHud {
     this.renderGrandVerse(state.grandVerse ?? null, state.phase, state.fingerGuideHint ?? null);
     this.renderCapture(state.capture, state.phase);
     this.renderEndBanner(state.bannerMessage ?? null);
+    if (this.inspectorTarget) {
+      this.renderInspectorContent();
+    }
+  }
+
+  public closeInspector(): void {
+    const wasOpen = this.inspectorTarget !== null;
+    this.inspectorTarget = null;
+    if (this.inspectorEl) {
+      this.inspectorEl.classList.remove('visible');
+    }
+    this.leadAbilityBtnEl?.classList.remove('active');
+    for (const ref of this.cardRefs) {
+      ref.infoBtn?.classList.remove('active');
+    }
+    if (wasOpen) {
+      this.onInspectStateChange?.(false);
+    }
+  }
+
+  private toggleCardInspector(slotIndex: number): void {
+    if (this.inspectorTarget?.kind === 'card' && this.inspectorTarget.slotIndex === slotIndex) {
+      this.closeInspector();
+      return;
+    }
+    this.inspectorTarget = { kind: 'card', slotIndex };
+    this.renderInspectorContent();
+    this.onInspectStateChange?.(true);
+  }
+
+  private toggleMonsterInspector(): void {
+    if (this.inspectorTarget?.kind === 'monster') {
+      this.closeInspector();
+      return;
+    }
+    this.inspectorTarget = { kind: 'monster' };
+    this.renderInspectorContent();
+    this.onInspectStateChange?.(true);
+  }
+
+  private renderInspectorContent(): void {
+    if (!this.inspectorEl || !this.inspectorTarget || !this.lastRenderedState) return;
+    const state = this.lastRenderedState;
+    const player = state.player;
+    const enemy = state.enemy;
+
+    this.leadAbilityBtnEl?.classList.toggle('active', this.inspectorTarget.kind === 'monster');
+    for (let i = 0; i < this.cardRefs.length; i++) {
+      this.cardRefs[i].infoBtn?.classList.toggle(
+        'active',
+        this.inspectorTarget.kind === 'card' && this.inspectorTarget.slotIndex === i
+      );
+    }
+
+    if (this.inspectorTarget.kind === 'card') {
+      const card = state.cards[this.inspectorTarget.slotIndex];
+      if (!card) {
+        this.closeInspector();
+        return;
+      }
+      const mv = card.move;
+      const mvName = getMoveDisplayName(mv);
+      const isSig =
+        !card.isSynergy &&
+        Boolean(player.signatureSkill && player.signatureSkill.moveId === mv.id);
+      const sig = isSig ? player.signatureSkill! : null;
+      const stk = card.stickerId ? contentRegistry.getSticker(card.stickerId) : undefined;
+      const effLabel =
+        mv.power <= 0
+          ? 'SUPPORT / BUFF'
+          : card.effectiveness === 'super'
+            ? `▲ 1.5× SUPER vs ${enemy.element}`
+            : card.effectiveness === 'resisted'
+              ? `▼ 0.75× RESISTED vs ${enemy.element}`
+              : `1.0× NEUTRAL vs ${enemy.element}`;
+      const effColor =
+        card.effectiveness === 'super'
+          ? '#63f599'
+          : card.effectiveness === 'resisted'
+            ? '#ffb5ad'
+            : '#d6e5f5';
+      const flagNotes = explainMoveFlags(mv);
+      const totalPower = mv.power > 0 ? mv.power + (sig?.bonusPower ?? 0) + (stk?.bonusPower ?? 0) : 0;
+
+      this.inspectorEl.innerHTML = `
+        <div class="gk-insp-head">
+          <div class="gk-insp-title-row">
+            <span class="gk-insp-name">${escapeHtmlHud(mvName)}</span>
+            <span class="gk-insp-word-chip">TYPE: "${escapeHtmlHud(card.word)}"</span>
+            <span class="gk-pill">${escapeHtmlHud(mv.element.toUpperCase())}</span>
+            <span class="gk-pill">${escapeHtmlHud(card.isSynergy ? 'DUAL SYNERGY' : mv.slot.toUpperCase())}</span>
+            ${isSig ? '<span class="gk-pill flow-ready">★ SIGNATURE SKILL</span>' : ''}
+          </div>
+          <button type="button" class="gk-insp-close" data-insp-close="1">[ESC] Resume</button>
+        </div>
+        <div class="gk-insp-stats">
+          <div class="gk-insp-stat-cell">
+            <div class="gk-insp-stat-lbl">Power</div>
+            <div class="gk-insp-stat-val">${totalPower > 0 ? `${totalPower}${sig ? ` (+${sig.bonusPower} Sig)` : ''}` : 'Support'}</div>
+          </div>
+          <div class="gk-insp-stat-cell">
+            <div class="gk-insp-stat-lbl">Matchup</div>
+            <div class="gk-insp-stat-val" style="color:${effColor};font-size:11px;">${escapeHtmlHud(effLabel)}</div>
+          </div>
+          <div class="gk-insp-stat-cell">
+            <div class="gk-insp-stat-lbl">Flow Gain</div>
+            <div class="gk-insp-stat-val" style="color:#ffe27a;">+${Math.round((mv.flowGain ?? 0) * 100)}%</div>
+          </div>
+          <div class="gk-insp-stat-cell">
+            <div class="gk-insp-stat-lbl">Status / VFX</div>
+            <div class="gk-insp-stat-val" style="font-size:11px;color:#9de8ff;">${escapeHtmlHud(mv.status !== 'None' ? `${mv.status} · ` : '')}${escapeHtmlHud(mv.vfxLabel || `${mv.element} Impact`)}</div>
+          </div>
+        </div>
+        <div class="gk-insp-desc">${escapeHtmlHud(mv.description)}</div>
+        ${
+          flagNotes.length > 0
+            ? `<div class="gk-insp-bullets">${flagNotes.map((n) => `<span class="gk-insp-bullet">✦ ${escapeHtmlHud(n)}</span>`).join('')}</div>`
+            : ''
+        }
+        ${
+          sig
+            ? `<div class="gk-insp-sig-box">
+                 <div style="font-size:11.5px;font-weight:900;color:#ffe47a;">${escapeHtmlHud(sig.vfxCallout)} · ${escapeHtmlHud(sig.tagline)}</div>
+                 <div style="font-size:11.5px;color:#fff6dc;">${escapeHtmlHud(sig.description)}</div>
+               </div>`
+            : ''
+        }
+        ${
+          stk
+            ? `<div style="font-size:11px;color:#ffb8d9;font-weight:800;">✦ Embossed Sticker: ${escapeHtmlHud(stk.name)} — ${escapeHtmlHud(stk.description)}</div>`
+            : ''
+        }
+        <div class="gk-insp-footer">
+          <span>⏸ Enemy timer paused while reading</span>
+          <span>Start typing <strong>"${escapeHtmlHud(card.word)}"</strong> or press <strong>[ESC]</strong> to resume</span>
+        </div>
+      `;
+    } else {
+      const ab = player.ability;
+      const sig = player.signatureSkill;
+      const eqMoves = player.equippedMoves ?? [];
+      this.inspectorEl.innerHTML = `
+        <div class="gk-insp-head">
+          <div class="gk-insp-title-row">
+            <span class="gk-insp-name">${escapeHtmlHud(player.name)} · Lv.${player.level}</span>
+            <span class="gk-pill">${escapeHtmlHud(player.element.toUpperCase())}</span>
+            ${player.pristineBond ? '<span class="gk-pill pristine">★ PRISTINE</span>' : ''}
+          </div>
+          <button type="button" class="gk-insp-close" data-insp-close="1">[ESC] Resume</button>
+        </div>
+        <div class="gk-insp-stats">
+          <div class="gk-insp-stat-cell"><div class="gk-insp-stat-lbl">HP</div><div class="gk-insp-stat-val">${Math.ceil(player.currentHp)} / ${player.maxHp}</div></div>
+          <div class="gk-insp-stat-cell"><div class="gk-insp-stat-lbl">ATK</div><div class="gk-insp-stat-val" style="color:#ff9e70;">${player.atk ?? '--'}</div></div>
+          <div class="gk-insp-stat-cell"><div class="gk-insp-stat-lbl">DEF</div><div class="gk-insp-stat-val" style="color:#70ceff;">${player.def ?? '--'}</div></div>
+          <div class="gk-insp-stat-cell"><div class="gk-insp-stat-lbl">SPD</div><div class="gk-insp-stat-val" style="color:#ffe46b;">${player.spd ?? '--'}</div></div>
+        </div>
+        ${
+          ab
+            ? `<div class="gk-insp-ab-box">
+                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                   <strong style="font-size:12px;color:#82eaff;">⚡ INNATE ABILITY: ${escapeHtmlHud(ab.name)}</strong>
+                   <span class="gk-pill" style="border-color:#63d8ff;color:#ccf6ff;">${escapeHtmlHud(formatAbilityTriggerLabel(ab.trigger))}</span>
+                 </div>
+                 <div style="font-size:11.5px;color:#e6f6ff;">${escapeHtmlHud(ab.summary)}</div>
+               </div>`
+            : ''
+        }
+        ${
+          sig
+            ? `<div class="gk-insp-sig-box">
+                 <strong style="font-size:12px;color:#ffe47a;">★ SIGNATURE SKILL: ${escapeHtmlHud(sig.name)}</strong>
+                 <div style="font-size:11.5px;color:#fff6dc;">${escapeHtmlHud(sig.description)}</div>
+               </div>`
+            : ''
+        }
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:5px;">
+          ${eqMoves
+            .map((mv) => {
+              const isSigMv = sig && sig.moveId === mv.id;
+              return `<div style="background:#101824;border:1px solid ${isSigMv ? '#ffd866' : '#32455c'};border-radius:6px;padding:5px 8px;">
+                <div style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px;font-weight:900;">
+                  <span>${isSigMv ? '★ ' : ''}${escapeHtmlHud(getMoveDisplayName(mv))}</span>
+                  <span style="color:#ffd866;">Pwr ${mv.power || 'Buff'} · ${escapeHtmlHud(mv.slot)}</span>
+                </div>
+                <div style="font-size:10.5px;color:#a8bfd6;margin-top:1px;">${escapeHtmlHud(mv.description)}</div>
+              </div>`;
+            })
+            .join('')}
+        </div>
+        <div class="gk-insp-footer">
+          <span>⏸ Enemy timer paused while inspecting ${escapeHtmlHud(player.name)}</span>
+          <span>Start typing any move word or press <strong>[ESC]</strong> to resume</span>
+        </div>
+      `;
+    }
+
+    this.inspectorEl.classList.add('visible');
+    this.inspectorEl.querySelector('[data-insp-close]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeInspector();
+    });
   }
 
   private renderSquadPanel(player: BattleHudPlayerState, cozyMode: boolean): void {
@@ -1224,6 +1504,16 @@ export class BattleHud {
     this.swapBtnEl.style.display = canSwap ? 'inline-flex' : 'none';
     if (canSwap) {
       setText(this.swapBtnEl, `[TAB] SWAP (${player.activePartyIndex + 1}/${player.totalPartyCount})`);
+    }
+
+    // Lead Monster Ability & Inspector Pill
+    if (this.leadAbilityBtnEl && this.leadAbilityLabelEl) {
+      if (player.ability) {
+        this.leadAbilityBtnEl.style.display = 'inline-flex';
+        setText(this.leadAbilityLabelEl, `ABILITY: ${player.ability.name.toUpperCase()}`);
+      } else {
+        this.leadAbilityBtnEl.style.display = 'none';
+      }
     }
 
     // Support mini-bars (all non-lead members)
@@ -1580,6 +1870,13 @@ export class BattleHud {
       // Sticker badge
       ref.stickerBadge.style.display = card.stickerId ? 'inline-block' : 'none';
 
+      // Signature Skill badge & styling
+      const isSig =
+        !card.isSynergy &&
+        Boolean(state.player.signatureSkill && state.player.signatureSkill.moveId === card.move.id);
+      ref.sigBadge.style.display = isSig ? 'inline-block' : 'none';
+      ref.root.classList.toggle('signature-card', isSig);
+
       // Option B Mode-Split: show Poise & Aether badges in Roguelite Expeditions; keep clean in Story Campaign
       if (aetherOn && (card.estimatedPoiseDamage ?? 0) > 0) {
         ref.poiseBadge.style.display = 'inline-block';
@@ -1618,7 +1915,7 @@ export class BattleHud {
       setText(ref.remainSpan, card.word.slice(card.typed.length));
       ref.remainSpan.style.opacity = String(card.fadeAlpha);
 
-      setText(ref.slotPill, getSlotPillLabel(card, state.synergyTitle));
+      setText(ref.slotPill, getSlotPillLabel(card, state.synergyTitle, state.player.signatureSkill));
 
       ref.root.classList.toggle('locked', card.locked);
       ref.root.classList.toggle('dimmed', state.anyTargetLocked && !card.locked);
@@ -2056,6 +2353,7 @@ export class BattleHud {
   }
 
   destroy(): void {
+    this.closeInspector();
     if (this.rafId !== null && typeof window !== 'undefined') {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;

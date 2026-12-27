@@ -22,6 +22,11 @@ import {
 } from '../data/evolutionCatalog';
 import { getSubRouteForMonster } from '../data/subRoutes';
 import { getPristineIconDataUrl } from '../art/pristineRemapper';
+import {
+  explainMoveFlags,
+  formatAbilityTriggerLabel,
+  getMoveDisplayName,
+} from '../combat/abilityEngine';
 import { soundManager } from '../audio/soundManager';
 import { ensureOverlayStyles, type OverlayHandle } from './Overlays';
 
@@ -433,6 +438,7 @@ export function openLexidexViewerModal(opts: OpenLexidexViewerOptions): OverlayH
   let statusFilter: 'all' | 'caught' | 'stage3' | 'stage2' | 'split' | 'crossgen' | 'pristine' = 'all';
   let activePose: PoseKey = 'idle';
   let pristinePreview = false;
+  let inspectedDexMoveId: string | null = null;
   let closed = false;
   let drawToken = 0;
 
@@ -741,6 +747,9 @@ export function openLexidexViewerModal(opts: OpenLexidexViewerOptions): OverlayH
     ];
 
     const moves = contentRegistry.getMovesForMonster(def.id);
+    const activeInspMove = inspectedDexMoveId ? contentRegistry.getMove(inspectedDexMoveId) : undefined;
+    const ab = def.ability;
+    const sig = def.signatureSkill;
 
     detailEl.innerHTML = `
       <div class="gk-dex-hero">
@@ -836,19 +845,54 @@ export function openLexidexViewerModal(opts: OpenLexidexViewerOptions): OverlayH
             )
             .join('')}
           <div style="margin-top:4px;">
-            <div style="font-size:10px;font-weight:800;color:#93abc7;margin-bottom:4px;text-transform:uppercase;">Signature Moves</div>
+            <div style="font-size:10px;font-weight:800;color:#93abc7;margin-bottom:4px;text-transform:uppercase;">Moves (click any move for ? details)</div>
             <div style="display:flex;gap:5px;flex-wrap:wrap;">
               ${moves
-                .map(
-                  (mv) =>
-                    `<span class="gk-move-chip" title="${esc(mv.slot)} · Power ${mv.power} (${esc(mv.element)})">${esc(mv.word)} <span style="opacity:0.65;">(${mv.power || 'Buff'})</span></span>`
-                )
+                .map((mv) => {
+                  const isSig = Boolean(sig && sig.moveId === mv.id);
+                  const isSel = inspectedDexMoveId === mv.id;
+                  return `<button type="button" class="gk-move-chip" data-dex-move="${esc(mv.id)}" style="cursor:pointer;border-color:${isSel ? '#3cf08c' : isSig ? '#ffd866' : '#465a73'};background:${isSel ? '#183d2e' : '#233042'};" title="Click to inspect ${esc(getMoveDisplayName(mv))}">${isSig ? '★ ' : ''}${esc(getMoveDisplayName(mv))} <span style="opacity:0.7;">(${mv.power || 'Buff'})</span></button>`;
+                })
                 .join('')}
             </div>
+            ${
+              activeInspMove
+                ? `<div style="margin-top:6px;background:#101a28;border:1.5px solid #ffd866;border-radius:6px;padding:7px 9px;font-size:11px;display:flex;flex-direction:column;gap:3px;">
+                     <div style="display:flex;justify-content:space-between;gap:6px;">
+                       <strong style="color:#fff4c9;">${esc(getMoveDisplayName(activeInspMove))} <span class="gk-mono" style="color:#7effb5;">"${esc(activeInspMove.word)}"</span></strong>
+                       <span class="gk-mono" style="color:#ffe27a;">${activeInspMove.slot} · Pwr ${activeInspMove.power || 'Buff'}</span>
+                     </div>
+                     <div style="color:#dce9f7;">${esc(activeInspMove.description)}</div>
+                     <div style="color:#8ae0ff;font-size:10px;">✨ VFX: ${esc(activeInspMove.vfxLabel || `${activeInspMove.element} Impact`)}${explainMoveFlags(activeInspMove).length ? ` · ${esc(explainMoveFlags(activeInspMove).join(' · '))}` : ''}</div>
+                   </div>`
+                : ''
+            }
           </div>
         </div>
 
         <div class="gk-dex-card">
+          ${
+            ab
+              ? `<div style="background:#132736;border:1.5px solid #59c9ff;border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;">
+                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                     <strong style="font-size:11px;color:#8ae8ff;">⚡ ABILITY · ${esc(ab.name)}</strong>
+                     <span style="font-size:9.5px;color:#bdeeff;font-weight:800;">${esc(formatAbilityTriggerLabel(ab.trigger))}</span>
+                   </div>
+                   <div style="font-size:11px;color:#e4f5ff;">${esc(ab.summary)}</div>
+                 </div>`
+              : ''
+          }
+          ${
+            sig
+              ? `<div style="background:#30210d;border:1.5px solid #ffd866;border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;">
+                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                     <strong style="font-size:11px;color:#ffe680;">★ SIGNATURE · ${esc(sig.name)}</strong>
+                     <span style="font-size:9.5px;color:#fff0b3;font-weight:800;">+${sig.bonusPower} PWR</span>
+                   </div>
+                   <div style="font-size:11px;color:#fff6dc;">${esc(sig.description)}</div>
+                 </div>`
+              : ''
+          }
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:11px;font-weight:900;letter-spacing:0.07em;text-transform:uppercase;color:#f0c259;">EVOLUTION CHAIN</span>
             <span style="font-size:10px;color:#95adc7;">Click any stage to inspect</span>
@@ -956,15 +1000,25 @@ export function openLexidexViewerModal(opts: OpenLexidexViewerOptions): OverlayH
     const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-dex-id]');
     if (!btn?.dataset.dexId) return;
     selectedId = btn.dataset.dexId;
+    inspectedDexMoveId = null;
     soundManager.playSfx('ui_click');
     renderList(false);
     renderDetail();
   });
   detailEl.addEventListener('click', (e) => {
     const el = e.target as HTMLElement | null;
+    const dexMoveBtn = el?.closest<HTMLButtonElement>('[data-dex-move]');
+    if (dexMoveBtn?.dataset.dexMove) {
+      const mid = dexMoveBtn.dataset.dexMove;
+      inspectedDexMoveId = inspectedDexMoveId === mid ? null : mid;
+      soundManager.playSfx('ui_click', { gain: 0.5 });
+      renderDetail();
+      return;
+    }
     const jump = el?.closest<HTMLButtonElement>('[data-jump-id]');
     if (jump?.dataset.jumpId) {
       selectedId = jump.dataset.jumpId;
+      inspectedDexMoveId = null;
       soundManager.playSfx('ui_click');
       renderList(true);
       renderDetail();

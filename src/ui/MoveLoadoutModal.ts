@@ -1,5 +1,10 @@
 import type { ElementType, MoveDefinition, PartyMonster, PlayerSaveData } from '../types';
 import { contentRegistry } from '../data/registry';
+import {
+  explainMoveFlags,
+  formatAbilityTriggerLabel,
+  getMoveDisplayName,
+} from '../combat/abilityEngine';
 import { ensureSaveEconomy, getOwnedEvolutionCatalysts, getStoreItem } from '../economy/economyEngine';
 import { findCatalystEvolutionTarget, resolveEvolutionTarget } from '../data/evolutionCatalog';
 import { soundManager } from '../audio/soundManager';
@@ -89,13 +94,19 @@ export function filterAndSortReserveBox(
 }
 
 /**
- * Returns all compatible learnable moves for a species (its signature/species moves + element & Universal moves).
+ * Returns all compatible learnable moves for a species (its signature/species moves, curated learnset,
+ * plus element & Universal moves).
  */
 export function getLearnableMovesForMonster(monster: PartyMonster): MoveDefinition[] {
   const def = contentRegistry.getMonster(monster.monsterId);
   const el = def?.element ?? 'Ember';
   const allMoves = contentRegistry.listMoves().filter((m) => m.slot !== 'Parry Prompt');
-  const speciesMoveSet = new Set<string>([...(def?.moves ?? []), ...(monster.moves ?? [])]);
+  const speciesMoveSet = new Set<string>([
+    ...(def?.moves ?? []),
+    ...(def?.learnset ?? []),
+    ...(monster.moves ?? []),
+  ]);
+  const sigId = def?.signatureSkill?.moveId;
 
   return allMoves
     .filter(
@@ -106,6 +117,9 @@ export function getLearnableMovesForMonster(monster: PartyMonster): MoveDefiniti
         mv.element === 'Neutral'
     )
     .sort((a, b) => {
+      const aSig = a.id === sigId ? 0 : 1;
+      const bSig = b.id === sigId ? 0 : 1;
+      if (aSig !== bSig) return aSig - bSig;
       const aSpec = speciesMoveSet.has(a.id) ? 0 : 1;
       const bSpec = speciesMoveSet.has(b.id) ? 0 : 1;
       return aSpec - bSpec || b.power - a.power;
@@ -137,11 +151,15 @@ export function openMoveLoadoutModal(opts: OpenMoveLoadoutModalOptions): Overlay
   const root = document.getElementById('hud-overlay-root') ?? document.body;
   const backdrop = document.createElement('div');
   backdrop.className = 'gk-modal-backdrop gk-interactive';
+  backdrop.style.zIndex = '85';
+  backdrop.style.background = 'rgba(8, 12, 18, 0.9)';
+  backdrop.style.animation = 'none';
   backdrop.setAttribute('role', 'dialog');
   backdrop.setAttribute('aria-modal', 'true');
   backdrop.setAttribute('aria-label', 'Customize Moves and Stickers');
 
   let selectedSlot = 0;
+  let inspectedMoveId: string | null = null;
   let toastText = '';
   let closed = false;
 
@@ -184,24 +202,38 @@ export function openMoveLoadoutModal(opts: OpenMoveLoadoutModalOptions): Overlay
         const mv = contentRegistry.getMove(mid);
         const stkId = mon.stickerByMoveId?.[mid];
         const stk = stkId ? contentRegistry.getSticker(stkId) : undefined;
+        const isSig = Boolean(def?.signatureSkill && def.signatureSkill.moveId === mid);
         const sel = idx === selectedSlot;
         return `
-          <button
-            type="button"
-            data-slot-idx="${idx}"
-            style="text-align:left;padding:9px 11px;border-radius:7px;cursor:pointer;border:2px solid ${sel ? '#38e88c' : '#4a607a'};background:${sel ? '#18382c' : '#16212f'};color:#f5efe0;display:flex;flex-direction:column;gap:3px;"
-          >
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <strong style="font-size:13px;">Slot ${idx + 1}: ${escapeHtml(mv?.word.toUpperCase() ?? mid)}</strong>
-              <span class="gk-mono" style="font-size:10.5px;color:#ffd754;">${escapeHtml(mv?.slot ?? '')} · Pwr ${mv?.power ?? 0}</span>
-            </div>
-            <div style="font-size:11px;color:#a9bfd6;">${escapeHtml(mv?.description ?? '')}</div>
-            ${
-              stk
-                ? `<div style="font-size:10.5px;color:#ffb8d9;font-weight:800;">✦ Sticker: ${escapeHtml(stk.name)} (${escapeHtml(stk.description)})</div>`
-                : ''
-            }
-          </button>
+          <div style="position:relative;display:flex;flex-direction:column;">
+            <button
+              type="button"
+              data-slot-idx="${idx}"
+              style="text-align:left;padding:9px 32px 9px 11px;border-radius:7px;cursor:pointer;border:2px solid ${sel ? '#38e88c' : isSig ? '#ffd866' : '#4a607a'};background:${sel ? '#18382c' : '#16212f'};color:#f5efe0;display:flex;flex-direction:column;gap:3px;width:100%;"
+            >
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <strong style="font-size:13px;">${isSig ? '★ ' : ''}Slot ${idx + 1}: ${escapeHtml(mv ? getMoveDisplayName(mv) : mid)}</strong>
+                <span class="gk-mono" style="font-size:10.5px;color:#ffd754;">${escapeHtml(mv?.slot ?? '')} · Pwr ${mv?.power ?? 0}</span>
+              </div>
+              <div style="font-size:11px;color:#a9bfd6;">${escapeHtml(mv?.description ?? '')}</div>
+              ${
+                mv?.vfxLabel
+                  ? `<div style="font-size:10px;color:#82d9ff;">✨ VFX: ${escapeHtml(mv.vfxLabel)}${isSig ? ' · ★ Signature Boost' : ''}</div>`
+                  : ''
+              }
+              ${
+                stk
+                  ? `<div style="font-size:10.5px;color:#ffb8d9;font-weight:800;">✦ Sticker: ${escapeHtml(stk.name)} (${escapeHtml(stk.description)})</div>`
+                  : ''
+              }
+            </button>
+            <button
+              type="button"
+              data-inspect-move="${escapeHtml(mid)}"
+              title="Inspect full move details"
+              style="position:absolute;top:7px;right:7px;width:20px;height:20px;border-radius:50%;border:1.5px solid #ffd866;background:#1e2d40;color:#fff4c2;font-family:monospace;font-size:11px;font-weight:900;cursor:pointer;"
+            >?</button>
+          </div>
         `;
       })
       .join('');
@@ -236,48 +268,111 @@ export function openMoveLoadoutModal(opts: OpenMoveLoadoutModalOptions): Overlay
       .map((mv) => {
         const equippedIdx = activeMoves.indexOf(mv.id);
         const isHere = equippedIdx === selectedSlot;
+        const isSig = Boolean(def?.signatureSkill && def.signatureSkill.moveId === mv.id);
         return `
-          <button
-            type="button"
-            data-equip-move="${escapeHtml(mv.id)}"
-            ${isHere ? 'disabled' : ''}
-            style="text-align:left;padding:7px 10px;border-radius:6px;cursor:${isHere ? 'default' : 'pointer'};opacity:${isHere ? '0.55' : '1'};border:1.5px solid ${equippedIdx >= 0 ? '#d4a657' : '#3a4e66'};background:#15202d;color:#f5efe0;display:flex;justify-content:space-between;align-items:center;gap:8px;"
-          >
-            <div style="min-width:0;">
-              <div style="font-size:12.5px;font-weight:800;">${escapeHtml(mv.word.toUpperCase())} <span style="font-size:10.5px;color:#9eb5cf;">(${escapeHtml(mv.element)} · ${escapeHtml(mv.slot)})</span></div>
-              <div style="font-size:10.5px;color:#a7bdd4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(mv.description)}</div>
-            </div>
-            <span class="gk-mono" style="font-size:11px;font-weight:800;color:${equippedIdx >= 0 ? '#ffd754' : '#7effb2'};flex-shrink:0;">
-              ${isHere ? 'EQUIPPED' : equippedIdx >= 0 ? `SLOT ${equippedIdx + 1} ⇄` : `Pwr ${mv.power} →`}
-            </span>
-          </button>
+          <div style="display:flex;gap:4px;align-items:stretch;">
+            <button
+              type="button"
+              data-equip-move="${escapeHtml(mv.id)}"
+              ${isHere ? 'disabled' : ''}
+              style="flex:1;min-width:0;text-align:left;padding:7px 10px;border-radius:6px;cursor:${isHere ? 'default' : 'pointer'};opacity:${isHere ? '0.6' : '1'};border:1.5px solid ${isSig ? '#ffd866' : equippedIdx >= 0 ? '#d4a657' : '#3a4e66'};background:#15202d;color:#f5efe0;display:flex;justify-content:space-between;align-items:center;gap:8px;"
+            >
+              <div style="min-width:0;">
+                <div style="font-size:12.5px;font-weight:800;">${isSig ? '★ ' : ''}${escapeHtml(getMoveDisplayName(mv))} <span style="font-size:10.5px;color:#9eb5cf;">(${escapeHtml(mv.element)} · ${escapeHtml(mv.slot)})</span></div>
+                <div style="font-size:10.5px;color:#a7bdd4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(mv.description)}</div>
+              </div>
+              <span class="gk-mono" style="font-size:11px;font-weight:800;color:${equippedIdx >= 0 ? '#ffd754' : '#7effb2'};flex-shrink:0;">
+                ${isHere ? 'EQUIPPED' : equippedIdx >= 0 ? `SLOT ${equippedIdx + 1} ⇄` : `Pwr ${mv.power} →`}
+              </span>
+            </button>
+            <button
+              type="button"
+              data-inspect-move="${escapeHtml(mv.id)}"
+              title="Inspect ${escapeHtml(getMoveDisplayName(mv))}"
+              style="width:26px;border-radius:6px;border:1.5px solid #4e6682;background:#1b2838;color:#ffe699;font-family:monospace;font-size:12px;font-weight:900;cursor:pointer;flex-shrink:0;"
+            >?</button>
+          </div>
         `;
       })
       .join('');
 
+    const inspectedMv = inspectedMoveId ? contentRegistry.getMove(inspectedMoveId) : undefined;
+    const inspectedHtml = inspectedMv
+      ? `<div style="background:#101a28;border:2px solid #ffd866;border-radius:7px;padding:8px 11px;display:flex;flex-direction:column;gap:4px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+             <strong style="font-size:13px;color:#fff4cc;">? ${escapeHtml(getMoveDisplayName(inspectedMv))} <span style="color:#7effb5;font-family:monospace;">("${escapeHtml(inspectedMv.word)}")</span> · ${escapeHtml(inspectedMv.element)} · ${escapeHtml(inspectedMv.slot)}</strong>
+             <button type="button" class="gk-btn gk-btn-sm" data-close-inspect="1">Hide</button>
+           </div>
+           <div style="font-size:11.5px;color:#dceaf7;">${escapeHtml(inspectedMv.description)}</div>
+           <div style="font-size:10.5px;color:#93dfff;display:flex;flex-wrap:wrap;gap:8px;">
+             <span>PWR: <strong>${inspectedMv.power || 'Support'}</strong></span>
+             <span>FLOW: <strong>+${Math.round(inspectedMv.flowGain * 100)}%</strong></span>
+             <span>VFX: <strong>${escapeHtml(inspectedMv.vfxLabel || `${inspectedMv.element} Impact`)}</strong></span>
+             ${explainMoveFlags(inspectedMv).map((f) => `<span>✦ ${escapeHtml(f)}</span>`).join('')}
+           </div>
+         </div>`
+      : '';
+
+    const kitBannerHtml =
+      def?.ability || def?.signatureSkill
+        ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:7px;">
+             ${
+               def.ability
+                 ? `<div style="background:#132736;border:1.5px solid #59c9ff;border-radius:6px;padding:6px 9px;font-size:11px;">
+                      <strong style="color:#8ae8ff;">⚡ Ability: ${escapeHtml(def.ability.name)}</strong> <span style="color:#9ec5df;">(${escapeHtml(formatAbilityTriggerLabel(def.ability.trigger))})</span>
+                      <div style="color:#e3f3ff;margin-top:2px;">${escapeHtml(def.ability.summary)}</div>
+                    </div>`
+                 : ''
+             }
+             ${
+               def.signatureSkill
+                 ? `<div style="background:#31220e;border:1.5px solid #ffd866;border-radius:6px;padding:6px 9px;font-size:11px;">
+                      <strong style="color:#ffe47a;">★ Signature Skill: ${escapeHtml(def.signatureSkill.name)}</strong>
+                      <div style="color:#fff4d1;margin-top:2px;">${escapeHtml(def.signatureSkill.description)}</div>
+                    </div>`
+                 : ''
+             }
+           </div>`
+        : '';
+
     backdrop.innerHTML = `
-      <div class="gk-panel gk-modal-shell" style="max-width:780px;">
+      <div class="gk-panel gk-modal-shell" style="max-width:820px;">
         <div class="gk-modal-header">
           <div>
             <h2 class="gk-modal-title">⚔ ${escapeHtml((mon.nickname ?? def?.name ?? mon.monsterId).toUpperCase())} · MOVES &amp; STICKERS</h2>
-            <div style="font-size:12px;color:var(--gk-muted);">Select an active Move Slot (1–4), then assign any compatible move or emboss a Market Sticker!</div>
+            <div style="font-size:12px;color:var(--gk-muted);">Select an active Move Slot (1–4), click [?] on any move to read its details &amp; VFX, or assign a new move!</div>
           </div>
           <button class="gk-btn gk-btn-sm" data-action="close">[ESC] Done</button>
         </div>
-        <div class="gk-modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="gk-modal-body" style="display:flex;flex-direction:column;gap:9px;">
           ${toastText ? `<div style="background:#173b2b;border:1.5px solid #38e88c;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#d4ffe6;">${escapeHtml(toastText)}</div>` : ''}
+          ${kitBannerHtml}
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;">${slotsHtml}</div>
+          ${inspectedHtml}
           <div style="background:#172230;border:1.5px solid #594a2a;border-radius:7px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <strong style="font-size:11.5px;color:#ffe382;">✦ Stickers for ${escapeHtml(currentMove?.word.toUpperCase() ?? `Slot ${selectedSlot + 1}`)}:</strong>
+            <strong style="font-size:11.5px;color:#ffe382;">✦ Stickers for ${escapeHtml(currentMove ? getMoveDisplayName(currentMove) : `Slot ${selectedSlot + 1}`)}:</strong>
             ${stickerStripHtml}
           </div>
           <h3 class="gk-section-heading" style="margin:2px 0 0;">Compatible Move Pool (${learnable.length} Moves) — Click to Assign to Slot ${selectedSlot + 1}</h3>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:6px;max-height:240px;overflow-y:auto;padding-right:4px;">${poolHtml}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:6px;max-height:220px;overflow-y:auto;padding-right:4px;">${poolHtml}</div>
         </div>
       </div>
     `;
 
     backdrop.querySelector('[data-action="close"]')?.addEventListener('click', close);
+    backdrop.querySelector('[data-close-inspect]')?.addEventListener('click', () => {
+      inspectedMoveId = null;
+      render();
+    });
+    backdrop.querySelectorAll<HTMLButtonElement>('[data-inspect-move]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mid = btn.dataset.inspectMove ?? null;
+        inspectedMoveId = inspectedMoveId === mid ? null : mid;
+        soundManager.playSfx('ui_click', { gain: 0.5 });
+        render();
+      });
+    });
     backdrop.querySelectorAll<HTMLButtonElement>('[data-slot-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedSlot = Number(btn.dataset.slotIdx ?? 0);

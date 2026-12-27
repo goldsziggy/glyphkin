@@ -894,6 +894,228 @@
 .gk-mini-badge.status { background: #3e224d; border-color: #c28eff; color: #eedbff; }
 .gk-mini-badge.flow { background: #66470c; border-color: #ffe066; color: #fff4b8; }
 .gk-mini-badge.sticker { background: #522436; border-color: #ff8fb8; color: #ffd4e5; }
+.gk-mini-badge.sig { background: linear-gradient(90deg, #5e3909 0%, #8f5710 100%); border-color: #ffe066; color: #fff6c9; }
+
+/* Signature-infused move card shimmer */
+.gk-move-card.signature-card {
+  border-color: #f5ca5c;
+  box-shadow:
+    inset 0 0 0 2px #1a150a,
+    0 0 16px rgba(255, 206, 84, 0.34),
+    0 6px 0 rgba(12, 16, 22, 0.82);
+}
+
+/* Clickable "?" Move Info button on every move card (works before typing!) */
+.gk-card-info-btn {
+  pointer-events: auto;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 1.5px solid #e6c16c;
+  background: linear-gradient(180deg, #3b4f69 0%, #1d2838 100%);
+  color: #fff3c7;
+  font-family: var(--gk-font-mono, monospace);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 2px 0 #0d121a;
+  transition: transform 90ms ease, background 100ms ease, border-color 100ms ease;
+}
+.gk-card-info-btn:hover,
+.gk-card-info-btn.active {
+  background: linear-gradient(180deg, #ffd866 0%, #c98f22 100%);
+  border-color: #fff6d1;
+  color: #161b24;
+  transform: scale(1.12);
+}
+
+/* Clickable Lead Ability / Monster Inspector Pill */
+.gk-ability-pill-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #d4a657;
+  background: linear-gradient(180deg, #27374d 0%, #182332 100%);
+  color: #ffe8a3;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(10, 14, 20, 0.72);
+  transition: border-color 100ms ease, transform 90ms ease;
+}
+.gk-ability-pill-btn:hover,
+.gk-ability-pill-btn.active {
+  border-color: #fff2a8;
+  background: linear-gradient(180deg, #354c68 0%, #203146 100%);
+  transform: translateY(-1px);
+}
+.gk-ability-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffd866;
+  color: #161b24;
+  font-family: var(--gk-font-mono, monospace);
+  font-size: 10px;
+  font-weight: 900;
+}
+
+/* Battle Move & Monster Info Popover (opens above the deck, pauses ATB while reading) */
+.gk-battle-inspector {
+  pointer-events: auto;
+  width: min(680px, 94vw);
+  background: linear-gradient(180deg, #1d2a3b 0%, #131c28 100%);
+  border: 2.5px solid #e6be6c;
+  border-radius: 12px;
+  padding: 12px 15px;
+  box-shadow:
+    inset 0 0 0 1.5px #0c121a,
+    0 14px 36px rgba(5, 8, 14, 0.88),
+    0 0 24px rgba(230, 190, 108, 0.24);
+  color: #f5efe0;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 48;
+  animation: gkInspectorPop 130ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.gk-battle-inspector.visible {
+  display: flex;
+}
+@keyframes gkInspectorPop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.gk-insp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1.5px solid rgba(212, 166, 87, 0.35);
+  padding-bottom: 7px;
+}
+.gk-insp-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.gk-insp-name {
+  font-size: 17px;
+  font-weight: 900;
+  color: #fff6dc;
+  letter-spacing: 0.03em;
+}
+.gk-insp-word-chip {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #0f1722;
+  border: 1.5px solid #46f092;
+  color: #7effb5;
+  font-family: var(--gk-font-mono, monospace);
+  font-size: 12px;
+  font-weight: 900;
+}
+.gk-insp-close {
+  pointer-events: auto;
+  background: #233245;
+  border: 1.5px solid #7d93ad;
+  color: #f5efe0;
+  border-radius: 5px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.gk-insp-close:hover {
+  border-color: #ffd866;
+  color: #fff4c2;
+}
+.gk-insp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 6px;
+}
+.gk-insp-stat-cell {
+  background: #101824;
+  border: 1px solid #304359;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.gk-insp-stat-lbl {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8ea6c2;
+}
+.gk-insp-stat-val {
+  font-family: var(--gk-font-mono, monospace);
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #fff3d1;
+  margin-top: 1px;
+}
+.gk-insp-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #e4eef9;
+}
+.gk-insp-bullets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.gk-insp-bullet {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #1a2a3d;
+  border: 1px solid #496687;
+  color: #d6e9ff;
+}
+.gk-insp-sig-box {
+  background: linear-gradient(135deg, rgba(112, 74, 14, 0.55) 0%, rgba(30, 42, 62, 0.82) 100%);
+  border: 1.5px solid #ffd866;
+  border-radius: 7px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.gk-insp-ab-box {
+  background: linear-gradient(135deg, rgba(24, 58, 74, 0.65) 0%, rgba(22, 31, 46, 0.85) 100%);
+  border: 1.5px solid #63d8ff;
+  border-radius: 7px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gk-insp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: #93abc7;
+  border-top: 1px solid rgba(130, 156, 186, 0.22);
+  padding-top: 5px;
+}
 
 .gk-card-word {
   font-family: var(--gk-font-mono, monospace);

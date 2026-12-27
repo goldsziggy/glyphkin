@@ -68,6 +68,11 @@ import {
   smoothWordWpm,
   xpForNextLevel,
 } from '../combat/formulas';
+import {
+  evaluateMonsterAbility,
+  evaluateSignatureSkillBonus,
+  type AbilityEvalInput,
+} from '../combat/abilityEngine';
 import { BattleVfxDirector } from '../combat/attackVfx';
 import { BattleCinematicController } from './BattleCinematicController';
 import {
@@ -239,6 +244,7 @@ export class BattleScene extends Phaser.Scene {
   private battlePickerOverlay: HTMLElement | null = null;
   private battlePickerMode: 'swap' | 'item' | null = null;
   private battlePickerSelectedTargetIdx = 0;
+  private moveInspectorOpen = false;
   private lastCaughtMonster: PartyMonster | undefined = undefined;
   private lastCaughtPristine = false;
   private lastCaughtAddedTo: 'party' | 'box' | undefined = undefined;
@@ -687,6 +693,9 @@ export class BattleScene extends Phaser.Scene {
       onItemWordClick: () => {
         if (this.phase === 'active') this.openBattleActionPicker('item');
       },
+      onInspectStateChange: (isOpen) => {
+        this.moveInspectorOpen = isOpen;
+      },
     });
     this.hud.mount();
 
@@ -766,6 +775,8 @@ export class BattleScene extends Phaser.Scene {
         this.trainer || leadEnemy.isBoss || leadEnemy.isAlpha ? 'gold' : 'emerald',
         1750
       );
+      // Fire lead monster's unique Innate Ability if it activates on Battle Entry!
+      this.triggerLeadAbility('on_entry', {});
       this.syncHud();
     };
 
@@ -1877,6 +1888,9 @@ export class BattleScene extends Phaser.Scene {
   // ==================== ACTIVE COMBAT TICK ====================
 
   private updateActiveCombat(dt: number): void {
+    // Pause enemy charge & sizzle timers cleanly while player reads a Move/Monster `?` Inspector popover!
+    if (this.moveInspectorOpen) return;
+
     const cozyMode = this.save.settings.cozyMode;
     const dtSec = dt / 1000;
 
@@ -2128,9 +2142,15 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
-    // Unlock Guard: Escape cleanly unlocks any started card/catch; Backspace at index 1 unlocks cleanly
+    // Unlock Guard: Escape closes Move Inspector first, or cleanly unlocks any started card/catch
     if (key === 'Escape') {
       event.preventDefault();
+      if (this.moveInspectorOpen) {
+        this.hud?.closeInspector();
+        this.moveInspectorOpen = false;
+        soundManager.playSfx('ui_click', { gain: 0.45 });
+        return;
+      }
       if (this.phase === 'active' && !this.grandVerse?.active) {
         this.unlockCurrentTarget();
       }
@@ -2177,6 +2197,10 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (this.phase === 'active') {
+      if (this.moveInspectorOpen) {
+        this.hud?.closeInspector();
+        this.moveInspectorOpen = false;
+      }
       this.handleActiveCombatKey(key);
     }
   };
@@ -2523,6 +2547,81 @@ export class BattleScene extends Phaser.Scene {
       .slice(0, 6);
   }
 
+  private triggerLeadAbility(
+    trigger:
+      | 'on_entry'
+      | 'on_clean_cast'
+      | 'on_fast_cast'
+      | 'on_parry'
+      | 'on_low_hp'
+      | 'on_super_hit'
+      | 'on_status_hit'
+      | 'on_finisher',
+    input: AbilityEvalInput,
+    targetOverride?: BattleEnemyState
+  ): number {
+    const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
+    if (!lead || lead.monster.currentHp <= 0 || !leadDef?.ability) return 1.0;
+
+    const res = evaluateMonsterAbility(leadDef, trigger, input);
+    if (!res.triggered || !res.ability) return 1.0;
+
+    const leadSlot = this.squadSlots[0] ?? { x: 390, y: 515 };
+    const target = targetOverride ?? this.getTargetEnemy();
+
+    // Play bespoke Ability Cut-In Banner + Particle Aura VFX on screen!
+    this.vfx?.playAbilityActivationVfx(
+      leadSlot.x,
+      leadSlot.y - 72,
+      res.ability.name,
+      leadDef.element,
+      res.ability.accentHex,
+      res.ability.vfxPattern
+    );
+    soundManager.playSfx('vfx_buff_aura', { gain: 0.65 });
+
+    if (res.flowBonus > 0) {
+      const wasFull = this.flow >= 100;
+      this.flow = clamp(this.flow + res.flowBonus, 0, 100);
+      if (!wasFull && this.flow >= 100) soundManager.playSfx('flow_ready');
+      this.updateFlowShimmer();
+    }
+    if (res.healRatio > 0 && lead.monster.currentHp > 0) {
+      const heal = Math.max(2, Math.round(lead.monster.maxHp * res.healRatio));
+      lead.monster.currentHp = Math.min(getEffectiveMaxHp(lead.monster), lead.monster.currentHp + heal);
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 118, `+${heal} HP`, '#5ef59b', 0.95);
+    }
+    if (res.shieldRatio > 0) {
+      const shd = Math.max(3, Math.round(lead.monster.maxHp * res.shieldRatio));
+      lead.shieldHp += shd;
+      this.spawnFloatingText(leadSlot.x, leadSlot.y - 138, `+${shd} SHIELD`, '#6ceeff', 0.95);
+    }
+    if (res.atkBuffTurns > 0) {
+      this.buffs.atkUpTurns = Math.max(this.buffs.atkUpTurns, res.atkBuffTurns);
+    }
+    if (target && target.currentHp > 0) {
+      if (res.enemyDelayMs > 0) {
+        target.attackChargeMs = Math.max(0, target.attackChargeMs - res.enemyDelayMs);
+      }
+      if (res.bonusDamage > 0) {
+        this.dealDamageToEnemy(target, res.bonusDamage, leadDef.element, false, 'neutral', false);
+      }
+      if (res.statusApply) {
+        if (res.statusApply === 'Guard') {
+          this.applyStatus(lead.statuses, 'Guard', 2);
+        } else {
+          this.applyStatus(target.statuses, res.statusApply, 2);
+        }
+      }
+      if (res.poiseBonus > 0 && this.isAetherModeEnabled()) {
+        this.applyPoiseToEnemy(target, res.poiseBonus, false, false);
+      }
+    }
+
+    return res.damageMult;
+  }
+
   // ==================== MOVE EXECUTION, AETHER, POISE & TRAITS ====================
 
   private executeCompletedMoveCard(card: ActiveMoveCard): void {
@@ -2565,9 +2664,14 @@ export class BattleScene extends Phaser.Scene {
 
     const passiveMods = this.getPassiveMods();
     const stickerEval = evaluateMoveSticker(stickerId, typos);
+    const isSigSkill =
+      !isSynergy &&
+      Boolean(leadDef.signatureSkill && leadDef.signatureSkill.moveId === move.id);
+    const sigBonusPower = isSigSkill && move.power > 0 ? leadDef.signatureSkill!.bonusPower : 0;
+    const totalPowerBoost = stickerEval.bonusPower + sigBonusPower;
     const moveWithSticker: MoveDefinition =
-      stickerEval.bonusPower > 0
-        ? { ...move, power: move.power + stickerEval.bonusPower }
+      totalPowerBoost > 0
+        ? { ...move, power: move.power + totalPowerBoost }
         : move;
 
     const effectiveAtk = Math.round(lead.atk * (this.buffs.atkUpTurns > 0 ? 1.25 : 1.0));
@@ -2603,13 +2707,41 @@ export class BattleScene extends Phaser.Scene {
       ? evaluateTrigger('on_synergy_cast', traitCtx, triggerPayload)
       : null;
 
+    // Evaluate Lead Glyphkin's unique Innate Passive Ability for offensive/casting triggers!
+    const hpRatio = lead.monster.currentHp / Math.max(1, lead.monster.maxHp);
+    const abInput: AbilityEvalInput = {
+      move: moveWithSticker,
+      typos,
+      wordWpm,
+      rollingWpm: this.save.stats.rollingWpm,
+      hpRatio,
+      isSuperEffective,
+      isFlowCrit: flowFull,
+      targetHasStatus: target.statuses.length > 0,
+    };
+    let abilityDamageMult = 1.0;
+    if (leadDef.ability) {
+      const t = leadDef.ability.trigger;
+      if (
+        t === 'on_clean_cast' ||
+        t === 'on_fast_cast' ||
+        t === 'on_low_hp' ||
+        t === 'on_super_hit' ||
+        t === 'on_status_hit' ||
+        t === 'on_finisher'
+      ) {
+        abilityDamageMult = this.triggerLeadAbility(t, abInput, target);
+      }
+    }
+
     let totalExtraMult =
       this.buffs.nextAtkMult *
       passiveMods.shieldedDamageMult *
       stickerEval.damageMult *
       wordAgg.damageMult *
       (cleanAgg?.damageMult ?? 1.0) *
-      (synAgg?.damageMult ?? 1.0);
+      (synAgg?.damageMult ?? 1.0) *
+      abilityDamageMult;
 
     if (target.poise.isStaggered) {
       totalExtraMult *= passiveMods.staggerDamageMult;
@@ -2701,6 +2833,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Play bespoke move-specific on-screen Attack VFX & ElevenLabs SFX!
+    // When casting this monster's Unique Signature Skill, unleash its full Digimon/Pokémon Cut-In & Screen Spectacle!
     const partnerMember =
       synergyPartnerIdx !== undefined ? this.squad[synergyPartnerIdx] : undefined;
     const vfxRecipe = this.vfx?.playMoveVfx({
@@ -2719,6 +2852,16 @@ export class BattleScene extends Phaser.Scene {
           ? { x: partnerSlot.x + 24, y: partnerSlot.y - 72, element: partnerMember.element }
           : undefined,
     });
+    if (isSigSkill && leadDef.signatureSkill) {
+      this.vfx?.playSignatureSkillCalloutVfx(
+        leadSlot.x + 28,
+        leadSlot.y - 78,
+        targetSlot.x,
+        targetSlot.y - 78,
+        leadDef.signatureSkill,
+        flowFull || isSuperEffective
+      );
+    }
     // Deduplicate camera shake & zoom tween: BattleVfxDirector.playMoveVfx already executes
     // the tailored camera shake + zoom punch; only fall back to applyTieredCameraJuice if no VFX ran!
     if (vfxRecipe) {
@@ -2753,8 +2896,10 @@ export class BattleScene extends Phaser.Scene {
 
     let toastMsg = isSynergy
       ? `✦ ${this.synergyTitle?.toUpperCase() ?? 'DUAL SYNERGY'}!`
-      : '';
-    let toastTone: ToastTone = isSynergy ? 'cyan' : 'ivory';
+      : isSigSkill && leadDef.signatureSkill
+        ? leadDef.signatureSkill.vfxCallout
+        : '';
+    let toastTone: ToastTone = isSynergy ? 'cyan' : isSigSkill ? 'gold' : 'ivory';
 
     // Deal primary damage + Poise
     let dealtPrimaryDamage = 0;
@@ -2854,6 +2999,43 @@ export class BattleScene extends Phaser.Scene {
       }
       if (typos === 0 && wordWpm >= this.save.stats.rollingWpm) {
         this.grantAether('Wild', 1, leadSlot.x, leadSlot.y - 96);
+      }
+    }
+
+    // Apply unique Signature Skill bonus effects (burn burst, soak surge, volt chain, terra aegis, gloom drain, etc.)
+    if (isSigSkill) {
+      const sigBonus = evaluateSignatureSkillBonus(leadDef, move, dealtPrimaryDamage);
+      if (sigBonus.triggered) {
+        if (sigBonus.flowBonus > 0) {
+          this.flow = clamp(this.flow + sigBonus.flowBonus, 0, 100);
+          this.updateFlowShimmer();
+        }
+        if (sigBonus.shieldRatio > 0) {
+          const shd = Math.max(4, Math.round(lead.monster.maxHp * sigBonus.shieldRatio));
+          lead.shieldHp += shd;
+          this.spawnFloatingText(leadSlot.x, leadSlot.y - 144, `+${shd} AEGIS`, '#7ef7ff', 1.0);
+        }
+        if (sigBonus.healAmount > 0 && lead.monster.currentHp > 0) {
+          lead.monster.currentHp = Math.min(
+            getEffectiveMaxHp(lead.monster),
+            lead.monster.currentHp + sigBonus.healAmount
+          );
+          this.spawnFloatingText(leadSlot.x, leadSlot.y - 126, `+${sigBonus.healAmount} SIPHON`, '#c4adff', 1.0);
+        }
+        if (target.currentHp > 0) {
+          if (sigBonus.bonusDamage > 0) {
+            this.dealDamageToEnemy(target, sigBonus.bonusDamage, leadDef.element, false, 'neutral', false);
+          }
+          if (sigBonus.enemyDelayMs > 0) {
+            target.attackChargeMs = Math.max(0, target.attackChargeMs - sigBonus.enemyDelayMs);
+          }
+          if (sigBonus.statusApply) {
+            this.applyStatus(target.statuses, sigBonus.statusApply, 3);
+          }
+          if (sigBonus.poiseBonus > 0 && this.isAetherModeEnabled()) {
+            this.applyPoiseToEnemy(target, sigBonus.poiseBonus, false, false);
+          }
+        }
       }
     }
 
@@ -4018,6 +4200,8 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.applyAggregateToBattle(parryAgg, true);
+    // Fire Lead Glyphkin's unique Parry Innate Ability if applicable!
+    this.triggerLeadAbility('on_parry', { typos: parry.typos }, attacker);
     this.syncSynergyCard();
 
     if (this.checkAndHandleEnemyDefeats()) return;
@@ -4400,6 +4584,8 @@ export class BattleScene extends Phaser.Scene {
     const leadDef = this.getLeadMonsterDef();
     soundManager.playSfx('ui_click');
     soundManager.playCry(leadDef.id, leadDef.cryUrl);
+    // Fire new Lead's unique Battle Entry Ability on swap-in!
+    this.triggerLeadAbility('on_entry', {});
     this.dealAllCards();
     this.syncHud();
   }
@@ -5821,6 +6007,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.hud) return;
 
     const lead = this.getLeadMember();
+    const leadDef = this.getLeadMonsterDef();
     const livingPartyCount = this.squad.filter((m) => m.monster.currentHp > 0).length;
     const squadHud: BattleHudSquadMember[] = this.squad.map((m, idx) => ({
       partyIndex: m.partyIndex,
@@ -5870,9 +6057,16 @@ export class BattleScene extends Phaser.Scene {
     const state: BattleHudRenderState = {
       phase: this.phase,
       player: {
+        monsterId: lead.monster.monsterId,
         name: lead.name,
         level: lead.monster.level,
         element: lead.element,
+        atk: lead.atk,
+        def: lead.def,
+        spd: lead.spd,
+        ability: leadDef.ability,
+        signatureSkill: leadDef.signatureSkill,
+        equippedMoves: contentRegistry.getMovesForMonster(lead.monster.monsterId, lead.monster.moves),
         currentHp: lead.monster.currentHp,
         maxHp: lead.monster.maxHp,
         inkBlotHp: lead.monster.inkBlotHp ?? 0,

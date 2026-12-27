@@ -1,5 +1,11 @@
 import type Phaser from 'phaser';
-import type { ElementType, MoveDefinition, MoveElement, ScreenShakeLevel } from '../types';
+import type {
+  ElementType,
+  MonsterSignatureSkillDef,
+  MoveDefinition,
+  MoveElement,
+  ScreenShakeLevel,
+} from '../types';
 import type { SfxId } from '../audio/soundManager';
 import { getScreenShakeMultiplier } from '../fx/combatJuice';
 
@@ -43,7 +49,24 @@ export type VfxPatternId =
   | 'glyph_storm'
   | 'buff_aura'
   | 'hex_shield'
-  | 'parry_aegis';
+  | 'parry_aegis'
+  // 16 Brand-New Pokémon/Digimon Signature Screen VFX Patterns (49 Total!)
+  | 'flame_cyclone'
+  | 'magma_eruption'
+  | 'tidal_dragon'
+  | 'abyssal_maelstrom'
+  | 'plasma_railgun'
+  | 'prism_refraction'
+  | 'starfall_barrage'
+  | 'tectonic_shatter'
+  | 'emerald_bloom'
+  | 'void_singularity'
+  | 'spectral_chains'
+  | 'chrono_shatter'
+  | 'sonic_rings'
+  | 'crystal_prism'
+  | 'digivolve_burst'
+  | 'aura_overdrive';
 
 export interface MoveVfxRecipe {
   pattern: VfxPatternId;
@@ -101,12 +124,12 @@ function r(
 }
 
 /**
- * Explicit bespoke visual choreography for ALL 100 canonical Glyphkin moves.
+ * Explicit bespoke visual choreography for ALL 160 canonical Glyphkin moves.
  * Every move ID has its own tailored pattern, palette accent, screen-shake,
  * zoom punch, hitstop, and ElevenLabs SFX cue.
  */
 export const MOVE_VFX_RECIPES: Record<string, MoveVfxRecipe> = {
-  // ===== EMBER (16) =====
+  // ===== EMBER (26) =====
   emb_01: r('slash', 'Ember', 'vfx_ember_slash', { scale: 0.95, shake: 0.004, hitStopMs: 36 }),
   emb_02: r('cross_slash', 'Ember', 'vfx_ember_slash', { scale: 1.0, shake: 0.005, count: 2 }),
   emb_03: r('lance', 'Ember', 'vfx_ember_slash', { scale: 1.05, shake: 0.005, primary: 0xff5226 }),
@@ -123,8 +146,18 @@ export const MOVE_VFX_RECIPES: Record<string, MoveVfxRecipe> = {
   emb_14: r('beam', 'Ember', 'vfx_ember_blast', { scale: 1.2, primary: 0xffd24d, secondary: 0xfff5ba, selfEffect: 'heal', flashAlpha: 0.14 }),
   emb_15: r('nova', 'Ember', 'vfx_ember_blast', { scale: 1.5, shake: 0.014, zoomPunch: 0.048, flashAlpha: 0.28, hitStopMs: 88 }),
   emb_16: r('wings', 'Ember', 'vfx_ember_blast', { scale: 1.55, primary: 0xff7b29, secondary: 0xffe46b, selfEffect: 'heal', shake: 0.013, zoomPunch: 0.05, flashAlpha: 0.24, hitStopMs: 85 }),
+  emb_17: r('cross_slash', 'Ember', 'vfx_ember_slash', { scale: 1.05, primary: 0xff5a1f, count: 2, shake: 0.006 }),
+  emb_18: r('flame_cyclone', 'Ember', 'vfx_ember_slash', { scale: 1.0, count: 5, shake: 0.006 }),
+  emb_19: r('magma_eruption', 'Ember', 'vfx_ember_blast', { scale: 1.25, primary: 0xe63612, shake: 0.012, zoomPunch: 0.036, hitStopMs: 68 }),
+  emb_20: r('plasma_railgun', 'Ember', 'vfx_ember_blast', { scale: 1.22, primary: 0xff6b2b, secondary: 0xffe066, shake: 0.011, zoomPunch: 0.034, flashAlpha: 0.18, hitStopMs: 66 }),
+  emb_21: r('flame_cyclone', 'Ember', 'vfx_ember_blast', { scale: 1.3, count: 8, shake: 0.01, zoomPunch: 0.032, flashAlpha: 0.16, hitStopMs: 60 }),
+  emb_22: r('aura_overdrive', 'Ember', 'vfx_ember_slash', { scale: 1.15, selfEffect: 'speed', shake: 0.006, zoomPunch: 0.02 }),
+  emb_23: r('aura_overdrive', 'Ember', 'vfx_ember_blast', { scale: 1.3, primary: 0xffcf40, secondary: 0xff7a29, selfEffect: 'heal', shake: 0.008, zoomPunch: 0.03, flashAlpha: 0.2 }),
+  emb_24: r('magma_eruption', 'Ember', 'vfx_ember_blast', { scale: 1.55, count: 5, shake: 0.015, zoomPunch: 0.052, flashAlpha: 0.28, hitStopMs: 92 }),
+  emb_25: r('starfall_barrage', 'Ember', 'vfx_ember_blast', { scale: 1.5, primary: 0xff7b29, secondary: 0xffe866, count: 9, shake: 0.014, zoomPunch: 0.048, flashAlpha: 0.26, hitStopMs: 88 }),
+  emb_26: r('digivolve_burst', 'Ember', 'vfx_ember_blast', { scale: 1.62, primary: 0xff6b2b, secondary: 0xffe46b, selfEffect: 'heal', shake: 0.016, zoomPunch: 0.056, flashAlpha: 0.32, hitStopMs: 96 }),
 
-  // ===== TIDE (16) =====
+  // ===== TIDE (26) =====
   tid_01: r('dart_volley', 'Tide', 'vfx_tide_splash', { scale: 0.9, count: 3, shake: 0.003, hitStopMs: 34 }),
   tid_02: r('crescent_wave', 'Tide', 'vfx_tide_splash', { scale: 0.95, selfEffect: 'heal', shake: 0.004 }),
   tid_03: r('rain', 'Tide', 'vfx_tide_splash', { scale: 0.95, count: 6, shake: 0.004 }),
@@ -141,8 +174,18 @@ export const MOVE_VFX_RECIPES: Record<string, MoveVfxRecipe> = {
   tid_14: r('ice_shards', 'Tide', 'vfx_tide_wave', { scale: 1.25, primary: 0x99f2ff, secondary: 0xe6fbff, count: 5, shake: 0.008, zoomPunch: 0.03, flashAlpha: 0.16, hitStopMs: 64 }),
   tid_15: r('vortex', 'Tide', 'vfx_tide_wave', { scale: 1.45, count: 8, shake: 0.012, zoomPunch: 0.044, flashAlpha: 0.2, hitStopMs: 82 }),
   tid_16: r('wave_crest', 'Tide', 'vfx_tide_wave', { scale: 1.6, shake: 0.015, zoomPunch: 0.052, flashAlpha: 0.26, hitStopMs: 90 }),
+  tid_17: r('crystal_prism', 'Tide', 'vfx_tide_splash', { scale: 0.98, count: 4, shake: 0.005 }),
+  tid_18: r('crystal_prism', 'Tide', 'vfx_tide_splash', { scale: 1.06, primary: 0x26d0ce, secondary: 0xff9ec2, count: 5, shake: 0.006 }),
+  tid_19: r('abyssal_maelstrom', 'Tide', 'vfx_tide_wave', { scale: 1.24, count: 8, shake: 0.01, zoomPunch: 0.034, hitStopMs: 64 }),
+  tid_20: r('pillar', 'Tide', 'vfx_tide_wave', { scale: 1.35, primary: 0x2196f3, secondary: 0xb3f5ff, count: 3, shake: 0.011, zoomPunch: 0.036, flashAlpha: 0.16, hitStopMs: 68 }),
+  tid_21: r('crystal_prism', 'Tide', 'vfx_tide_wave', { scale: 1.25, primary: 0x99f6ff, secondary: 0xffffff, selfEffect: 'shield', count: 6, shake: 0.008, flashAlpha: 0.18 }),
+  tid_22: r('emerald_bloom', 'Tide', 'vfx_buff_aura', { scale: 1.2, primary: 0x4ce8d6, secondary: 0xa6f7ff, selfEffect: 'heal', shake: 0.003, hitStopMs: 0 }),
+  tid_23: r('abyssal_maelstrom', 'Tide', 'vfx_tide_wave', { scale: 1.36, count: 10, shake: 0.011, zoomPunch: 0.038, flashAlpha: 0.2, hitStopMs: 70 }),
+  tid_24: r('tidal_dragon', 'Tide', 'vfx_tide_wave', { scale: 1.55, primary: 0x1ea7ff, secondary: 0x8ef5ff, shake: 0.014, zoomPunch: 0.05, flashAlpha: 0.26, hitStopMs: 88 }),
+  tid_25: r('abyssal_maelstrom', 'Tide', 'vfx_tide_wave', { scale: 1.58, primary: 0x1565c0, secondary: 0x6ce8ff, count: 12, shake: 0.015, zoomPunch: 0.052, flashAlpha: 0.28, hitStopMs: 92 }),
+  tid_26: r('crystal_prism', 'Tide', 'vfx_tide_wave', { scale: 1.6, primary: 0xa6f7ff, secondary: 0x5ccdff, count: 9, shake: 0.015, zoomPunch: 0.054, flashAlpha: 0.3, hitStopMs: 94 }),
 
-  // ===== VOLT (16) =====
+  // ===== VOLT (26) =====
   vlt_01: r('lance', 'Volt', 'vfx_volt_zap', { scale: 0.95, shake: 0.004, hitStopMs: 36 }),
   vlt_02: r('pop_burst', 'Volt', 'vfx_volt_zap', { scale: 0.95, count: 2, shake: 0.005 }),
   vlt_03: r('zigzag_bolt', 'Volt', 'vfx_volt_zap', { scale: 1.0, shake: 0.005, hitStopMs: 40 }),
@@ -159,8 +202,18 @@ export const MOVE_VFX_RECIPES: Record<string, MoveVfxRecipe> = {
   vlt_14: r('sky_thunder', 'Volt', 'vfx_volt_thunder', { scale: 1.25, primary: 0x7ef7ff, secondary: 0xfff599, selfEffect: 'speed', flashAlpha: 0.18 }),
   vlt_15: r('sky_thunder', 'Volt', 'vfx_volt_thunder', { scale: 1.55, count: 3, shake: 0.015, zoomPunch: 0.05, flashAlpha: 0.3, hitStopMs: 88 }),
   vlt_16: r('glyph_storm', 'Volt', 'vfx_volt_thunder', { scale: 1.5, primary: 0xffe042, secondary: 0x7ef7ff, accent: 0xff8fe6, count: 6, shake: 0.013, zoomPunch: 0.048, flashAlpha: 0.24, hitStopMs: 85 }),
+  vlt_17: r('zigzag_bolt', 'Volt', 'vfx_volt_zap', { scale: 1.05, count: 2, shake: 0.005 }),
+  vlt_18: r('sonic_rings', 'Volt', 'vfx_volt_zap', { scale: 1.08, count: 4, shake: 0.006 }),
+  vlt_19: r('cross_slash', 'Volt', 'vfx_volt_thunder', { scale: 1.28, primary: 0x70f3ff, secondary: 0xffe042, count: 3, shake: 0.01, zoomPunch: 0.034, flashAlpha: 0.16 }),
+  vlt_20: r('sonic_rings', 'Volt', 'vfx_volt_thunder', { scale: 1.32, count: 6, shake: 0.011, zoomPunch: 0.036, flashAlpha: 0.16, hitStopMs: 64 }),
+  vlt_21: r('chain_arc', 'Volt', 'vfx_volt_zap', { scale: 1.25, primary: 0x70f3ff, count: 5, selfEffect: 'speed', shake: 0.008 }),
+  vlt_22: r('aura_overdrive', 'Volt', 'vfx_buff_aura', { scale: 1.3, primary: 0xffe042, secondary: 0x70f3ff, selfEffect: 'speed', shake: 0.005, zoomPunch: 0.024, hitStopMs: 0 }),
+  vlt_23: r('plasma_railgun', 'Volt', 'vfx_volt_thunder', { scale: 1.4, primary: 0x6beeff, secondary: 0xffe45e, shake: 0.013, zoomPunch: 0.044, flashAlpha: 0.26, hitStopMs: 76 }),
+  vlt_24: r('sky_thunder', 'Volt', 'vfx_volt_thunder', { scale: 1.56, primary: 0x70f3ff, secondary: 0xffe042, count: 4, shake: 0.015, zoomPunch: 0.052, flashAlpha: 0.3, hitStopMs: 90 }),
+  vlt_25: r('starfall_barrage', 'Volt', 'vfx_volt_thunder', { scale: 1.52, primary: 0xffe042, secondary: 0x7ef7ff, count: 9, shake: 0.014, zoomPunch: 0.048, flashAlpha: 0.26, hitStopMs: 88 }),
+  vlt_26: r('plasma_railgun', 'Volt', 'vfx_volt_thunder', { scale: 1.65, primary: 0xffe042, secondary: 0x70f3ff, shake: 0.016, zoomPunch: 0.058, flashAlpha: 0.34, hitStopMs: 96 }),
 
-  // ===== TERRA (16) =====
+  // ===== TERRA (26) =====
   ter_01: r('rain', 'Terra', 'vfx_terra_strike', { scale: 0.9, count: 5, shake: 0.004, hitStopMs: 38 }),
   ter_02: r('shock_rings', 'Terra', 'vfx_terra_strike', { scale: 1.0, count: 2, shake: 0.006 }),
   ter_03: r('dart_volley', 'Terra', 'vfx_terra_strike', { scale: 1.0, count: 3, primary: 0xc79b52, shake: 0.005 }),
@@ -177,8 +230,18 @@ export const MOVE_VFX_RECIPES: Record<string, MoveVfxRecipe> = {
   ter_14: r('hex_shield', 'Terra', 'vfx_buff_aura', { scale: 1.35, primary: 0x5ce67a, secondary: 0xffe078, shake: 0.003, zoomPunch: 0.02, hitStopMs: 0, selfEffect: 'heal' }),
   ter_15: r('pillar', 'Terra', 'vfx_terra_quake', { scale: 1.55, primary: 0x8799ad, secondary: 0x73f08a, shake: 0.015, zoomPunch: 0.05, flashAlpha: 0.22, hitStopMs: 88 }),
   ter_16: r('quake_fissure', 'Terra', 'vfx_terra_quake', { scale: 1.6, primary: 0x5be37a, secondary: 0xffe066, selfEffect: 'shield', shake: 0.015, zoomPunch: 0.052, flashAlpha: 0.24, hitStopMs: 92 }),
+  ter_17: r('dart_volley', 'Terra', 'vfx_terra_strike', { scale: 1.05, primary: 0xb88b4a, count: 4, shake: 0.005 }),
+  ter_18: r('vines', 'Terra', 'vfx_terra_strike', { scale: 1.08, primary: 0x4cd964, count: 4, shake: 0.006 }),
+  ter_19: r('tectonic_shatter', 'Terra', 'vfx_terra_quake', { scale: 1.25, primary: 0x997343, secondary: 0x6fd457, selfEffect: 'shield', shake: 0.011, zoomPunch: 0.036, hitStopMs: 66 }),
+  ter_20: r('crystal_prism', 'Terra', 'vfx_terra_quake', { scale: 1.3, primary: 0x6ce892, secondary: 0xffe078, count: 6, shake: 0.011, zoomPunch: 0.036, flashAlpha: 0.16, hitStopMs: 66 }),
+  ter_21: r('emerald_bloom', 'Terra', 'vfx_buff_aura', { scale: 1.3, primary: 0x5ce67a, secondary: 0xfff099, selfEffect: 'heal', shake: 0.004, zoomPunch: 0.022, hitStopMs: 0 }),
+  ter_22: r('tectonic_shatter', 'Terra', 'vfx_terra_quake', { scale: 1.36, selfEffect: 'shield', shake: 0.013, zoomPunch: 0.04, flashAlpha: 0.16, hitStopMs: 72 }),
+  ter_23: r('crystal_prism', 'Terra', 'vfx_buff_aura', { scale: 1.3, primary: 0x82e68c, secondary: 0xffe066, selfEffect: 'shield', count: 6, shake: 0.008 }),
+  ter_24: r('tectonic_shatter', 'Terra', 'vfx_terra_quake', { scale: 1.58, count: 7, shake: 0.016, zoomPunch: 0.054, flashAlpha: 0.24, hitStopMs: 92 }),
+  ter_25: r('emerald_bloom', 'Terra', 'vfx_terra_quake', { scale: 1.55, primary: 0x4ce87a, secondary: 0xffe46b, selfEffect: 'heal', shake: 0.014, zoomPunch: 0.05, flashAlpha: 0.24, hitStopMs: 88 }),
+  ter_26: r('digivolve_burst', 'Terra', 'vfx_terra_quake', { scale: 1.62, primary: 0x5be37a, secondary: 0xffe066, selfEffect: 'shield', shake: 0.016, zoomPunch: 0.056, flashAlpha: 0.28, hitStopMs: 94 }),
 
-  // ===== GLOOM (16) =====
+  // ===== GLOOM (26) =====
   glm_01: r('slash', 'Gloom', 'vfx_gloom_slash', { scale: 0.95, shake: 0.004, hitStopMs: 36 }),
   glm_02: r('shock_rings', 'Gloom', 'vfx_gloom_slash', { scale: 1.0, count: 2, shake: 0.004 }),
   glm_03: r('dart_volley', 'Gloom', 'vfx_gloom_slash', { scale: 1.0, count: 3, shake: 0.004 }),
@@ -195,8 +258,18 @@ export const MOVE_VFX_RECIPES: Record<string, MoveVfxRecipe> = {
   glm_14: r('wings', 'Gloom', 'vfx_gloom_slash', { scale: 1.15, selfEffect: 'speed', shake: 0.006 }),
   glm_15: r('vortex', 'Gloom', 'vfx_gloom_void', { scale: 1.5, primary: 0xe6be5c, secondary: 0x9f7aea, count: 7, shake: 0.013, zoomPunch: 0.046, flashAlpha: 0.22, hitStopMs: 84 }),
   glm_16: r('nova', 'Gloom', 'vfx_gloom_void', { scale: 1.6, primary: 0x4b21a8, secondary: 0xd6b8ff, accent: 0x7ef7ff, shake: 0.015, zoomPunch: 0.054, flashAlpha: 0.28, hitStopMs: 92 }),
+  glm_17: r('dart_volley', 'Gloom', 'vfx_gloom_slash', { scale: 1.05, primary: 0xb58cff, count: 4, shake: 0.005 }),
+  glm_18: r('spectral_eye', 'Gloom', 'vfx_gloom_slash', { scale: 1.12, primary: 0x9f7aea, secondary: 0x3b1c7a, shake: 0.006 }),
+  glm_19: r('cross_slash', 'Gloom', 'vfx_gloom_void', { scale: 1.3, primary: 0x7b4be0, secondary: 0xe0c8ff, count: 3, shake: 0.01, zoomPunch: 0.034, flashAlpha: 0.16, hitStopMs: 64 }),
+  glm_20: r('crescent_wave', 'Gloom', 'vfx_gloom_void', { scale: 1.32, primary: 0xb58cff, selfEffect: 'heal', shake: 0.01, zoomPunch: 0.034, hitStopMs: 64 }),
+  glm_21: r('spectral_chains', 'Gloom', 'vfx_gloom_void', { scale: 1.3, count: 5, shake: 0.009, zoomPunch: 0.032, flashAlpha: 0.14, hitStopMs: 62 }),
+  glm_22: r('aura_overdrive', 'Gloom', 'vfx_gloom_slash', { scale: 1.2, primary: 0xb58cff, secondary: 0x7ef7ff, selfEffect: 'speed', shake: 0.005 }),
+  glm_23: r('chrono_shatter', 'Gloom', 'vfx_gloom_void', { scale: 1.35, primary: 0xffe066, secondary: 0x9f7aea, shake: 0.011, zoomPunch: 0.038, flashAlpha: 0.22, hitStopMs: 74 }),
+  glm_24: r('void_singularity', 'Gloom', 'vfx_gloom_void', { scale: 1.58, primary: 0x2e1065, secondary: 0xc084fc, accent: 0x7ef7ff, shake: 0.016, zoomPunch: 0.056, flashAlpha: 0.3, hitStopMs: 94 }),
+  glm_25: r('spectral_chains', 'Gloom', 'vfx_gloom_void', { scale: 1.52, primary: 0x6d28d9, secondary: 0xe9d5ff, selfEffect: 'heal', count: 7, shake: 0.014, zoomPunch: 0.048, flashAlpha: 0.24, hitStopMs: 88 }),
+  glm_26: r('chrono_shatter', 'Gloom', 'vfx_gloom_void', { scale: 1.62, primary: 0xffd754, secondary: 0xc49cff, shake: 0.016, zoomPunch: 0.056, flashAlpha: 0.32, hitStopMs: 96 }),
 
-  // ===== UNIVERSAL (10) =====
+  // ===== UNIVERSAL (20) =====
   uni_01: r('pop_burst', 'Universal', 'vfx_terra_strike', { scale: 0.9, count: 2, shake: 0.004, hitStopMs: 34 }),
   uni_02: r('dart_volley', 'Universal', 'vfx_volt_zap', { scale: 1.0, count: 4, shake: 0.005 }),
   uni_03: r('buff_aura', 'Universal', 'vfx_buff_aura', { scale: 1.15, primary: 0xffffff, secondary: 0x7ef7ff, shake: 0.002, hitStopMs: 0, selfEffect: 'heal' }),
@@ -207,6 +280,16 @@ export const MOVE_VFX_RECIPES: Record<string, MoveVfxRecipe> = {
   uni_08: r('glyph_storm', 'Universal', 'vfx_synergy_beam', { scale: 1.3, count: 6, shake: 0.01, zoomPunch: 0.036, flashAlpha: 0.16 }),
   uni_09: r('glyph_storm', 'Universal', 'vfx_synergy_beam', { scale: 1.48, count: 9, shake: 0.013, zoomPunch: 0.046, flashAlpha: 0.22, hitStopMs: 84 }),
   uni_10: r('beam', 'Universal', 'vfx_synergy_beam', { scale: 1.6, primary: 0xffd754, secondary: 0x7ef7ff, accent: 0xffffff, shake: 0.016, zoomPunch: 0.056, flashAlpha: 0.3, hitStopMs: 94 }),
+  uni_11: r('sonic_rings', 'Universal', 'vfx_volt_zap', { scale: 0.96, primary: 0xffd754, secondary: 0x7ef7ff, count: 3, shake: 0.005 }),
+  uni_12: r('sonic_rings', 'Universal', 'vfx_volt_zap', { scale: 1.08, primary: 0x7ef7ff, secondary: 0xfff5c2, count: 4, shake: 0.006 }),
+  uni_13: r('starfall_barrage', 'Universal', 'vfx_synergy_beam', { scale: 1.25, primary: 0xffd754, secondary: 0x7ef7ff, count: 6, shake: 0.01, zoomPunch: 0.032, hitStopMs: 62 }),
+  uni_14: r('crystal_prism', 'Universal', 'vfx_synergy_beam', { scale: 1.3, primary: 0x7ef7ff, secondary: 0xff9ef0, count: 6, shake: 0.01, zoomPunch: 0.036, flashAlpha: 0.16, hitStopMs: 66 }),
+  uni_15: r('aura_overdrive', 'Universal', 'vfx_buff_aura', { scale: 1.28, primary: 0x7ef7ff, secondary: 0xffd754, selfEffect: 'heal', shake: 0.004, zoomPunch: 0.024, hitStopMs: 0 }),
+  uni_16: r('digivolve_burst', 'Universal', 'vfx_synergy_beam', { scale: 1.22, primary: 0x5ce8ff, secondary: 0xffe066, selfEffect: 'shield', shake: 0.009, zoomPunch: 0.032, flashAlpha: 0.18 }),
+  uni_17: r('prism_refraction', 'Universal', 'vfx_synergy_beam', { scale: 1.32, selfEffect: 'shield', shake: 0.01, zoomPunch: 0.034, flashAlpha: 0.18 }),
+  uni_18: r('starfall_barrage', 'Universal', 'vfx_synergy_beam', { scale: 1.56, primary: 0xffd754, secondary: 0xc084fc, count: 10, shake: 0.015, zoomPunch: 0.052, flashAlpha: 0.28, hitStopMs: 90 }),
+  uni_19: r('prism_refraction', 'Universal', 'vfx_synergy_beam', { scale: 1.6, shake: 0.016, zoomPunch: 0.054, flashAlpha: 0.3, hitStopMs: 92 }),
+  uni_20: r('digivolve_burst', 'Universal', 'vfx_synergy_beam', { scale: 1.68, primary: 0xffd754, secondary: 0x7ef7ff, accent: 0xffffff, selfEffect: 'heal', shake: 0.017, zoomPunch: 0.06, flashAlpha: 0.34, hitStopMs: 98 }),
 
   // ===== PARRY STANCES (10) =====
   pry_01: r('parry_aegis', 'Neutral', 'vfx_parry_deflect', { scale: 1.0, shake: 0.005, zoomPunch: 0.022, hitStopMs: 55 }),
@@ -466,6 +549,55 @@ export class BattleVfxDirector {
         break;
       case 'parry_aegis':
         this.playParryDeflectVfx(ctx.fromX + 42, ctx.fromY, recipe.primary);
+        break;
+      // 16 Brand-New Pokémon/Digimon Signature Screen VFX Choreographies
+      case 'flame_cyclone':
+        this.fxFlameCyclone(ctx.toX, ctx.toY, recipe, s, recipe.count ?? 7);
+        break;
+      case 'magma_eruption':
+        this.fxMagmaEruption(ctx.toX, ctx.toY, recipe, s, recipe.count ?? 4);
+        break;
+      case 'tidal_dragon':
+        this.fxTidalDragon(ctx.fromX, ctx.fromY, ctx.toX, ctx.toY, recipe, s);
+        break;
+      case 'abyssal_maelstrom':
+        this.fxAbyssalMaelstrom(ctx.toX, ctx.toY, recipe, s, recipe.count ?? 10);
+        break;
+      case 'plasma_railgun':
+        this.fxPlasmaRailgun(ctx.fromX, ctx.fromY, ctx.toX, ctx.toY, recipe, s);
+        break;
+      case 'prism_refraction':
+        this.fxPrismRefraction(ctx.fromX, ctx.fromY, ctx.toX, ctx.toY, recipe, s);
+        break;
+      case 'starfall_barrage':
+        this.fxStarfallBarrage(ctx.toX, ctx.toY, recipe, s, recipe.count ?? 9);
+        break;
+      case 'tectonic_shatter':
+        this.fxTectonicShatter(ctx.toX, ctx.toY, recipe, s, recipe.count ?? 6);
+        break;
+      case 'emerald_bloom':
+        this.fxEmeraldBloom(ctx.fromX, ctx.fromY, ctx.toX, ctx.toY, recipe, s);
+        break;
+      case 'void_singularity':
+        this.fxVoidSingularity(ctx.toX, ctx.toY, recipe, s);
+        break;
+      case 'spectral_chains':
+        this.fxSpectralChains(ctx.toX, ctx.toY, recipe, s, recipe.count ?? 5);
+        break;
+      case 'chrono_shatter':
+        this.fxChronoShatter(ctx.toX, ctx.toY, recipe, s);
+        break;
+      case 'sonic_rings':
+        this.fxSonicRings(ctx.fromX, ctx.fromY, ctx.toX, ctx.toY, recipe, s, recipe.count ?? 5);
+        break;
+      case 'crystal_prism':
+        this.fxCrystalPrism(ctx.toX, ctx.toY, recipe, s, recipe.count ?? 6);
+        break;
+      case 'digivolve_burst':
+        this.fxDigivolveBurst(ctx.fromX, ctx.fromY, ctx.toX, ctx.toY, recipe, s);
+        break;
+      case 'aura_overdrive':
+        this.fxAuraOverdrive(ctx.fromX, ctx.fromY, ctx.toX, ctx.toY, recipe, s);
         break;
     }
 
@@ -846,6 +978,264 @@ export class BattleVfxDirector {
 
     this.triggerCameraPunch(0.015, 0.055, 290);
     this.triggerScreenFlash(0xfff5c0, 0.28, 210);
+  }
+
+  /**
+   * Pokémon/Digimon-style Innate Ability Activation Cut-In:
+   * Sweeps an energetic elemental badge banner across the upper-left stage,
+   * pulses a themed particle aura around the monster, and triggers micro camera juice.
+   */
+  public playAbilityActivationVfx(
+    x: number,
+    y: number,
+    abilityName: string,
+    element: ElementType,
+    accentHex = '#ffd754',
+    pattern = 'aura_overdrive'
+  ): void {
+    const [primary, secondary, accent] = PALETTES[element] ?? PALETTES.Wild;
+    const hexNum = /^#[0-9a-fA-F]{6}$/.test(accentHex)
+      ? Number.parseInt(accentHex.slice(1), 16)
+      : primary;
+    const recipe = r((pattern as VfxPatternId) || 'aura_overdrive', element, 'vfx_buff_aura', {
+      primary: hexNum,
+      secondary,
+      accent,
+      scale: 0.95,
+    });
+
+    // Radiant burst ring + sparks at the monster
+    this.playSelfAura(x, y, recipe, 'aura');
+    for (let i = 0; i < 8; i++) {
+      const ang = (Math.PI * 2 * i) / 8;
+      const spark = this.scene.add
+        .star(x, y, 4, 3, 9, i % 2 === 0 ? hexNum : 0xffffff, 0.95)
+        .setDepth(326);
+      this.scene.tweens.add({
+        targets: spark,
+        x: x + Math.cos(ang) * 76,
+        y: y + Math.sin(ang) * 58,
+        angle: 160,
+        scale: 0.15,
+        alpha: 0,
+        duration: 360,
+        ease: 'Cubic.easeOut',
+        onComplete: () => spark.destroy(),
+      });
+    }
+
+    // Floating Pokémon-style Ability Banner directly above the caster (clear of cards & HUD)
+    const bannerY = Math.max(150, y - 154);
+    const label = `✦ ABILITY · ${abilityName.toUpperCase()}`;
+    const text = this.scene.add
+      .text(0, 0, label, {
+        fontFamily: 'Consolas, "Trebuchet MS", monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fff8de',
+        stroke: '#0d131c',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5);
+    const bw = Math.max(190, text.width + 30);
+    const bg = this.scene.add
+      .rectangle(0, 0, bw, 30, 0x131d2b, 0.92)
+      .setStrokeStyle(2.5, hexNum, 0.98);
+    const accentBar = this.scene.add
+      .rectangle(-bw / 2 + 5, 0, 6, 22, hexNum, 1);
+    const banner = this.scene.add
+      .container(x - 40, bannerY, [bg, accentBar, text])
+      .setDepth(345)
+      .setAlpha(0)
+      .setScale(0.88);
+
+    this.scene.tweens.add({
+      targets: banner,
+      x: x + 6,
+      alpha: 1,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 180,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.scene.tweens.add({
+          targets: banner,
+          y: bannerY - 18,
+          alpha: 0,
+          duration: 360,
+          delay: 780,
+          ease: 'Quad.easeIn',
+          onComplete: () => banner.destroy(),
+        });
+      },
+    });
+
+    this.triggerCameraPunch(0.004, 0.014, 140);
+    this.triggerScreenFlash(hexNum, 0.1, 110);
+  }
+
+  /**
+   * Digimon/Pokémon-style Signature Skill Cut-In & Screen Spectacle:
+   * Launches diagonal kinetic speed-lines, sweeps the skill's callout ribbon across
+   * mid-screen, fires the skill's dedicated screen VFX pattern, and punches the camera!
+   */
+  public playSignatureSkillCalloutVfx(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    skill: MonsterSignatureSkillDef,
+    isCrit = false
+  ): void {
+    const cam = this.scene.cameras.main;
+    const [primary, secondary, accent] = PALETTES[skill.element] ?? PALETTES.Wild;
+    const hexNum = /^#[0-9a-fA-F]{6}$/.test(skill.accentHex)
+      ? Number.parseInt(skill.accentHex.slice(1), 16)
+      : primary;
+
+    // 1. Kinetic anime speed-lines streak across the arena
+    for (let i = 0; i < 8; i++) {
+      const ly = 140 + i * 56 + randInt(-14, 14);
+      const line = this.scene.add
+        .rectangle(-120, ly, randInt(160, 320), i % 2 === 0 ? 4 : 2.5, i % 2 === 0 ? hexNum : 0xffffff, 0.72)
+        .setDepth(340)
+        .setScrollFactor(0);
+      this.scene.tweens.add({
+        targets: line,
+        x: (cam?.width || 1280) + 180,
+        alpha: 0,
+        duration: 280 + i * 22,
+        ease: 'Expo.easeOut',
+        onComplete: () => line.destroy(),
+      });
+    }
+
+    // 2. Dramatic Signature Skill Callout Slash Banner across mid-upper screen
+    const cx = (cam?.width || 1280) * 0.5;
+    const cy = 196;
+    const title = this.scene.add
+      .text(0, -5, skill.vfxCallout || `✦ ${skill.name.toUpperCase()}!`, {
+        fontFamily: 'Consolas, "Trebuchet MS", monospace',
+        fontSize: '22px',
+        fontStyle: 'bold',
+        color: '#fff9e6',
+        stroke: '#0b1018',
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5);
+    const sub = this.scene.add
+      .text(0, 15, skill.tagline.toUpperCase(), {
+        fontFamily: 'Consolas, monospace',
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#ffe89c',
+      })
+      .setOrigin(0.5);
+    const stripW = Math.max(360, title.width + 90);
+    const bgStrip = this.scene.add
+      .rectangle(0, 2, stripW, 50, 0x101724, 0.9)
+      .setStrokeStyle(3, hexNum, 0.98);
+    const glowEdgeTop = this.scene.add.rectangle(0, -23, stripW + 36, 3, 0xffffff, 0.92);
+    const glowEdgeBot = this.scene.add.rectangle(0, 27, stripW + 36, 3, hexNum, 0.95);
+
+    const ribbon = this.scene.add
+      .container(cx - 260, cy, [bgStrip, glowEdgeTop, glowEdgeBot, title, sub])
+      .setDepth(350)
+      .setScrollFactor(0)
+      .setAlpha(0)
+      .setScale(0.92);
+
+    this.scene.tweens.add({
+      targets: ribbon,
+      x: cx,
+      alpha: 1,
+      scaleX: 1.03,
+      scaleY: 1.03,
+      duration: 165,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.scene.tweens.add({
+          targets: ribbon,
+          x: cx + 120,
+          alpha: 0,
+          duration: 280,
+          delay: 640,
+          ease: 'Cubic.easeIn',
+          onComplete: () => ribbon.destroy(),
+        });
+      },
+    });
+
+    // 3. Fire the Signature Skill's dedicated screen VFX choreography!
+    const recipe = r((skill.vfxPattern as VfxPatternId) || 'digivolve_burst', skill.element, 'vfx_synergy_beam', {
+      primary: hexNum,
+      secondary,
+      accent,
+      scale: isCrit ? 1.55 : 1.38,
+      shake: isCrit ? 0.015 : 0.012,
+      zoomPunch: isCrit ? 0.052 : 0.04,
+      flashAlpha: 0.24,
+      hitStopMs: 80,
+    });
+    const fakeMove: MoveDefinition = {
+      id: skill.moveId,
+      word: skill.name,
+      element: skill.element,
+      slot: 'Finisher',
+      tier: 'T6',
+      power: 90,
+      flowGain: 0,
+      status: 'None',
+      flags: ['signature'],
+      description: skill.description,
+      aetherGen: 0,
+      aetherCost: 0,
+      poiseDamage: 2,
+    };
+    // Dispatch pattern directly without re-reading MOVE_VFX_RECIPES so signature pattern always shines
+    this.dispatchPattern(recipe.pattern, fromX, fromY, toX, toY, recipe, recipe.scale);
+    this.triggerCameraPunch(recipe.shake, recipe.zoomPunch, 240);
+    this.triggerScreenFlash(hexNum, recipe.flashAlpha, 180);
+    void fakeMove;
+  }
+
+  private dispatchPattern(
+    pattern: VfxPatternId,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    recipe: MoveVfxRecipe,
+    s: number
+  ): void {
+    switch (pattern) {
+      case 'flame_cyclone': this.fxFlameCyclone(toX, toY, recipe, s, 8); break;
+      case 'magma_eruption': this.fxMagmaEruption(toX, toY, recipe, s, 5); break;
+      case 'tidal_dragon': this.fxTidalDragon(fromX, fromY, toX, toY, recipe, s); break;
+      case 'abyssal_maelstrom': this.fxAbyssalMaelstrom(toX, toY, recipe, s, 10); break;
+      case 'plasma_railgun': this.fxPlasmaRailgun(fromX, fromY, toX, toY, recipe, s); break;
+      case 'prism_refraction': this.fxPrismRefraction(fromX, fromY, toX, toY, recipe, s); break;
+      case 'starfall_barrage': this.fxStarfallBarrage(toX, toY, recipe, s, 9); break;
+      case 'tectonic_shatter': this.fxTectonicShatter(toX, toY, recipe, s, 6); break;
+      case 'emerald_bloom': this.fxEmeraldBloom(fromX, fromY, toX, toY, recipe, s); break;
+      case 'void_singularity': this.fxVoidSingularity(toX, toY, recipe, s); break;
+      case 'spectral_chains': this.fxSpectralChains(toX, toY, recipe, s, 6); break;
+      case 'chrono_shatter': this.fxChronoShatter(toX, toY, recipe, s); break;
+      case 'sonic_rings': this.fxSonicRings(fromX, fromY, toX, toY, recipe, s, 5); break;
+      case 'crystal_prism': this.fxCrystalPrism(toX, toY, recipe, s, 7); break;
+      case 'digivolve_burst': this.fxDigivolveBurst(fromX, fromY, toX, toY, recipe, s); break;
+      case 'aura_overdrive': this.fxAuraOverdrive(fromX, fromY, toX, toY, recipe, s); break;
+      case 'sky_thunder': this.fxSkyThunder(toX, toY, recipe, s, 3); break;
+      case 'eclipse': this.fxEclipse(toX, toY, recipe, s); break;
+      case 'wings': this.fxWings(fromX, fromY, toX, toY, recipe, s); break;
+      case 'wave_crest': this.fxWaveCrest(fromX, fromY, toX, toY, recipe, s); break;
+      case 'ice_shards': this.fxIceShards(fromX, fromY, toX, toY, recipe, s, 6); break;
+      case 'quake_fissure': this.fxQuakeFissure(fromX, fromY, toX, toY, recipe, s); break;
+      case 'soul_drain': this.fxSoulDrain(fromX, fromY, toX, toY, recipe, s, 7); break;
+      case 'chain_arc': this.fxChainArc(toX, toY, recipe, s, 4); break;
+      case 'glyph_storm': this.fxGlyphStorm(toX, toY, recipe, s, 7); break;
+      default: this.fxNova(toX, toY, recipe, s); break;
+    }
   }
 
   // ==================== INDIVIDUAL PATTERN CHOREOGRAPHIES ====================
@@ -1797,6 +2187,509 @@ export class BattleVfxDirector {
       });
     }
     this.scene.time.delayedCall(150, () => this.fxShockRings(x, y, recipe, s, 2));
+  }
+
+  // ==================== 16 NEW POKÉMON / DIGIMON SIGNATURE VFX ====================
+
+  private fxFlameCyclone(x: number, y: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const hFrac = i / Math.max(1, count - 1);
+      const ringW = (34 + hFrac * 78) * s;
+      const ring = this.scene.add
+        .ellipse(x, y + 48 - hFrac * 140 * s, ringW, ringW * 0.28, recipe.primary, 0.28)
+        .setStrokeStyle(4.5, i % 2 === 0 ? recipe.accent : recipe.secondary, 0.95)
+        .setDepth(317);
+      this.scene.tweens.add({
+        targets: ring,
+        y: ring.y - 46 * s,
+        scaleX: 1.55,
+        angle: i % 2 === 0 ? 18 : -18,
+        alpha: 0,
+        duration: 360,
+        delay: i * 32,
+        ease: 'Cubic.easeOut',
+        onComplete: () => ring.destroy(),
+      });
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = (Math.PI * 2 * i) / 12;
+      const ember = this.scene.add
+        .star(x, y, 4, 3 * s, 9 * s, i % 2 === 0 ? recipe.accent : recipe.primary, 0.96)
+        .setDepth(319);
+      this.scene.tweens.add({
+        targets: ember,
+        x: x + Math.cos(a) * 95 * s,
+        y: y + Math.sin(a) * 65 * s - 55 * s,
+        angle: 220,
+        scale: 0.15,
+        alpha: 0,
+        duration: 390,
+        ease: 'Quad.easeOut',
+        onComplete: () => ember.destroy(),
+      });
+    }
+  }
+
+  private fxMagmaEruption(x: number, y: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    // Glowing lava crack at feet
+    const crack = this.scene.add
+      .ellipse(x, y + 44, 130 * s, 30 * s, 0x3b0e05, 0.9)
+      .setStrokeStyle(4, recipe.primary, 0.98)
+      .setDepth(314);
+    this.scene.tweens.add({
+      targets: crack,
+      scaleX: 1.35,
+      alpha: 0,
+      duration: 500,
+      ease: 'Quad.easeOut',
+      onComplete: () => crack.destroy(),
+    });
+    this.fxPillar(x, y, recipe, s * 1.05, Math.min(3, count));
+    // Flying molten rocks arcing out
+    for (let i = 0; i < 10; i++) {
+      const rock = this.scene.add
+        .circle(x + randInt(-28, 28), y + 28, (6 + (i % 3) * 3) * s, i % 2 === 0 ? recipe.primary : recipe.secondary, 0.96)
+        .setStrokeStyle(2, recipe.accent, 0.9)
+        .setDepth(320);
+      const tx = x + randInt(-125, 125) * s;
+      const ty = y - randInt(70, 160) * s;
+      this.scene.tweens.add({
+        targets: rock,
+        x: tx,
+        y: ty,
+        scale: 0.25,
+        alpha: 0,
+        duration: 420 + (i % 4) * 45,
+        ease: 'Cubic.easeOut',
+        onComplete: () => rock.destroy(),
+      });
+    }
+  }
+
+  private fxTidalDragon(fromX: number, fromY: number, toX: number, toY: number, recipe: MoveVfxRecipe, s: number): void {
+    const segs = 12;
+    for (let i = 0; i < segs; i++) {
+      const t = i / (segs - 1);
+      const bx = lerp(fromX, toX, t);
+      const by = lerp(fromY, toY, t) + Math.sin(t * Math.PI * 2.5) * 38 * s;
+      const rad = (24 - t * 8) * s;
+      const orb = this.scene.add
+        .circle(bx, by, Math.max(8, rad), i % 2 === 0 ? recipe.primary : recipe.secondary, 0.9)
+        .setStrokeStyle(3, recipe.accent, 0.95)
+        .setDepth(317 + (i === segs - 1 ? 2 : 0))
+        .setScale(0.2);
+      this.scene.tweens.add({
+        targets: orb,
+        scaleX: 1.3,
+        scaleY: 1.3,
+        alpha: 0,
+        duration: 300,
+        delay: i * 24,
+        ease: 'Cubic.easeOut',
+        onComplete: () => orb.destroy(),
+      });
+    }
+    this.scene.time.delayedCall(200, () => {
+      this.fxWaveCrest(fromX, fromY, toX, toY, recipe, s * 1.1);
+    });
+  }
+
+  private fxAbyssalMaelstrom(x: number, y: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    const swirl = this.scene.add.container(x, y + 10).setDepth(316);
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count;
+      const rDist = (32 + (i % 3) * 26) * s;
+      const droplet = this.scene.add
+        .ellipse(Math.cos(ang) * rDist, Math.sin(ang) * rDist * 0.56, 20 * s, 9 * s, i % 2 === 0 ? recipe.primary : recipe.secondary, 0.9)
+        .setRotation(ang + Math.PI / 2);
+      swirl.add(droplet);
+    }
+    this.scene.tweens.add({
+      targets: swirl,
+      angle: 420,
+      scaleX: 0.25,
+      scaleY: 0.25,
+      alpha: 0,
+      duration: 420,
+      ease: 'Cubic.easeInOut',
+      onComplete: () => swirl.destroy(),
+    });
+    this.fxShockRings(x, y + 10, recipe, s * 1.15, 3);
+  }
+
+  private fxPlasmaRailgun(fromX: number, fromY: number, toX: number, toY: number, recipe: MoveVfxRecipe, s: number): void {
+    // Charge ring at caster
+    const charge = this.scene.add
+      .circle(fromX, fromY, 44 * s, recipe.primary, 0.16)
+      .setStrokeStyle(4, recipe.accent, 0.98)
+      .setDepth(318);
+    this.scene.tweens.add({
+      targets: charge,
+      scaleX: 0.15,
+      scaleY: 0.15,
+      alpha: 0,
+      duration: 120,
+      ease: 'Quad.easeIn',
+      onComplete: () => charge.destroy(),
+    });
+    // Full-screen piercing railgun beam + crackling side arcs
+    this.fxBeam(fromX, fromY, toX + (toX > fromX ? 120 : -120), toY, recipe, s * 1.18);
+    this.fxZigzagBolt(fromX, fromY, toX, toY, recipe, s * 0.95, 2);
+    this.scene.time.delayedCall(120, () => this.fxNova(toX, toY, recipe, s * 0.9));
+  }
+
+  private fxPrismRefraction(fromX: number, fromY: number, toX: number, toY: number, recipe: MoveVfxRecipe, s: number): void {
+    const midX = (fromX + toX) * 0.5;
+    const midY = (fromY + toY) * 0.5 - 32;
+    const prism = this.scene.add
+      .polygon(midX, midY, [0, -28 * s, 24 * s, 18 * s, -24 * s, 18 * s], 0xffffff, 0.85)
+      .setStrokeStyle(3.5, 0x7ef7ff, 0.98)
+      .setDepth(320)
+      .setScale(0.2);
+    this.scene.tweens.add({
+      targets: prism,
+      scaleX: 1.25,
+      scaleY: 1.25,
+      angle: 60,
+      alpha: 0,
+      duration: 360,
+      ease: 'Cubic.easeOut',
+      onComplete: () => prism.destroy(),
+    });
+
+    const rainbow = [0xff6b4a, 0xffe04d, 0x62eb82, 0x4cc3ff, 0xb78cff];
+    rainbow.forEach((col, i) => {
+      const oy = (i - 2) * 18 * s;
+      const subRecipe = { ...recipe, primary: col, secondary: 0xffffff, accent: 0xffffff };
+      this.fxBeam(midX, midY, toX, toY + oy, subRecipe, s * 0.45);
+    });
+  }
+
+  private fxStarfallBarrage(x: number, y: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const tx = x + randInt(-82, 82) * s;
+      const ty = y + randInt(-36, 42) * s;
+      const sx = tx - 140 * s;
+      const sy = Math.max(16, ty - 220 * s);
+      const star = this.scene.add
+        .star(sx, sy, 5, 6 * s, 15 * s, i % 3 === 0 ? 0xffffff : i % 2 === 0 ? recipe.primary : recipe.secondary, 0.98)
+        .setDepth(320);
+      this.scene.tweens.add({
+        targets: star,
+        x: tx,
+        y: ty,
+        angle: 300,
+        duration: 210 + (i % 3) * 35,
+        delay: i * 32,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          star.destroy();
+          const pop = this.scene.add
+            .circle(tx, ty, 12 * s, recipe.accent, 0.75)
+            .setStrokeStyle(2.5, recipe.primary, 0.95)
+            .setDepth(319);
+          this.scene.tweens.add({
+            targets: pop,
+            scaleX: 2.3,
+            scaleY: 2.3,
+            alpha: 0,
+            duration: 180,
+            ease: 'Quad.easeOut',
+            onComplete: () => pop.destroy(),
+          });
+        },
+      });
+    }
+  }
+
+  private fxTectonicShatter(x: number, y: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    this.fxShockRings(x, y + 32, recipe, s * 1.15, 2);
+    for (let i = 0; i < count; i++) {
+      const ox = (i - (count - 1) / 2) * 30 * s;
+      const slab = this.scene.add
+        .polygon(x + ox, y + 42, [-14 * s, 0, -8 * s, -34 * s, 10 * s, -38 * s, 16 * s, 0], i % 2 === 0 ? recipe.secondary : recipe.primary, 0.96)
+        .setStrokeStyle(2.5, recipe.accent, 0.95)
+        .setDepth(318);
+      this.scene.tweens.add({
+        targets: slab,
+        y: y - randInt(28, 76) * s,
+        x: slab.x + randInt(-36, 36) * s,
+        angle: randInt(-65, 65),
+        alpha: 0,
+        duration: 420,
+        delay: i * 28,
+        ease: 'Cubic.easeOut',
+        onComplete: () => slab.destroy(),
+      });
+    }
+  }
+
+  private fxEmeraldBloom(fromX: number, fromY: number, toX: number, toY: number, recipe: MoveVfxRecipe, s: number): void {
+    const cx = recipe.selfEffect === 'heal' && Math.abs(toX - fromX) > 20 ? fromX : toX;
+    const cy = recipe.selfEffect === 'heal' && Math.abs(toX - fromX) > 20 ? fromY : toY;
+    for (let i = 0; i < 8; i++) {
+      const ang = (Math.PI * 2 * i) / 8;
+      const petal = this.scene.add
+        .ellipse(cx, cy, 40 * s, 16 * s, i % 2 === 0 ? recipe.primary : recipe.secondary, 0.88)
+        .setStrokeStyle(2, recipe.accent, 0.95)
+        .setRotation(ang)
+        .setDepth(318)
+        .setScale(0.2);
+      this.scene.tweens.add({
+        targets: petal,
+        x: cx + Math.cos(ang) * 56 * s,
+        y: cy + Math.sin(ang) * 44 * s,
+        scaleX: 1.35,
+        scaleY: 1.35,
+        alpha: 0,
+        duration: 420,
+        ease: 'Cubic.easeOut',
+        onComplete: () => petal.destroy(),
+      });
+    }
+    this.fxShockRings(toX, toY, recipe, s * 0.95, 2);
+  }
+
+  private fxVoidSingularity(x: number, y: number, recipe: MoveVfxRecipe, s: number): void {
+    const horizon = this.scene.add
+      .circle(x, y, 36 * s, 0x070312, 0.98)
+      .setStrokeStyle(5, recipe.secondary, 0.98)
+      .setDepth(321)
+      .setScale(0.15);
+    const halo = this.scene.add
+      .circle(x, y, 54 * s, recipe.primary, 0.42)
+      .setStrokeStyle(3, recipe.accent, 0.92)
+      .setDepth(320)
+      .setScale(1.8);
+    // Pull particles inward, then detonate!
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI * 2 * i) / 10;
+      const mote = this.scene.add
+        .star(x + Math.cos(a) * 115 * s, y + Math.sin(a) * 90 * s, 4, 3 * s, 9 * s, i % 2 === 0 ? recipe.secondary : recipe.accent, 0.95)
+        .setDepth(319);
+      this.scene.tweens.add({
+        targets: mote,
+        x,
+        y,
+        scale: 0.1,
+        alpha: 0,
+        duration: 240,
+        ease: 'Cubic.easeIn',
+        onComplete: () => mote.destroy(),
+      });
+    }
+    this.scene.tweens.add({
+      targets: horizon,
+      scaleX: 1.35,
+      scaleY: 1.35,
+      duration: 220,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.fxNova(x, y, recipe, s * 1.1);
+        this.scene.tweens.add({
+          targets: [horizon, halo],
+          scaleX: 0.05,
+          scaleY: 0.05,
+          alpha: 0,
+          duration: 190,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            horizon.destroy();
+            halo.destroy();
+          },
+        });
+      },
+    });
+    this.scene.tweens.add({
+      targets: halo,
+      scaleX: 0.95,
+      scaleY: 0.95,
+      duration: 220,
+      ease: 'Cubic.easeIn',
+    });
+  }
+
+  private fxSpectralChains(x: number, y: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const ang = -0.9 + (i / Math.max(1, count - 1)) * 1.8;
+      const chain = this.scene.add.graphics().setPosition(x, y).setRotation(ang).setDepth(319);
+      chain.lineStyle(4 * s, recipe.secondary, 0.95);
+      for (let link = -3; link <= 3; link++) {
+        chain.strokeRoundedRect(link * 20 * s - 8 * s, -5 * s, 18 * s, 10 * s, 4 * s);
+      }
+      chain.setScale(1.8, 1);
+      this.scene.tweens.add({
+        targets: chain,
+        scaleX: 0.95,
+        duration: 150,
+        delay: i * 35,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this.scene.tweens.add({
+            targets: chain,
+            alpha: 0,
+            scaleY: 0.2,
+            duration: 240,
+            delay: 90,
+            ease: 'Quad.easeIn',
+            onComplete: () => chain.destroy(),
+          });
+        },
+      });
+    }
+    this.fxShockRings(x, y, recipe, s * 0.9, 2);
+  }
+
+  private fxChronoShatter(x: number, y: number, recipe: MoveVfxRecipe, s: number): void {
+    const clock = this.scene.add.container(x, y).setDepth(320).setScale(0.25);
+    const dial = this.scene.add
+      .circle(0, 0, 62 * s, 0x160f2b, 0.55)
+      .setStrokeStyle(4.5, recipe.primary, 0.98);
+    const inner = this.scene.add
+      .circle(0, 0, 44 * s, 0x000000, 0)
+      .setStrokeStyle(2, recipe.secondary, 0.85);
+    const hand1 = this.scene.add.rectangle(0, -18 * s, 4 * s, 38 * s, 0xffffff, 0.98).setOrigin(0.5, 1);
+    const hand2 = this.scene.add.rectangle(14 * s, 0, 30 * s, 3.5 * s, recipe.primary, 0.98).setOrigin(0, 0.5);
+    clock.add([dial, inner, hand1, hand2]);
+
+    this.scene.tweens.add({
+      targets: clock,
+      scaleX: 1.25,
+      scaleY: 1.25,
+      angle: -160,
+      duration: 260,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        clock.destroy();
+        // Shatter into golden time shards!
+        for (let i = 0; i < 10; i++) {
+          const a = (Math.PI * 2 * i) / 10;
+          const shard = this.scene.add
+            .polygon(x, y, [0, -11 * s, 7 * s, 0, 0, 11 * s, -7 * s, 0], i % 2 === 0 ? recipe.primary : recipe.secondary, 0.96)
+            .setDepth(321);
+          this.scene.tweens.add({
+            targets: shard,
+            x: x + Math.cos(a) * 110 * s,
+            y: y + Math.sin(a) * 95 * s,
+            angle: 240,
+            scale: 0.15,
+            alpha: 0,
+            duration: 340,
+            ease: 'Cubic.easeOut',
+            onComplete: () => shard.destroy(),
+          });
+        }
+      },
+    });
+  }
+
+  private fxSonicRings(fromX: number, fromY: number, toX: number, toY: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    const ang = Math.atan2(toY - fromY, toX - fromX);
+    for (let i = 0; i < count; i++) {
+      const ring = this.scene.add
+        .ellipse(fromX, fromY, 16 * s, 44 * s, recipe.primary, 0.12)
+        .setStrokeStyle(3.5, i % 2 === 0 ? recipe.accent : recipe.primary, 0.96)
+        .setRotation(ang)
+        .setDepth(317);
+      this.scene.tweens.add({
+        targets: ring,
+        x: toX,
+        y: toY,
+        scaleX: 1.6,
+        scaleY: 1.9,
+        alpha: 0,
+        duration: 210,
+        delay: i * 38,
+        ease: 'Cubic.easeIn',
+        onComplete: () => ring.destroy(),
+      });
+    }
+  }
+
+  private fxCrystalPrism(x: number, y: number, recipe: MoveVfxRecipe, s: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count;
+      const dist = 48 * s;
+      const crystal = this.scene.add
+        .polygon(
+          x + Math.cos(ang) * dist,
+          y + Math.sin(ang) * dist * 0.72,
+          [0, -24 * s, 10 * s, 0, 0, 24 * s, -10 * s, 0],
+          i % 2 === 0 ? recipe.primary : recipe.secondary,
+          0.9
+        )
+        .setStrokeStyle(2.5, 0xffffff, 0.95)
+        .setRotation(ang + Math.PI / 2)
+        .setDepth(319)
+        .setScale(0.15);
+      this.scene.tweens.add({
+        targets: crystal,
+        scaleX: 1.25,
+        scaleY: 1.25,
+        duration: 150,
+        delay: i * 26,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this.scene.tweens.add({
+            targets: crystal,
+            x: x + Math.cos(ang) * (dist + 44 * s),
+            y: y + Math.sin(ang) * (dist + 34 * s) * 0.72,
+            alpha: 0,
+            duration: 220,
+            ease: 'Quad.easeOut',
+            onComplete: () => crystal.destroy(),
+          });
+        },
+      });
+    }
+  }
+
+  private fxDigivolveBurst(fromX: number, fromY: number, toX: number, toY: number, recipe: MoveVfxRecipe, s: number): void {
+    // Rising data-ring helix at caster -> converging prismatic detonation at target!
+    for (let i = 0; i < 4; i++) {
+      const ring = this.scene.add
+        .ellipse(fromX, fromY + 42 - i * 22, 92 * s, 26 * s, recipe.secondary, 0.16)
+        .setStrokeStyle(3.5, i % 2 === 0 ? 0x7ef7ff : recipe.primary, 0.96)
+        .setDepth(318);
+      this.scene.tweens.add({
+        targets: ring,
+        y: fromY - 96 - i * 18,
+        scaleX: 1.35,
+        alpha: 0,
+        duration: 360,
+        delay: i * 40,
+        ease: 'Cubic.easeOut',
+        onComplete: () => ring.destroy(),
+      });
+    }
+    this.fxGlyphStorm(toX, toY, recipe, s * 1.05, 8);
+    this.scene.time.delayedCall(120, () => this.fxNova(toX, toY, recipe, s * 1.1));
+  }
+
+  private fxAuraOverdrive(fromX: number, fromY: number, toX: number, toY: number, recipe: MoveVfxRecipe, s: number): void {
+    this.playSelfAura(fromX, fromY, recipe, recipe.selfEffect ?? 'aura');
+    // Rising kinetic energy pillars around caster
+    for (let i = 0; i < 6; i++) {
+      const ox = (i - 2.5) * 22 * s;
+      const bar = this.scene.add
+        .rectangle(fromX + ox, fromY + 42, 6 * s, 72 * s, i % 2 === 0 ? recipe.primary : recipe.accent, 0.88)
+        .setOrigin(0.5, 1)
+        .setDepth(317)
+        .setScale(1, 0.1);
+      this.scene.tweens.add({
+        targets: bar,
+        scaleY: 1.6,
+        y: fromY - 48,
+        alpha: 0,
+        duration: 340,
+        delay: i * 28,
+        ease: 'Expo.easeOut',
+        onComplete: () => bar.destroy(),
+      });
+    }
+    if (Math.hypot(toX - fromX, toY - fromY) > 40) {
+      this.fxShockRings(toX, toY, recipe, s * 0.85, 2);
+    }
   }
 
   public destroy(): void {

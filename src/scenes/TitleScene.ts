@@ -5,13 +5,30 @@ import type {
   ElementType,
   MonsterDefinition,
   PlayerSaveData,
+  PlayerSettings,
   SaveSlotId,
   SaveSlotSummary,
+  ScreenShakeLevel,
   TrainerGenderStyle,
 } from '../types';
 import { BIOME_METADATA, BIOME_ORDER } from '../data/biomes';
 import { contentRegistry } from '../data/registry';
-import { MAX_SAVE_SLOTS, createNewSave, normalizeSaveSlotId, saveStore } from '../storage/saveStore';
+import {
+  MAX_SAVE_SLOTS,
+  createDefaultSettings,
+  createNewSave,
+  normalizeSaveSlotId,
+  saveStore,
+} from '../storage/saveStore';
+import {
+  DIFFICULTY_PRESETS,
+  DIFFICULTY_PRESET_ORDER,
+  applyDifficultyPreset,
+  detectDifficultyPreset,
+  hasCustomPersonalPreferences,
+  isDifficultyPresetId,
+  type DifficultyPresetId,
+} from '../storage/difficultyPresets';
 import { gameRuntime } from '../gameState';
 import { soundManager } from '../audio/soundManager';
 import {
@@ -417,6 +434,155 @@ function ensureTitleStyles(): void {
       border-color: #ffd754;
       color: #ffe999;
     }
+    .gk-diff-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 11px;
+    }
+    @media (max-width: 820px) {
+      .gk-diff-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .gk-diff-card {
+      background: linear-gradient(180deg, #243143 0%, #19222f 100%);
+      border: 3px solid #4e627b;
+      box-shadow: inset 0 0 0 2px var(--gk-charcoal), 0 4px 0 rgba(12, 16, 22, 0.72);
+      border-radius: 9px;
+      padding: 13px 13px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--gk-ivory);
+      transition: transform 110ms ease, border-color 140ms ease;
+    }
+    .gk-diff-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--gk-brass-light);
+    }
+    .gk-diff-card.selected {
+      border-color: var(--gk-emerald);
+      background: linear-gradient(180deg, #244047 0%, #172930 100%);
+      box-shadow:
+        inset 0 0 0 2px var(--gk-charcoal),
+        0 0 0 2px rgba(46, 232, 119, 0.3),
+        0 4px 0 rgba(12, 16, 22, 0.8);
+    }
+    .gk-diff-badge {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      background: rgba(16, 24, 36, 0.65);
+      text-transform: uppercase;
+    }
+    .gk-diff-highlights {
+      margin: 0;
+      padding: 0 0 0 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: #d3e1f0;
+    }
+    .gk-customize-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: linear-gradient(180deg, #1d2838 0%, #151e2b 100%);
+      border: 2px solid #536884;
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    .gk-setting-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #101824;
+      border: 1px solid #3f526a;
+      font-size: 11px;
+      color: #cde0f5;
+    }
+    .gk-anytime-note {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 12px;
+      border-radius: 7px;
+      background: rgba(25, 45, 58, 0.88);
+      border: 1.5px solid #4c86a8;
+      color: #d9f1ff;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .gk-customize-scroll {
+      max-height: 54vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-right: 4px;
+    }
+    .gk-custom-section {
+      background: #161f2c;
+      border: 1.5px solid #3d5068;
+      border-radius: 8px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .gk-custom-section-title {
+      margin: 0;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gk-brass-light);
+    }
+    .gk-custom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: #1d2938;
+      border: 1px solid #33455c;
+    }
+    .gk-custom-cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 760px) {
+      .gk-custom-cards-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+    .gk-custom-opt-btn {
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      border: 2px solid #445770;
+      background: #1a2534;
+      color: var(--gk-ivory);
+    }
+    .gk-custom-opt-btn.active {
+      border-color: var(--gk-emerald);
+      background: linear-gradient(180deg, #1f3b35 0%, #16282a 100%);
+    }
   `;
   document.head.appendChild(style);
 }
@@ -443,7 +609,7 @@ export class TitleScene extends Phaser.Scene {
   private selectedSlotId: SaveSlotId = 1;
   private targetSlotId: SaveSlotId = 1;
   private confirmAction: { slotId: SaveSlotId; kind: 'delete' | 'overwrite' } | null = null;
-  private viewMode: 'main' | 'saves' | 'trainer' | 'starter' = 'main';
+  private viewMode: 'main' | 'saves' | 'trainer' | 'starter' | 'difficulty' = 'main';
   private pendingModeAfterStarter: 'overworld' | 'roguelite' = 'overworld';
   private selectedStyle: TrainerGenderStyle = 'boy';
   private selectedBoyPresetId = 'boy_cobalt';
@@ -452,9 +618,8 @@ export class TitleScene extends Phaser.Scene {
   private trainerPreviewAction: CharacterAnimAction = 'walk';
   private selectedStarterId = 'gk_001';
   private lpcPreviewStops: Array<() => void> = [];
-  private cozyMode = false;
-  private adaptiveTempo = true;
-  private catchMode: CatchMode = 'chance';
+  private onboardingSettings: PlayerSettings = createDefaultSettings();
+  private customizeSettingsOpen = false;
   private manualOpen = false;
   private manualPages: ManualPage[] = FALLBACK_MANUAL_PAGES;
   private manualPageIdx = 0;
@@ -495,8 +660,8 @@ export class TitleScene extends Phaser.Scene {
     this.pendingModeAfterStarter = 'overworld';
     this.manualOpen = false;
     this.selectedStarterId = 'gk_001';
-    this.cozyMode = false;
-    this.adaptiveTempo = true;
+    this.onboardingSettings = createDefaultSettings();
+    this.customizeSettingsOpen = false;
 
     gameRuntime.setScreen('title');
     ensureTitleStyles();
@@ -572,6 +737,8 @@ export class TitleScene extends Phaser.Scene {
     this.selectedSlotId = this.targetSlotId;
     this.confirmAction = null;
     this.pendingModeAfterStarter = mode;
+    this.onboardingSettings = createDefaultSettings();
+    this.customizeSettingsOpen = false;
     this.viewMode = 'trainer';
     soundManager.playSfx('ui_click');
     this.renderDom();
@@ -825,11 +992,64 @@ export class TitleScene extends Phaser.Scene {
         if (chosen) this.selectStarter(chosen.id);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        void this.beginNewAdventure();
+        soundManager.playSfx('ui_click');
+        this.customizeSettingsOpen = false;
+        this.viewMode = 'difficulty';
+        this.stopStarterCanvasTimer();
+        this.renderDom();
       } else if (e.key === 'Escape') {
         e.preventDefault();
         this.viewMode = 'trainer';
         this.stopStarterCanvasTimer();
+        soundManager.playSfx('ui_click');
+        this.renderDom();
+      }
+      return;
+    }
+
+    if (this.viewMode === 'difficulty') {
+      if (this.customizeSettingsOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.customizeSettingsOpen = false;
+          soundManager.playSfx('ui_click');
+          this.renderDom();
+        }
+        return;
+      }
+
+      if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
+
+      if (e.key === '1' || e.key === '2' || e.key === '3') {
+        e.preventDefault();
+        const presetId = DIFFICULTY_PRESET_ORDER[Number(e.key) - 1];
+        if (presetId) this.selectDifficultyPreset(presetId);
+      } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const detected = detectDifficultyPreset(this.onboardingSettings);
+        const curIdx = detected === 'custom' ? 1 : DIFFICULTY_PRESET_ORDER.indexOf(detected);
+        const nextId = DIFFICULTY_PRESET_ORDER[(curIdx + 1) % DIFFICULTY_PRESET_ORDER.length];
+        if (nextId) this.selectDifficultyPreset(nextId);
+      } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        const detected = detectDifficultyPreset(this.onboardingSettings);
+        const curIdx = detected === 'custom' ? 1 : DIFFICULTY_PRESET_ORDER.indexOf(detected);
+        const prevId =
+          DIFFICULTY_PRESET_ORDER[
+            (curIdx + DIFFICULTY_PRESET_ORDER.length - 1) % DIFFICULTY_PRESET_ORDER.length
+          ];
+        if (prevId) this.selectDifficultyPreset(prevId);
+      } else if (e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        this.customizeSettingsOpen = true;
+        soundManager.playSfx('ui_click');
+        this.renderDom();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        void this.beginNewAdventure();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.viewMode = 'starter';
         soundManager.playSfx('ui_click');
         this.renderDom();
       }
@@ -940,6 +1160,12 @@ export class TitleScene extends Phaser.Scene {
     await this.activateAndContinueSlot(this.selectedSlotId);
   }
 
+  private selectDifficultyPreset(presetId: DifficultyPresetId): void {
+    this.onboardingSettings = applyDifficultyPreset(this.onboardingSettings, presetId);
+    soundManager.playSfx('ui_click');
+    this.renderDom();
+  }
+
   private async beginNewAdventure(): Promise<void> {
     const starters = this.getStarters();
     const starter =
@@ -957,14 +1183,11 @@ export class TitleScene extends Phaser.Scene {
         presetId: chosenPresetId,
         playerName: chosenName,
       },
-      cozyMode: this.cozyMode,
-      adaptiveTempo: this.adaptiveTempo,
-      catchMode: this.catchMode,
+      settings: { ...this.onboardingSettings },
     });
 
     const slotId = normalizeSaveSlotId(this.targetSlotId);
-    soundManager.setMuted(newSave.settings.muted);
-    soundManager.setVolume(newSave.settings.masterVolume);
+    soundManager.applySettings(newSave.settings);
     await saveStore.setActiveSlot(slotId);
     gameRuntime.setSave(newSave);
     await saveStore.save(newSave, slotId);
@@ -1120,12 +1343,13 @@ export class TitleScene extends Phaser.Scene {
       card.classList.toggle('selected', id === this.selectedStarterId);
     });
     const def = contentRegistry.getMonster(this.selectedStarterId);
-    const beginBtn = this.overlayEl.querySelector<HTMLButtonElement>('[data-action="begin-adventure"]');
-    if (beginBtn && def) {
-      beginBtn.textContent =
-        this.pendingModeAfterStarter === 'roguelite'
-          ? `Select ${def.name} for Expedition`
-          : `Begin Adventure with ${def.name}`;
+    const summaryEl = this.overlayEl.querySelector<HTMLElement>('[data-starter-summary]');
+    if (summaryEl && def) {
+      summaryEl.textContent = `Selected: ${def.name} (${def.element} · [${def.glyph}] "${def.baseWord}")`;
+    }
+    const nextBtn = this.overlayEl.querySelector<HTMLButtonElement>('[data-action="next-difficulty"]');
+    if (nextBtn && def) {
+      nextBtn.textContent = `Next: Choose Difficulty for ${def.name} (ENTER) ▸`;
     }
     for (const id of this.spriteCanvases.keys()) {
       this.drawStarterPreviewFrame(id);
@@ -1456,7 +1680,7 @@ export class TitleScene extends Phaser.Scene {
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h2 class="gk-modal-title" style="font-size:22px;">STEP 1 · CHOOSE YOUR SCRIBE EXPLORER <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
+            <h2 class="gk-modal-title" style="font-size:22px;">STEP 1 OF 3 · CHOOSE YOUR SCRIBE EXPLORER <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
             <div style="font-size:12.5px;color:var(--gk-muted);margin-top:2px;">
               Pick a Boy or Girl LPC Trainer &amp; outfit style! [A/D] Switch · [1–6] Outfits · [ENTER] Next
             </div>
@@ -1602,9 +1826,9 @@ export class TitleScene extends Phaser.Scene {
       <div class="gk-panel gk-starter-shell">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h2 class="gk-modal-title" style="font-size:20px;">STEP 2 · CHOOSE YOUR STARTER GLYPHKIN <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
+            <h2 class="gk-modal-title" style="font-size:20px;">STEP 2 OF 3 · CHOOSE YOUR STARTER GLYPHKIN <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
             <div style="font-size:12px;color:var(--gk-muted);margin-top:2px;">
-              5 Home-Row Starters for ${escapeHtml(this.playerDisplayName.trim() || 'Explorer')} (${escapeHtml(trainerPreset?.name ?? 'Explorer')}) · [1–5] or Click · [ENTER] Begin
+              5 Home-Row Starters for ${escapeHtml(this.playerDisplayName.trim() || 'Explorer')} (${escapeHtml(trainerPreset?.name ?? 'Explorer')}) · [1–5] or Click · [ENTER] Next: Difficulty
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
@@ -1618,35 +1842,397 @@ export class TitleScene extends Phaser.Scene {
         <div class="gk-starter-grid">${cardsHtml}</div>
 
         <div class="gk-toggle-bar">
-          <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
-            <label class="gk-toggle-label">
-              <input type="checkbox" id="gk-opt-cozy" ${
-                this.cozyMode ? 'checked' : ''
-              } style="width:17px;height:17px;accent-color:var(--gk-emerald);" />
-              <span><strong>Cozy Mode</strong> <span style="color:var(--gk-muted);font-size:12px;">(Relaxed, no ATB timer)</span></span>
-            </label>
-            <label class="gk-toggle-label">
-              <input type="checkbox" id="gk-opt-adaptive" ${
-                this.adaptiveTempo ? 'checked' : ''
-              } style="width:17px;height:17px;accent-color:var(--gk-emerald);" />
-              <span><strong>Adaptive Tempo</strong> <span style="color:var(--gk-muted);font-size:12px;">(Scales to your WPM)</span></span>
-            </label>
-            <label class="gk-toggle-label" style="gap:6px;">
-              <strong style="font-size:12.5px;">Catch Mode:</strong>
-              <select id="gk-opt-catch-mode" style="background:#101824;color:var(--gk-ivory);border:2px solid #596c84;border-radius:5px;padding:4px 8px;font-size:12.5px;font-weight:700;cursor:pointer;">
-                <option value="chance" ${this.catchMode === 'chance' ? 'selected' : ''}>Standard · Chance % (Default)</option>
-                <option value="relaxed" ${this.catchMode === 'relaxed' ? 'selected' : ''}>Relaxed · No Timer</option>
-                <option value="hard" ${this.catchMode === 'hard' ? 'selected' : ''}>Hard · Timed &amp; Perfect</option>
-              </select>
-            </label>
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <div data-starter-summary style="font-size:13.5px;font-weight:800;color:#fff4cf;">
+              Selected: ${escapeHtml(selectedDef?.name ?? 'Ashkit')} (${escapeHtml(selectedDef?.element ?? 'Ember')} · [${escapeHtml(selectedDef?.glyph ?? 'A')}] "${escapeHtml(selectedDef?.baseWord ?? 'ash')}")
+            </div>
+            <div style="font-size:11.5px;color:var(--gk-muted);">
+              Next step: Pick one of 3 difficulty presets or customize all game settings.
+            </div>
           </div>
 
-          <button class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:15px;" data-action="begin-adventure">
+          <button type="button" class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:14.5px;" data-action="next-difficulty">
+            Next: Choose Difficulty for ${escapeHtml(selectedDef?.name ?? 'Ashkit')} (ENTER) ▸
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderDifficultyView(): string {
+    const starters = this.getStarters();
+    const selectedDef =
+      starters.find((s) => s.id === this.selectedStarterId) ?? starters[0];
+    const trainerPreset = contentRegistry.getCharacter(this.getSelectedTrainerPresetId());
+    const s = this.onboardingSettings;
+    const detected = detectDifficultyPreset(s);
+    const hasPersonalTweaks = hasCustomPersonalPreferences(s);
+    const catchLabel =
+      s.catchMode === 'relaxed'
+        ? 'Catch: Relaxed'
+        : s.catchMode === 'hard'
+          ? 'Catch: Hard'
+          : 'Catch: Standard %';
+    const shakeLabel =
+      s.screenShake === 'full' ? 'Shake: Full' : s.screenShake === 'off' ? 'Shake: Off' : 'Shake: Subtle';
+    const beginLabel =
+      this.pendingModeAfterStarter === 'roguelite'
+        ? `Select ${escapeHtml(selectedDef?.name ?? 'Ashkit')} for Expedition (ENTER) ▸`
+        : `Begin Adventure with ${escapeHtml(selectedDef?.name ?? 'Ashkit')} (ENTER) ▸`;
+
+    if (this.customizeSettingsOpen) {
+      const volPct = Math.round((s.masterVolume ?? 0.75) * 100);
+      const musicPct = Math.round((s.musicVolume ?? 0.85) * 100);
+      const sfxPct = Math.round((s.sfxVolume ?? 0.9) * 100);
+      const voicePct = Math.round((s.voiceVolume ?? 0.95) * 100);
+      const voiceOn = s.voiceNarration !== false;
+      const tempoVal = Number((s.tempoScale ?? 1.0).toFixed(2));
+      const statusBadge =
+        detected === 'custom'
+          ? '<span class="gk-slot-badge run">✦ CUSTOM SETTINGS</span>'
+          : `<span class="gk-slot-badge">${escapeHtml(DIFFICULTY_PRESETS[detected].name.toUpperCase())}</span>`;
+
+      return `
+        <div class="gk-panel gk-starter-shell" style="width:min(1040px,96vw);">
+          <span class="gk-rivet tl"></span><span class="gk-rivet tr"></span>
+          <span class="gk-rivet bl"></span><span class="gk-rivet br"></span>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 class="gk-modal-title" style="font-size:20px;">
+                STEP 3 OF 3 · CUSTOMIZE ALL SETTINGS ${statusBadge}
+              </h2>
+              <div style="font-size:12px;color:var(--gk-muted);margin-top:2px;">
+                Fine-tune every gameplay, typing, comfort, and audio option for ${escapeHtml(this.playerDisplayName.trim() || 'Explorer')} &amp; ${escapeHtml(selectedDef?.name ?? 'Ashkit')}.
+              </div>
+            </div>
+            <button type="button" class="gk-btn gk-btn-sm" data-action="close-customize-settings">
+              ← Back to 3 Difficulty Presets (ESC)
+            </button>
+          </div>
+
+          <div class="gk-anytime-note" data-testid="customize-change-anytime-note">
+            <span style="font-size:15px;flex-shrink:0;">ℹ</span>
+            <span>
+              <strong>Change any time:</strong> Every setting here can be changed later at any point during your adventure in the <strong>Scribe Menu (<span class="gk-mono">[ESC] → Settings</span>)</strong>.
+            </span>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#17212e;border:1.5px solid #42556d;border-radius:7px;padding:8px 12px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="gk-mono" style="font-size:11px;color:var(--gk-brass-light);font-weight:800;">START FROM PRESET:</span>
+              ${DIFFICULTY_PRESET_ORDER.map((pid) => {
+                const p = DIFFICULTY_PRESETS[pid];
+                const isActive = detected === pid;
+                return `
+                  <button
+                    type="button"
+                    class="gk-btn gk-btn-sm ${isActive ? 'gk-btn-primary' : ''}"
+                    data-difficulty-preset="${pid}"
+                  >
+                    ${isActive ? '✓ ' : ''}${escapeHtml(p.name)}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+            <button type="button" class="gk-btn gk-btn-sm" data-action="reset-onboarding-settings">
+              Reset All Defaults
+            </button>
+          </div>
+
+          <div class="gk-customize-scroll" data-testid="onboarding-customize-panel">
+            <div class="gk-custom-section">
+              <h3 class="gk-custom-section-title">Typing &amp; Battle Pacing</h3>
+              <label class="gk-custom-row" style="cursor:pointer;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Cozy Mode</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">Pauses the enemy ATB timer for relaxed, pressure-free turn-based typing.</div>
+                </div>
+                <input type="checkbox" data-onboard-setting="cozyMode" ${s.cozyMode ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
+              </label>
+              <label class="gk-custom-row" style="cursor:pointer;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Veteran Mode</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">Unlocks full-dictionary multi-row words and all regions right away.</div>
+                </div>
+                <input type="checkbox" data-onboard-setting="veteranMode" ${s.veteranMode ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
+              </label>
+              <label class="gk-custom-row" style="cursor:pointer;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Auto-Heal &amp; Revive After Battle</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">OFF: HP &amp; faints persist between battles (heal with Potions &amp; Dojo Clinic). ON: Full auto-heal after battles &amp; free Dojo healing.</div>
+                </div>
+                <input type="checkbox" data-onboard-setting="autoHealAfterBattle" ${s.autoHealAfterBattle ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
+              </label>
+              <label class="gk-custom-row" style="cursor:pointer;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Adaptive Tempo</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">Automatically scales enemy combat speed to match your rolling WPM.</div>
+                </div>
+                <input type="checkbox" data-onboard-setting="adaptiveTempo" ${s.adaptiveTempo ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
+              </label>
+              <label class="gk-custom-row" style="cursor:pointer;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Finger-Posture Hesitation Hints</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">Gently shows which home-row finger reaches the target key after hesitation or repeated typos.</div>
+                </div>
+                <input type="checkbox" data-onboard-setting="fingerGuideHints" ${s.fingerGuideHints !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--gk-emerald);" />
+              </label>
+              <div class="gk-custom-row">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Battle Tempo Speed</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">
+                    Multiplier for enemy attack speed &amp; parry pace: <strong id="gk-onboard-tempo-label" class="gk-mono" style="color:var(--gk-brass-light);">${tempoVal.toFixed(2)}×</strong> (0.50× calm · 1.00× balanced · 2.00× turbo)
+                  </div>
+                </div>
+                <input type="range" min="50" max="200" step="5" value="${Math.round(tempoVal * 100)}" data-onboard-setting="tempoScale" style="width:160px;accent-color:var(--gk-brass-light);" />
+              </div>
+            </div>
+
+            <div class="gk-custom-section">
+              <h3 class="gk-custom-section-title">Soul-Binding Catch Mode</h3>
+              <div class="gk-custom-cards-3">
+                ${(
+                  [
+                    {
+                      id: 'chance',
+                      title: 'Standard · Chance %',
+                      desc: 'Timed chant where typos & timer misses still roll a % catch chance. Perfect words boost odds up to 100%!',
+                    },
+                    {
+                      id: 'relaxed',
+                      title: 'Relaxed · No Timer',
+                      desc: 'No countdown ring at all. Type all 3 Soul-Binding words at your own pace to catch every time.',
+                    },
+                    {
+                      id: 'hard',
+                      title: 'Hard · Timed & Perfect',
+                      desc: 'Strict countdown timer with 0 typos allowed. Any typo or timeout breaks the Soul-Binding ring.',
+                    },
+                  ] as const
+                )
+                  .map((opt) => {
+                    const active = (s.catchMode ?? 'chance') === opt.id;
+                    return `
+                      <button type="button" class="gk-custom-opt-btn ${active ? 'active' : ''}" data-onboard-catch="${opt.id}">
+                        <div style="font-size:12.5px;font-weight:800;color:${active ? 'var(--gk-emerald)' : 'var(--gk-ivory)'};margin-bottom:3px;">
+                          ${active ? '● ' : '○ '}${opt.title}
+                        </div>
+                        <div style="font-size:11px;line-height:1.35;color:#bfd0e2;">${opt.desc}</div>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="gk-custom-section">
+              <h3 class="gk-custom-section-title">Screen Shake &amp; Impact Comfort</h3>
+              <div class="gk-custom-cards-3">
+                ${(
+                  [
+                    {
+                      id: 'full',
+                      title: 'Full',
+                      desc: 'Punchy arcade camera thump & hit-stop recoil.',
+                    },
+                    {
+                      id: 'subtle',
+                      title: 'Subtle (Default)',
+                      desc: 'Gentle kid-friendly motion with full particle VFX.',
+                    },
+                    {
+                      id: 'off',
+                      title: 'Off',
+                      desc: 'Zero camera shake for maximum visual steadiness.',
+                    },
+                  ] as const
+                )
+                  .map((opt) => {
+                    const active = (s.screenShake ?? 'subtle') === opt.id;
+                    return `
+                      <button type="button" class="gk-custom-opt-btn ${active ? 'active' : ''}" data-onboard-shake="${opt.id}">
+                        <div style="font-size:12.5px;font-weight:800;color:${active ? 'var(--gk-emerald)' : 'var(--gk-ivory)'};margin-bottom:3px;">
+                          ${active ? '● ' : '○ '}${opt.title}
+                        </div>
+                        <div style="font-size:11px;line-height:1.3;color:#bfd0e2;">${opt.desc}</div>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="gk-custom-section">
+              <h3 class="gk-custom-section-title">Audio &amp; Voice Narration</h3>
+              <div class="gk-custom-row">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Master Volume</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">Overall output: <span id="gk-onboard-vol-label" class="gk-mono">${volPct}%</span></div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <input type="range" min="0" max="100" value="${volPct}" data-onboard-setting="masterVolume" style="width:130px;accent-color:var(--gk-brass-light);" />
+                  <button type="button" class="gk-btn gk-btn-sm ${s.muted ? 'gk-btn-danger' : ''}" data-action="onboard-toggle-mute">
+                    ${s.muted ? 'Unmute' : 'Mute'}
+                  </button>
+                </div>
+              </div>
+              <div class="gk-custom-row">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Music · SFX · Character Voice Mix</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">
+                    Music <span id="gk-onboard-music-label" class="gk-mono">${musicPct}%</span> ·
+                    SFX <span id="gk-onboard-sfx-label" class="gk-mono">${sfxPct}%</span> ·
+                    Voice <span id="gk-onboard-voice-label" class="gk-mono">${voicePct}%</span>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                  <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#bfd0e2;">
+                    Music
+                    <input type="range" min="0" max="100" value="${musicPct}" data-onboard-setting="musicVolume" style="width:76px;accent-color:#63d8ff;" />
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#bfd0e2;">
+                    SFX
+                    <input type="range" min="0" max="100" value="${sfxPct}" data-onboard-setting="sfxVolume" style="width:76px;accent-color:var(--gk-emerald);" />
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#bfd0e2;">
+                    Voice
+                    <input type="range" min="0" max="100" value="${voicePct}" data-onboard-setting="voiceVolume" style="width:76px;accent-color:#f472b6;" />
+                  </label>
+                </div>
+              </div>
+              <label class="gk-custom-row" style="cursor:pointer;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Character Voice Narration (Read-Aloud)</div>
+                  <div style="font-size:11.5px;color:var(--gk-muted);">Spoken character voices for cutscenes, Scribe Masters, Trainers, NPCs &amp; Field Manual.</div>
+                </div>
+                <input type="checkbox" data-onboard-setting="voiceNarration" ${voiceOn ? 'checked' : ''} style="width:18px;height:18px;accent-color:#f472b6;" />
+              </label>
+            </div>
+          </div>
+
+          <div class="gk-toggle-bar">
+            <button type="button" class="gk-btn gk-btn-sm" data-action="close-customize-settings">
+              ← Done &amp; Back to Presets (ESC)
+            </button>
+            <button type="button" class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:14.5px;" data-action="begin-adventure">
+              ${beginLabel}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    const presetCardsHtml = DIFFICULTY_PRESET_ORDER.map((pid) => {
+      const p = DIFFICULTY_PRESETS[pid];
+      const isSelected = detected === pid;
+      return `
+        <button
+          type="button"
+          class="gk-diff-card ${isSelected ? 'selected' : ''}"
+          data-difficulty-preset="${pid}"
+          aria-pressed="${isSelected ? 'true' : 'false'}"
+        >
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span class="gk-mono" style="font-size:11px;color:var(--gk-muted);">[${p.hotkey}] PRESET</span>
+            <span class="gk-diff-badge" style="color:${isSelected ? 'var(--gk-emerald)' : p.accentHex};">
+              ${isSelected ? '✓ SELECTED' : escapeHtml(p.badge ?? p.shortLabel)}
+            </span>
+          </div>
+
+          <div>
+            <div style="font-size:17px;font-weight:900;color:#fff6dc;letter-spacing:0.02em;">
+              ${escapeHtml(p.name)}
+            </div>
+            <div style="font-size:12px;line-height:1.38;color:#c7d8ea;margin-top:3px;">
+              ${escapeHtml(p.tagline)}
+            </div>
+          </div>
+
+          <ul class="gk-diff-highlights">
+            ${p.highlights.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
+          </ul>
+
+          <div style="margin-top:auto;padding-top:7px;border-top:1px solid rgba(120,148,180,0.28);font-size:11px;color:${p.accentHex};font-weight:700;">
+            ${escapeHtml(p.audience)}
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    const activeSummaryTitle =
+      detected === 'custom'
+        ? '✦ Custom Difficulty Settings Active'
+        : `Active Preset: ${DIFFICULTY_PRESETS[detected].name}${hasPersonalTweaks ? ' + Custom Preferences' : ''}`;
+
+    return `
+      <div class="gk-panel gk-starter-shell" style="width:min(1040px,96vw);">
+        <span class="gk-rivet tl"></span><span class="gk-rivet tr"></span>
+        <span class="gk-rivet bl"></span><span class="gk-rivet br"></span>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <h2 class="gk-modal-title" style="font-size:20px;">STEP 3 OF 3 · CHOOSE YOUR DIFFICULTY <span class="gk-slot-badge">SLOT ${this.targetSlotId}</span></h2>
+            <div style="font-size:12px;color:var(--gk-muted);margin-top:2px;">
+              For ${escapeHtml(this.playerDisplayName.trim() || 'Explorer')} (${escapeHtml(trainerPreset?.name ?? 'Explorer')}) &amp; ${escapeHtml(selectedDef?.name ?? 'Ashkit')} · [1–3] Pick Preset · [C] Customize · [ENTER] Begin
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="gk-tp-duo-stage" title="Live Explorer + Starter Duo Preview">
+              <canvas width="180" height="92" style="width:180px;height:92px;image-rendering:pixelated;" data-lpc-duo-canvas="1"></canvas>
+            </div>
+            <button type="button" class="gk-btn gk-btn-sm" data-action="back-starter">← Change Starter</button>
+          </div>
+        </div>
+
+        <div class="gk-diff-grid" data-testid="difficulty-preset-grid">
+          ${presetCardsHtml}
+        </div>
+
+        <div class="gk-customize-bar">
+          <div style="display:flex;flex-direction:column;gap:5px;flex:1;min-width:240px;">
+            <div style="font-size:13px;font-weight:800;color:${detected === 'custom' ? '#ffe082' : '#e6f5ea'};">
+              ${escapeHtml(activeSummaryTitle)}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <span class="gk-setting-chip gk-mono">${escapeHtml(catchLabel)}</span>
+              <span class="gk-setting-chip gk-mono">Tempo ${Number(s.tempoScale ?? 1).toFixed(2)}×</span>
+              <span class="gk-setting-chip gk-mono">${s.autoHealAfterBattle ? 'Auto-Heal ON' : 'Tactical Heal'}</span>
+              <span class="gk-setting-chip gk-mono">${s.fingerGuideHints !== false ? 'Finger Hints ON' : 'Finger Hints OFF'}</span>
+              <span class="gk-setting-chip gk-mono">${escapeHtml(shakeLabel)}</span>
+              <span class="gk-setting-chip gk-mono">${s.muted ? 'Audio Muted' : `Voice ${s.voiceNarration === false ? 'OFF' : 'ON'}`}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             ${
-              this.pendingModeAfterStarter === 'roguelite'
-                ? `Select ${escapeHtml(selectedDef?.name ?? 'Ashkit')} for Expedition`
-                : `Begin Adventure with ${escapeHtml(selectedDef?.name ?? 'Ashkit')}`
+              detected === 'custom' || hasPersonalTweaks
+                ? `<button type="button" class="gk-btn gk-btn-sm" data-action="reset-onboarding-settings">Reset Defaults</button>`
+                : ''
             }
+            <button
+              type="button"
+              class="gk-btn gk-btn-amber"
+              style="padding:9px 15px;font-size:13.5px;"
+              data-action="open-customize-settings"
+            >
+              ⚙ Customize All Settings [C]
+            </button>
+          </div>
+        </div>
+
+        <div class="gk-anytime-note" data-testid="difficulty-change-anytime-note">
+          <span style="font-size:16px;flex-shrink:0;">ℹ</span>
+          <span>
+            <strong>No pressure — these settings may be changed at any time!</strong> Open the <strong>Scribe Menu (<span class="gk-mono">[ESC] → Settings</span>)</strong> whenever you want to switch difficulty presets or tweak any setting.
+          </span>
+        </div>
+
+        <div class="gk-toggle-bar">
+          <button type="button" class="gk-btn gk-btn-sm" data-action="back-starter">
+            ← Back to Starter (ESC)
+          </button>
+          <button type="button" class="gk-btn gk-btn-primary" style="padding:10px 22px;font-size:15px;" data-action="begin-adventure">
+            ${beginLabel}
           </button>
         </div>
       </div>
@@ -1702,6 +2288,8 @@ export class TitleScene extends Phaser.Scene {
 
   private renderDom(): void {
     if (!this.overlayEl || this.cleanedUp) return;
+    const prevCustomizeScroll =
+      this.overlayEl.querySelector<HTMLElement>('.gk-customize-scroll')?.scrollTop ?? 0;
     this.stopLpcPreviewAnimators();
 
     const mainHtml =
@@ -1711,9 +2299,16 @@ export class TitleScene extends Phaser.Scene {
           ? this.renderSaveSlotsView()
           : this.viewMode === 'trainer'
             ? this.renderTrainerPickerView()
-            : this.renderStarterView();
+            : this.viewMode === 'starter'
+              ? this.renderStarterView()
+              : this.renderDifficultyView();
 
     this.overlayEl.innerHTML = mainHtml + this.renderManualModal();
+
+    if (this.viewMode === 'difficulty' && this.customizeSettingsOpen && prevCustomizeScroll > 0) {
+      const nextCustomizeScroll = this.overlayEl.querySelector<HTMLElement>('.gk-customize-scroll');
+      if (nextCustomizeScroll) nextCustomizeScroll.scrollTop = prevCustomizeScroll;
+    }
 
     if (this.viewMode === 'main') {
       this.stopStarterCanvasTimer();
@@ -1913,7 +2508,7 @@ export class TitleScene extends Phaser.Scene {
         const def = contentRegistry.getMonster(this.selectedStarterId);
         soundManager.playCry(this.selectedStarterId, def?.cryUrl);
       });
-    } else {
+    } else if (this.viewMode === 'starter') {
       this.hydrateStarterCanvases();
       const duoC = this.overlayEl.querySelector<HTMLCanvasElement>('[data-lpc-duo-canvas="1"]');
       if (duoC) {
@@ -1939,30 +2534,173 @@ export class TitleScene extends Phaser.Scene {
         card.addEventListener('click', () => this.selectStarter(id));
         card.addEventListener('dblclick', () => {
           this.selectedStarterId = id;
-          void this.beginNewAdventure();
+          soundManager.playSfx('ui_click');
+          this.customizeSettingsOpen = false;
+          this.viewMode = 'difficulty';
+          this.stopStarterCanvasTimer();
+          this.renderDom();
         });
       });
 
-      const cozyInput = this.overlayEl.querySelector<HTMLInputElement>('#gk-opt-cozy');
-      cozyInput?.addEventListener('change', () => {
-        this.cozyMode = cozyInput.checked;
-        soundManager.playSfx('ui_click');
-      });
-
-      const adaptiveInput = this.overlayEl.querySelector<HTMLInputElement>('#gk-opt-adaptive');
-      adaptiveInput?.addEventListener('change', () => {
-        this.adaptiveTempo = adaptiveInput.checked;
-        soundManager.playSfx('ui_click');
-      });
-
-      const catchModeSelect = this.overlayEl.querySelector<HTMLSelectElement>('#gk-opt-catch-mode');
-      catchModeSelect?.addEventListener('change', () => {
-        const val = catchModeSelect.value;
-        if (val === 'chance' || val === 'relaxed' || val === 'hard') {
-          this.catchMode = val;
+      this.overlayEl
+        .querySelector('[data-action="next-difficulty"]')
+        ?.addEventListener('click', () => {
           soundManager.playSfx('ui_click');
-        }
+          this.customizeSettingsOpen = false;
+          this.viewMode = 'difficulty';
+          this.stopStarterCanvasTimer();
+          this.renderDom();
+        });
+    } else {
+      this.stopStarterCanvasTimer();
+      const duoC = this.overlayEl.querySelector<HTMLCanvasElement>('[data-lpc-duo-canvas="1"]');
+      if (duoC) {
+        this.lpcPreviewStops.push(
+          startLpcCanvasPreview({
+            canvas: duoC,
+            getCharId: () => this.getSelectedTrainerPresetId(),
+            getAction: () => 'walk',
+            getPartnerMonsterId: () => this.selectedStarterId,
+          })
+        );
+      }
+
+      this.overlayEl.querySelectorAll('[data-action="back-starter"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          soundManager.playSfx('ui_click');
+          this.customizeSettingsOpen = false;
+          this.viewMode = 'starter';
+          this.renderDom();
+        });
       });
+
+      this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-difficulty-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.difficultyPreset;
+          if (isDifficultyPresetId(pid)) {
+            this.selectDifficultyPreset(pid);
+          }
+        });
+      });
+
+      this.overlayEl
+        .querySelector('[data-action="open-customize-settings"]')
+        ?.addEventListener('click', () => {
+          soundManager.playSfx('ui_click');
+          this.customizeSettingsOpen = true;
+          this.renderDom();
+        });
+
+      this.overlayEl.querySelectorAll('[data-action="close-customize-settings"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          soundManager.playSfx('ui_click');
+          this.customizeSettingsOpen = false;
+          this.renderDom();
+        });
+      });
+
+      this.overlayEl
+        .querySelector('[data-action="reset-onboarding-settings"]')
+        ?.addEventListener('click', () => {
+          this.onboardingSettings = createDefaultSettings();
+          soundManager.applySettings(this.onboardingSettings);
+          soundManager.playSfx('ui_click');
+          this.renderDom();
+        });
+
+      this.overlayEl
+        .querySelectorAll<HTMLInputElement>('input[data-onboard-setting]')
+        .forEach((input) => {
+          const key = input.dataset.onboardSetting;
+          if (!key) return;
+          if (input.type === 'checkbox') {
+            input.addEventListener('change', () => {
+              if (key === 'cozyMode') this.onboardingSettings.cozyMode = input.checked;
+              if (key === 'veteranMode') this.onboardingSettings.veteranMode = input.checked;
+              if (key === 'adaptiveTempo') this.onboardingSettings.adaptiveTempo = input.checked;
+              if (key === 'autoHealAfterBattle') {
+                this.onboardingSettings.autoHealAfterBattle = input.checked;
+              }
+              if (key === 'fingerGuideHints') {
+                this.onboardingSettings.fingerGuideHints = input.checked;
+              }
+              if (key === 'voiceNarration') {
+                this.onboardingSettings.voiceNarration = input.checked;
+                soundManager.setVoiceEnabled(input.checked);
+              }
+              soundManager.playSfx('ui_click');
+              this.renderDom();
+            });
+          } else if (input.type === 'range') {
+            input.addEventListener('input', () => {
+              if (key === 'tempoScale') {
+                const tempo = Number((Number(input.value) / 100).toFixed(2));
+                this.onboardingSettings.tempoScale = Math.min(2.0, Math.max(0.5, tempo));
+                const lbl = this.overlayEl?.querySelector('#gk-onboard-tempo-label');
+                if (lbl) lbl.textContent = `${this.onboardingSettings.tempoScale.toFixed(2)}×`;
+              } else {
+                const vol = Number((Number(input.value) / 100).toFixed(2));
+                if (key === 'masterVolume') {
+                  this.onboardingSettings.masterVolume = vol;
+                  soundManager.setVolume(vol);
+                  const lbl = this.overlayEl?.querySelector('#gk-onboard-vol-label');
+                  if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+                } else if (key === 'musicVolume') {
+                  this.onboardingSettings.musicVolume = vol;
+                  soundManager.setMusicVolume(vol);
+                  const lbl = this.overlayEl?.querySelector('#gk-onboard-music-label');
+                  if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+                } else if (key === 'sfxVolume') {
+                  this.onboardingSettings.sfxVolume = vol;
+                  soundManager.setSfxVolume(vol);
+                  const lbl = this.overlayEl?.querySelector('#gk-onboard-sfx-label');
+                  if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+                } else if (key === 'voiceVolume') {
+                  this.onboardingSettings.voiceVolume = vol;
+                  soundManager.setVoiceVolume(vol);
+                  const lbl = this.overlayEl?.querySelector('#gk-onboard-voice-label');
+                  if (lbl) lbl.textContent = `${Math.round(vol * 100)}%`;
+                }
+              }
+            });
+            if (key === 'tempoScale') {
+              input.addEventListener('change', () => {
+                soundManager.playSfx('ui_click');
+                this.renderDom();
+              });
+            }
+          }
+        });
+
+      this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-onboard-catch]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.onboardCatch as CatchMode | undefined;
+          if (val === 'chance' || val === 'relaxed' || val === 'hard') {
+            this.onboardingSettings.catchMode = val;
+            soundManager.playSfx('ui_click');
+            this.renderDom();
+          }
+        });
+      });
+
+      this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-onboard-shake]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const level = btn.dataset.onboardShake as ScreenShakeLevel | undefined;
+          if (level === 'full' || level === 'subtle' || level === 'off') {
+            this.onboardingSettings.screenShake = level;
+            soundManager.playSfx('ui_click');
+            this.renderDom();
+          }
+        });
+      });
+
+      this.overlayEl
+        .querySelector('[data-action="onboard-toggle-mute"]')
+        ?.addEventListener('click', () => {
+          this.onboardingSettings.muted = !this.onboardingSettings.muted;
+          soundManager.setMuted(this.onboardingSettings.muted);
+          this.renderDom();
+        });
 
       this.overlayEl
         .querySelector('[data-action="begin-adventure"]')
