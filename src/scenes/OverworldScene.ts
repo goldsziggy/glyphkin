@@ -22,6 +22,7 @@ import {
 } from '../data/evolutionCatalog';
 import { openTownStoreModal } from '../ui/TownStoreModal';
 import { openLexidexViewerModal } from '../ui/LexidexViewerModal';
+import { MobileOverworldControls } from '../ui/MobileOverworldControls';
 import { playEvolutionSequence } from '../ui/EvolutionCutscene';
 import { contentRegistry } from '../data/registry';
 import {
@@ -392,6 +393,9 @@ export class OverworldScene extends Phaser.Scene {
   private blurHandler: (() => void) | null = null;
 
   private hudEl: HTMLDivElement | null = null;
+  private mobileControls: MobileOverworldControls | null = null;
+  private activeMapWidth = 1600;
+  private activeMapHeight = 900;
   private promptEl: HTMLDivElement | null = null;
   private toastEl: HTMLDivElement | null = null;
   private toastTimeout: number | null = null;
@@ -512,6 +516,7 @@ export class OverworldScene extends Phaser.Scene {
     gameRuntime.setScreen('overworld');
     ensureOverworldStyles();
     this.cameras.main.setRoundPixels(true);
+    this.scale.on('resize', this.handleScaleResize, this);
 
     // Resolve active player save safely
     const existing = gameRuntime.save ?? saveStore.getCachedSave();
@@ -1794,7 +1799,10 @@ export class OverworldScene extends Phaser.Scene {
     this.playerShadow.setPosition(Math.round(this.playerX), footDepth + 2).setDepth(footDepth - 1);
     this.snapFollowerToPlayer();
 
+    this.activeMapWidth = w;
+    this.activeMapHeight = h;
     this.cameras.main.setBounds(0, 0, w, h);
+    this.applyResponsiveCameraZoom();
     this.cameras.main.startFollow(this.playerSprite, true, 0.16, 0.16);
     this.cameras.main.setRoundPixels(true);
     this.cameras.main.centerOn(Math.round(this.playerX), Math.round(this.playerY));
@@ -1804,6 +1812,24 @@ export class OverworldScene extends Phaser.Scene {
     this.refreshHud();
     this.publishZoneInfoSnapshot();
   }
+
+  private applyResponsiveCameraZoom(): void {
+    if (!this.cameras?.main) return;
+    const vw = this.scale.width || window.innerWidth || 1280;
+    const vh = this.scale.height || window.innerHeight || 800;
+    const mapW = Math.max(320, this.activeMapWidth);
+    const mapH = Math.max(320, this.activeMapHeight);
+    const coverZoom = Math.max(vw / mapW, vh / mapH);
+    const isNarrowMobile = Math.min(vw, vh) <= 540 || vw <= 760;
+    const desiredMinZoom = isNarrowMobile ? 0.95 : 1.0;
+    const zoom = Math.min(2.6, Math.max(coverZoom * 1.01, desiredMinZoom));
+    this.cameras.main.setZoom(zoom);
+  }
+
+  private handleScaleResize = (): void => {
+    if (this.cleanedUp) return;
+    this.applyResponsiveCameraZoom();
+  };
 
   /** Publishes live `window.__glyphkinZoneInfo` snapshot for tooling, HUD sync & E2E verification */
   private publishZoneInfoSnapshot(): void {
@@ -2906,10 +2932,12 @@ export class OverworldScene extends Phaser.Scene {
       }
     });
 
-    hud.querySelector('[data-action="open-menu"]')?.addEventListener('click', () => {
-      if (!this.activeOverlay && !this.transitioning) {
-        this.openPauseMenu('party');
-      }
+    hud.querySelectorAll('[data-action="open-menu"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!this.activeOverlay && !this.transitioning) {
+          this.openPauseMenu('party');
+        }
+      });
     });
 
     const promptEl = hud.querySelector('[data-role="context-prompt"]') as HTMLDivElement | null;
@@ -2917,6 +2945,13 @@ export class OverworldScene extends Phaser.Scene {
 
     root.appendChild(hud);
     this.hudEl = hud;
+    this.mobileControls = new MobileOverworldControls(root, {
+      onInteract: () => {
+        if (!this.activeOverlay && !this.pauseMenuOpen && !this.transitioning) {
+          this.handleInteractAction();
+        }
+      },
+    });
     this.promptEl = promptEl;
     this.toastEl = hud.querySelector('[data-role="toast"]') as HTMLDivElement | null;
     this.zoneToastEl = hud.querySelector('[data-role="zone-toast"]') as HTMLDivElement | null;
@@ -2926,6 +2961,7 @@ export class OverworldScene extends Phaser.Scene {
   private setHudVisible(visible: boolean): void {
     if (!this.hudEl) return;
     this.hudEl.style.display = visible ? 'block' : 'none';
+    this.mobileControls?.setVisible(visible);
   }
 
   private refreshHud(): void {
@@ -3076,6 +3112,7 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   private updateContextPromptDom(): void {
+    this.mobileControls?.setContextPrompt(this.nearbyTarget?.prompt ?? null);
     if (!this.promptEl) return;
     if (!this.nearbyTarget) {
       this.promptEl.style.display = 'none';
@@ -5128,8 +5165,17 @@ export class OverworldScene extends Phaser.Scene {
     if (this.pressedKeys.has('KeyW') || this.pressedKeys.has('ArrowUp')) dy -= 1;
     if (this.pressedKeys.has('KeyS') || this.pressedKeys.has('ArrowDown')) dy += 1;
 
-    const isSprinting =
+    let isSprinting =
       this.pressedKeys.has('ShiftLeft') || this.pressedKeys.has('ShiftRight');
+
+    if (dx === 0 && dy === 0 && this.mobileControls) {
+      const stick = this.mobileControls.getVector();
+      if (stick.dx !== 0 || stick.dy !== 0) {
+        dx = stick.dx;
+        dy = stick.dy;
+        if (stick.sprint) isSprinting = true;
+      }
+    }
     const manualMoving = dx !== 0 || dy !== 0;
     const walkMapId = this.getActiveWalkMapId();
 
@@ -5776,7 +5822,7 @@ export class OverworldScene extends Phaser.Scene {
       );
       consider(dMirror, DOJO_INTERIOR_POINTS.mirrorInteract.radius, {
         kind: 'dojo_mirror',
-        prompt: "Open Traveler's Mirror (Change Boy/Girl Trainer & Outfit)",
+        prompt: "Open Traveler's Mirror (Change Gender & Outfit)",
       });
 
       // Right Wall Party/Box/Lexidex Console
@@ -6023,6 +6069,11 @@ export class OverworldScene extends Phaser.Scene {
     this.destroySprintDustPool();
     this.clearWorldViewObjects();
 
+    this.scale.off('resize', this.handleScaleResize, this);
+    if (this.mobileControls) {
+      this.mobileControls.destroy();
+      this.mobileControls = null;
+    }
     if (this.hudEl) {
       this.hudEl.remove();
       this.hudEl = null;

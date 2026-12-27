@@ -150,6 +150,34 @@ function ensureTownStoreStyles(): void {
       gap: 7px;
     }
     @media (max-width: 680px) {
+      .gk-ts-shell {
+        width: 100%;
+        max-height: calc(var(--gk-vvh, 100dvh) - 16px);
+        padding: 10px 10px 12px;
+        gap: 7px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .gk-ts-header {
+        gap: 6px;
+        padding-bottom: 7px;
+      }
+      .gk-ts-portrait-wrap {
+        width: 40px;
+        height: 40px;
+      }
+      .gk-ts-portrait {
+        width: 36px;
+        height: 36px;
+      }
+      .gk-ts-header-right {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .gk-ts-nibs-pill {
+        padding: 4px 9px;
+        font-size: 12px;
+      }
       .gk-ts-tabs {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -758,10 +786,10 @@ export function openTownStoreModal(opts: OpenTownStoreModalOptions): OverlayHand
             <div data-role="outfit-canvas-slot"></div>
             <div>
               <div style="font-size:11px;font-weight:900;letter-spacing:0.06em;text-transform:uppercase;color:#ffe9a3;">
-                ${item.outfitStyle === 'girl' ? 'Girl Trainer' : 'Boy Trainer'} Preview
+                ${item.outfitStyle === 'girl' ? '♀ Female Trainer' : '♂ Male Trainer'} Preview
               </div>
               <div style="font-size:11px;color:#d6f0de;margin-top:3px;">
-                Live animated overworld LPC sprite!
+                Live animated overworld trainer sprite!
               </div>
               <button type="button" class="gk-btn gk-btn-sm" data-action="toggle-pose" style="margin-top:7px;">
                 Pose: ${poseLabel}

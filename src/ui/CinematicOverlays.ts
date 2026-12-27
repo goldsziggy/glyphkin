@@ -336,10 +336,17 @@ function ensureCinematicStyles(): void {
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 18px;
+      padding: calc(14px + var(--gk-safe-top, 0px)) 12px calc(14px + var(--gk-safe-bottom, 0px));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
     }
     .gk-cin-ceremony-card {
       width: min(760px, 94vw);
+      max-height: calc(var(--gk-vvh, 100dvh) - 24px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: auto 0;
       position: relative;
       display: flex;
       flex-direction: column;
@@ -348,6 +355,7 @@ function ensureCinematicStyles(): void {
       padding: 26px 24px 28px;
       border-style: solid;
       border-width: 30px;
+      background-color: #f6ead4;
       border-image: url('./assets/ui/tray_frame.webp') 84 fill / 30px stretch;
       border-radius: 20px;
       color: #2f2318;
@@ -384,6 +392,60 @@ function ensureCinematicStyles(): void {
       height: 52px;
       image-rendering: pixelated;
       object-fit: contain;
+    }
+    @media (max-width: 760px), (max-height: 620px) {
+      .gk-cin-taunt-wrap {
+        padding: 12px 10px calc(14px + var(--gk-safe-bottom, 0px));
+      }
+      .gk-cin-taunt-box {
+        border-width: 12px;
+        padding: 10px 12px;
+        gap: 10px;
+      }
+      .gk-cin-portrait-frame {
+        width: 64px;
+        height: 64px;
+      }
+      .gk-cin-portrait-frame img {
+        width: 60px;
+        height: 60px;
+      }
+      .gk-cin-vs-side {
+        padding: 10px 12px;
+        gap: 8px;
+        flex-direction: column;
+        justify-content: center !important;
+        text-align: center !important;
+      }
+      .gk-cin-vs-portrait {
+        width: 96px;
+        height: 96px;
+      }
+      .gk-cin-vs-name {
+        font-size: 16px;
+      }
+      .gk-cin-vs-emblem {
+        width: 58px;
+        height: 58px;
+        font-size: 22px;
+      }
+      .gk-cin-ceremony-card {
+        width: 100%;
+        border-width: 14px;
+        padding: 16px 12px 16px;
+        gap: 10px;
+      }
+      .gk-cin-seal-badge {
+        width: 74px;
+        height: 74px;
+      }
+      .gk-cin-squad-mon {
+        padding: 6px 8px;
+      }
+      .gk-cin-squad-mon img {
+        width: 38px;
+        height: 38px;
+      }
     }
   `;
   document.head.appendChild(style);
@@ -752,20 +814,20 @@ export async function playTrainerConcessionAndSealCeremony(opts: {
     layer.innerHTML = `
       <div class="gk-cin-ceremony-backdrop">
         <div class="gk-cin-ceremony-card">
-          <div style="width:450px;max-width:92%;height:84px;background:url('./assets/ui/ribbon_banner.webp') center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;padding:0 44px 12px;margin-top:-56px;filter:drop-shadow(0 6px 10px rgba(8,12,18,0.45));box-sizing:border-box;">
-            <span style="font-size:15px;font-weight:900;letter-spacing:0.05em;color:#ffe999;text-shadow:0 2px 0 #173634;white-space:nowrap;">${escapeHtml(sealTitle)}</span>
+          <div style="width:min(450px,88vw);height:68px;background:url('./assets/ui/ribbon_banner.webp') center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;padding:0 28px 10px;margin-top:-12px;filter:drop-shadow(0 6px 10px rgba(8,12,18,0.45));box-sizing:border-box;">
+            <span style="font-size:clamp(12px,3.6vw,15px);font-weight:900;letter-spacing:0.05em;color:#ffe999;text-shadow:0 2px 0 #173634;white-space:nowrap;">${escapeHtml(sealTitle)}</span>
           </div>
 
-          <div style="display:flex;align-items:center;gap:20px;justify-content:center;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:14px;justify-content:center;flex-wrap:wrap;">
             <img class="gk-cin-seal-badge" src="${escapeHtml(sealAsset)}" alt="${escapeHtml(sealTitle)}" onerror="this.style.display='none';" />
             <div style="display:flex;flex-direction:column;gap:5px;max-width:390px;">
               <div style="font-size:12px;font-weight:900;letter-spacing:0.08em;text-transform:uppercase;color:#8a5512;">
                 ★ HALL OF SCRIBES · ${escapeHtml(opts.trainer.sealGlyph ?? 'SEAL')}
               </div>
-              <div style="font-size:15px;font-weight:800;color:#2f2318;">
+              <div style="font-size:14px;font-weight:800;color:#2f2318;">
                 ${escapeHtml(opts.unlockedPerkText ?? 'Next Biome Route & Sanctuary Shortcut Unlocked!')}
               </div>
-              <div class="gk-mono" style="font-size:12.5px;font-weight:800;color:#543d27;display:flex;gap:12px;flex-wrap:wrap;margin-top:2px;">
+              <div class="gk-mono" style="font-size:12px;font-weight:800;color:#543d27;display:flex;gap:10px;flex-wrap:wrap;margin-top:2px;">
                 <span>⚡ Peak ${Math.round(opts.peakWpm)} WPM</span>
                 <span>🎯 ${Math.round(opts.accuracyPct)}% Acc</span>
                 <span>🛡 ${opts.parriesLanded} Parries</span>
@@ -780,13 +842,20 @@ export async function playTrainerConcessionAndSealCeremony(opts: {
 
           <button class="gk-toybox-spacebar" data-action="seal-continue" style="margin-top:4px;">
             <span>CONTINUE</span>
-            <span class="gk-toybox-space-cap">SPACE</span>
+            <span class="gk-toybox-space-cap">TAP / SPACE</span>
           </button>
         </div>
       </div>
     `;
-    layer.querySelector('[data-action="seal-continue"]')?.addEventListener('click', () => {
+    layer.querySelector('[data-action="seal-continue"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (performance.now() >= readyAt) {
+        soundManager.playSfx('ui_click');
+        finish();
+      }
+    });
+    layer.querySelector('.gk-cin-ceremony-backdrop')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget && performance.now() >= readyAt) {
         soundManager.playSfx('ui_click');
         finish();
       }

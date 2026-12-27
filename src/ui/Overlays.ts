@@ -176,7 +176,10 @@ export function ensureOverlayStyles(): void {
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 18px;
+      padding: calc(12px + var(--gk-safe-top, 0px)) 12px calc(12px + var(--gk-safe-bottom, 0px));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       pointer-events: auto;
       z-index: 60;
       animation: gkFadeIn 120ms ease-out;
@@ -187,11 +190,12 @@ export function ensureOverlayStyles(): void {
     }
     .gk-modal-shell {
       width: min(1000px, 95vw);
-      max-height: min(670px, 93vh);
+      max-height: min(670px, calc(var(--gk-vvh, 100dvh) - 24px));
       display: flex;
       flex-direction: column;
       overflow: hidden;
       padding: 14px 16px 16px;
+      margin: auto 0;
       background: #1b2a3c !important;
       border-style: solid !important;
       border-width: 24px !important;
@@ -201,11 +205,13 @@ export function ensureOverlayStyles(): void {
     }
     .gk-modal-compact {
       width: min(580px, 92vw);
-      max-height: min(640px, 92vh);
+      max-height: min(640px, calc(var(--gk-vvh, 100dvh) - 24px));
       display: flex;
       flex-direction: column;
       padding: 16px 18px;
+      margin: auto 0;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       background: #1b2a3c !important;
       border-style: solid !important;
       border-width: 24px !important;
@@ -213,14 +219,28 @@ export function ensureOverlayStyles(): void {
       border-radius: 18px !important;
       box-shadow: 0 18px 42px rgba(6, 10, 16, 0.78) !important;
     }
+    @media (max-width: 760px) {
+      .gk-modal-backdrop {
+        padding: calc(8px + var(--gk-safe-top, 0px)) 8px calc(8px + var(--gk-safe-bottom, 0px));
+      }
+      .gk-modal-shell,
+      .gk-modal-compact {
+        width: 100%;
+        max-height: calc(var(--gk-vvh, 100dvh) - 16px);
+        border-width: 12px !important;
+        padding: 10px 10px 12px;
+        border-radius: 14px !important;
+      }
+    }
     .gk-modal-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       padding-bottom: 10px;
       border-bottom: 2px solid rgba(184, 138, 74, 0.45);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
     }
     .gk-modal-title {
       margin: 0;
@@ -234,6 +254,29 @@ export function ensureOverlayStyles(): void {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
+    }
+    @media (max-width: 760px) {
+      .gk-modal-header {
+        gap: 6px;
+        padding-bottom: 8px;
+        margin-bottom: 8px;
+      }
+      .gk-modal-title {
+        font-size: 16px;
+      }
+      .gk-tabs {
+        order: 3;
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+      }
+      .gk-tab-btn {
+        flex-shrink: 0;
+        font-size: 11.5px;
+        padding: 5px 9px;
+      }
     }
     .gk-tab-btn {
       background: #1b2533;
@@ -713,6 +756,7 @@ export function ensureOverlayStyles(): void {
       flex-direction: column;
       gap: 11px;
       padding: 18px 16px 26px;
+      background-color: #f6ead4;
       border-style: solid;
       border-width: 34px;
       border-image: url('./assets/ui/tray_frame.webp') 84 fill / 34px stretch;
@@ -924,7 +968,7 @@ export function ensureOverlayStyles(): void {
       .gk-toybox-charts-grid { grid-template-columns: 1fr; }
     }
     .gk-toybox-graph-pad {
-      background: url('./assets/ui/graph_pad.webp') center / 100% 100% no-repeat;
+      background: #f8f2e4 url('./assets/ui/graph_pad.webp') center / 100% 100% no-repeat;
       border-radius: 8px;
       padding: 13px 16px 11px;
       display: flex;
@@ -935,7 +979,7 @@ export function ensureOverlayStyles(): void {
       animation: gkPostSlideUp 300ms ease 200ms forwards;
     }
     .gk-toybox-wood-board {
-      background: url('./assets/ui/wood_board.webp') center / 100% 100% no-repeat;
+      background: #e7cda5 url('./assets/ui/wood_board.webp') center / 100% 100% no-repeat;
       border-radius: 10px;
       padding: 13px 18px 11px;
       display: flex;
@@ -1031,6 +1075,7 @@ export function ensureOverlayStyles(): void {
     }
     .gk-toybox-spacebar {
       width: 286px;
+      max-width: 90vw;
       height: 62px;
       background: url('./assets/ui/spacebar_btn.webp') center / 100% 100% no-repeat;
       border: none;
@@ -1048,6 +1093,7 @@ export function ensureOverlayStyles(): void {
       text-shadow: 0 2px 0 #0e452b;
       filter: drop-shadow(0 6px 10px rgba(8, 12, 18, 0.52));
       transition: transform 90ms ease, filter 90ms ease;
+      touch-action: manipulation;
     }
     .gk-toybox-spacebar:hover {
       transform: translateY(-2px) scale(1.02);
@@ -1066,6 +1112,93 @@ export function ensureOverlayStyles(): void {
       background: rgba(10, 48, 30, 0.42);
       border: 1.5px solid rgba(255, 255, 255, 0.72);
       color: #e9fff3;
+    }
+    /* Responsive Post-Battle Summary: keep tray scrollable and CONTINUE always visible & tappable */
+    @media (max-width: 820px), (max-height: 760px) {
+      .gk-toybox-pb-stage {
+        width: min(910px, 100%);
+        max-height: calc(var(--gk-vvh, 100dvh) - 16px);
+        display: flex;
+        flex-direction: column;
+        padding-top: 26px;
+        padding-bottom: 0;
+        margin: auto 0;
+      }
+      .gk-toybox-ribbon {
+        top: 0;
+        width: min(270px, 78vw);
+        height: 54px;
+        padding-bottom: 8px;
+      }
+      .gk-toybox-ribbon-text {
+        font-size: 16px;
+        letter-spacing: 0.06em;
+      }
+      .gk-toybox-tray {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        border-width: 14px;
+        border-radius: 16px;
+        padding: 22px 10px 14px;
+        gap: 9px;
+      }
+      .gk-toybox-top-row {
+        gap: 8px;
+        min-height: 56px;
+        margin-top: 0;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .gk-toybox-polaroid {
+        width: 52px;
+        height: 52px;
+      }
+      .gk-toybox-holo-star {
+        width: 66px;
+        height: 66px;
+      }
+      .gk-toybox-grade-letter {
+        font-size: 21px;
+      }
+      .gk-toybox-subtitle-pill {
+        padding-top: 4px;
+        min-width: 160px;
+        line-height: 1.3;
+      }
+      .gk-toybox-xp-capsule {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 7px 10px;
+        margin-top: 6px;
+      }
+      .gk-toybox-keycap {
+        padding: 8px 6px;
+      }
+      .gk-toybox-kpi-val {
+        font-size: 20px;
+      }
+      .gk-toybox-board-title {
+        padding: 0 8px;
+      }
+      .gk-toybox-spacebar-wrap {
+        position: relative;
+        bottom: auto;
+        left: auto;
+        transform: none;
+        display: flex;
+        justify-content: center;
+        flex-shrink: 0;
+        padding: 8px 0 calc(2px + var(--gk-safe-bottom, 0px));
+        z-index: 20;
+      }
+      .gk-toybox-spacebar {
+        width: min(290px, 88vw);
+        height: 52px;
+        font-size: 14px;
+      }
     }
     .gk-nibs-pill {
       display: inline-flex;
@@ -3780,7 +3913,16 @@ export function openPostBattleSummary(opts: OpenPostBattleSummaryOptions): Overl
     </div>
   `;
 
-  backdrop.querySelector('[data-action="dismiss-summary"]')?.addEventListener('click', dismiss);
+  const dismissBtn = backdrop.querySelector('[data-action="dismiss-summary"]');
+  dismissBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dismiss();
+  });
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop && keyboardReady) {
+      dismiss();
+    }
+  });
   root.appendChild(backdrop);
 
   // ===== DRIVE SMOOTH 60FPS ANIMATIONS & ELEVENLABS UI JUICE AUDIO =====

@@ -106,6 +106,20 @@ function ensureViewerStyles(): void {
       .gk-dex-body {
         grid-template-columns: 1fr;
         overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .gk-dex-sidebar {
+        max-height: 44dvh;
+      }
+      .gk-dex-pill-row {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 3px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .gk-dex-pill {
+        flex-shrink: 0;
+        padding: 5px 9px;
       }
     }
     .gk-dex-sidebar {

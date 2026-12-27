@@ -1,0 +1,594 @@
+/* ==========================================================================
+   Glyphkin Responsive Mobile Play Experience Styles
+   Covers:
+   - Mobile Play Offer Modal & Persistent Mode Pill
+   - Built-in Zero-Lag Glyph Keyboard (Portrait + Landscape Split-Thumb)
+   - Native OS Keyboard Bridge Bar
+   - Overworld Floating Virtual Thumbstick & Contextual Action FAB
+   ========================================================================== */
+
+:root {
+  --gk-safe-top: env(safe-area-inset-top, 0px);
+  --gk-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --gk-safe-left: env(safe-area-inset-left, 0px);
+  --gk-safe-right: env(safe-area-inset-right, 0px);
+  --gk-kb-height: 0px;
+}
+
+/* ==================== MOBILE PLAY OFFER MODAL ==================== */
+.gk-mobile-offer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(8, 12, 18, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(14px + var(--gk-safe-top)) 14px calc(14px + var(--gk-safe-bottom));
+  pointer-events: auto;
+}
+
+.gk-mobile-offer-card {
+  width: min(440px, 100%);
+  max-height: calc(var(--gk-vvh, 100dvh) - 28px);
+  overflow-y: auto;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.gk-mobile-offer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(46, 232, 119, 0.16);
+  border: 1px solid #59eb94;
+  color: #b7ffd3;
+  font-family: var(--gk-font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gk-mobile-offer-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff3c7;
+  line-height: 1.2;
+}
+
+.gk-mobile-offer-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #d4e0ee;
+}
+
+.gk-mobile-feature-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(13, 19, 28, 0.72);
+  border: 1.5px solid rgba(184, 138, 74, 0.45);
+}
+
+.gk-mobile-feature-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: #e9f0f8;
+}
+
+.gk-mobile-feature-icon {
+  font-size: 15px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.gk-mobile-offer-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gk-mobile-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(18, 26, 38, 0.85);
+  border: 1px solid #3c506a;
+  font-size: 12px;
+  color: #e4edf7;
+}
+
+.gk-mobile-segmented {
+  display: inline-flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #6b809b;
+  background: #101722;
+}
+
+.gk-mobile-segmented button {
+  border: none;
+  background: transparent;
+  color: #a9bdd4;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.gk-mobile-segmented button.active {
+  background: #2b8a4e;
+  color: #ffffff;
+}
+
+.gk-mobile-offer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.gk-mobile-offer-actions .gk-btn {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+
+/* Subtle mode switch pill on Title & Battle */
+.gk-mobile-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #162231;
+  border: 1.5px solid #c59852;
+  color: #f6e7c1;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gk-mobile-mode-pill.active {
+  background: #163826;
+  border-color: #4be88d;
+  color: #ccffe0;
+}
+
+/* ==================== BUILT-IN ZERO-LAG GLYPH KEYBOARD ==================== */
+.gk-vkb-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  pointer-events: auto;
+  background: linear-gradient(180deg, rgba(20, 28, 40, 0.98) 0%, rgba(12, 18, 26, 0.99) 100%);
+  border-top: 2.5px solid var(--gk-brass-mid, #b88a4a);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.65);
+  padding: 5px calc(5px + var(--gk-safe-right)) calc(6px + var(--gk-safe-bottom)) calc(5px + var(--gk-safe-left));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gk-vkb-dock.hidden {
+  display: none;
+}
+
+.gk-vkb-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.gk-vkb-tool-btn {
+  flex: 1;
+  min-height: 30px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1.5px solid #6b5835;
+  background: linear-gradient(180deg, #27374b 0%, #1a2636 100%);
+  color: #f5ebd4;
+  font-family: var(--gk-font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+
+.gk-vkb-tool-btn:active {
+  transform: translateY(1px);
+  filter: brightness(1.15);
+}
+
+.gk-vkb-tool-btn.catch-ready {
+  background: linear-gradient(180deg, #1f7a44 0%, #155730 100%);
+  border-color: #6df2a3;
+  color: #eafff2;
+  box-shadow: 0 0 10px rgba(46, 232, 119, 0.35);
+}
+
+.gk-vkb-tool-btn.compact {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+}
+
+.gk-vkb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gk-vkb-row {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.gk-vkb-row.row-mid {
+  padding: 0 4.5%;
+}
+
+.gk-vkb-row.row-bot {
+  padding: 0 5%;
+}
+
+.gk-vkb-key {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border-radius: 7px;
+  border: 1.5px solid #596f8c;
+  border-bottom: 3px solid #0e141d;
+  background: linear-gradient(180deg, #32445c 0%, #223043 100%);
+  color: #f7f1e1;
+  font-family: var(--gk-font-mono);
+  font-size: 16px;
+  font-weight: 900;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 45ms ease, background 65ms ease, border-color 65ms ease;
+}
+
+.gk-vkb-key.is-pressed,
+.gk-vkb-key:active {
+  transform: translateY(1.5px);
+  border-bottom-width: 1.5px;
+  background: #2ee877;
+  border-color: #b4ffd1;
+  color: #0b1910;
+}
+
+.gk-vkb-key.hint-attack {
+  background: linear-gradient(180deg, #277848 0%, #195432 100%);
+  border-color: #6df2a3;
+  color: #ebfff3;
+  box-shadow: 0 0 9px rgba(46, 232, 119, 0.45);
+}
+
+.gk-vkb-key.hint-parry {
+  background: linear-gradient(180deg, #99242a 0%, #611418 100%);
+  border-color: #ff948d;
+  color: #ffeceb;
+  box-shadow: 0 0 11px rgba(255, 92, 84, 0.6);
+}
+
+.gk-vkb-key.hint-space {
+  background: linear-gradient(180deg, #b87e1b 0%, #7d530e 100%);
+  border-color: #ffe285;
+  color: #fff8de;
+  box-shadow: 0 0 11px rgba(247, 181, 56, 0.6);
+}
+
+.gk-vkb-key.key-wide {
+  flex: 1.45;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.gk-vkb-key.key-space {
+  flex: 4.5;
+  height: 36px;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: #d6e2f0;
+}
+
+.gk-vkb-key.key-aux {
+  flex: 1.3;
+  height: 36px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #d4c49c;
+}
+
+.gk-vkb-key.shift-active {
+  background: linear-gradient(180deg, #4b6c94 0%, #304968 100%);
+  border-color: #9ed4ff;
+  color: #ffffff;
+}
+
+/* Native OS Keyboard minimal bridge bar */
+.gk-vkb-native-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gk-vkb-native-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 2px solid var(--gk-emerald, #2ee877);
+  background: #0f1620;
+  color: #f7f1e1;
+  font-family: var(--gk-font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Landscape Split-Thumb Mode on phones */
+.gk-vkb-dock.split-landscape {
+  background: transparent;
+  border-top: none;
+  box-shadow: none;
+  pointer-events: none;
+  padding: 4px calc(6px + var(--gk-safe-right)) calc(5px + var(--gk-safe-bottom)) calc(6px + var(--gk-safe-left));
+}
+
+.gk-vkb-split-wrap {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.gk-vkb-split-cluster {
+  pointer-events: auto;
+  width: 34%;
+  max-width: 280px;
+  background: rgba(16, 23, 34, 0.94);
+  border: 2px solid var(--gk-brass-mid, #b88a4a);
+  border-radius: 10px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+}
+
+.gk-vkb-split-cluster .gk-vkb-key {
+  height: 34px;
+  font-size: 14px;
+}
+
+.gk-vkb-split-center {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.gk-vkb-split-center .gk-vkb-tool-btn {
+  padding: 4px 10px;
+  min-height: 28px;
+  font-size: 10.5px;
+}
+
+/* Floating summon pill when physical KB hid the virtual pad */
+.gk-vkb-summon-pill {
+  position: fixed;
+  right: calc(10px + var(--gk-safe-right));
+  bottom: calc(10px + var(--gk-safe-bottom));
+  z-index: 62;
+  pointer-events: auto;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #27374b 0%, #182332 100%);
+  border: 2px solid var(--gk-brass-light, #e2b878);
+  color: #fff3d1;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* ==================== OVERWORLD MOBILE TOUCH CONTROLS ==================== */
+.gk-mobile-ow-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+}
+
+.gk-mobile-ow-layer.hidden {
+  display: none;
+}
+
+.gk-thumbstick-zone {
+  position: fixed;
+  left: calc(18px + var(--gk-safe-left));
+  bottom: calc(22px + var(--gk-safe-bottom));
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(24, 34, 48, 0.45) 0%, rgba(14, 20, 30, 0.72) 100%);
+  border: 2.5px solid rgba(226, 184, 120, 0.72);
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.gk-thumbstick-zone.active {
+  border-color: #6df2a3;
+}
+
+.gk-thumbstick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ecd096 0%, #b3833e 100%);
+  border: 2.5px solid #12171f;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.gk-thumbstick-label {
+  position: absolute;
+  bottom: -18px;
+  font-family: var(--gk-font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f6e7c4;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+
+.gk-ow-action-stack {
+  position: fixed;
+  right: calc(16px + var(--gk-safe-right));
+  bottom: calc(22px + var(--gk-safe-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.gk-ow-fab {
+  min-width: 68px;
+  height: 62px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 2.5px solid var(--gk-brass-light, #e2b878);
+  background: linear-gradient(180deg, #2a3c52 0%, #1b2838 100%);
+  color: #f6efe0;
+  font-family: var(--gk-font-ui);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  touch-action: manipulation;
+  max-width: 210px;
+}
+
+.gk-ow-fab.has-context {
+  background: linear-gradient(180deg, #2ca458 0%, #1b6d38 100%);
+  border-color: #8cffb8;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(46, 232, 119, 0.48), 0 5px 18px rgba(0, 0, 0, 0.6);
+}
+
+.gk-ow-fab:active {
+  transform: scale(0.96);
+}
+
+.gk-ow-fab-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  overflow: hidden;
+}
+
+.gk-ow-fab-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 148px;
+}
+
+.gk-ow-fab-sub {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.gk-ow-mini-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(18, 26, 38, 0.86);
+  border: 1.5px solid #8c6d3b;
+  color: #e8d8b2;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .gk-thumbstick-zone {
+    width: 92px;
+    height: 92px;
+    bottom: calc(12px + var(--gk-safe-bottom));
+  }
+  .gk-thumbstick-knob {
+    width: 38px;
+    height: 38px;
+  }
+  .gk-ow-action-stack {
+    bottom: calc(12px + var(--gk-safe-bottom));
+  }
+  .gk-ow-fab {
+    height: 50px;
+    padding: 0 13px;
+  }
+}
