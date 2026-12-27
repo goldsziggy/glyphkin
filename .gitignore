@@ -15,6 +15,7 @@ docs/qa/map-audit-before/
 docs/qa/map-audit-after/
 docs/qa/*.mp4
 docs/qa/*.webm
+docs/trailer/.build/
 
 # Local environment & secrets
 .env
