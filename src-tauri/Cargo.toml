@@ -20,6 +20,8 @@ steamworks = { version = "0.11", optional = true }
 
 [features]
 default = []
+# Enable with `cargo build --release --features lan` for Local LAN desktop hosting
+lan = []
 # Enable with `cargo build --release --features steam` when shipping on Steamworks
 steam = ["dep:steamworks"]
 

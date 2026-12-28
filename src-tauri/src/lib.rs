@@ -1,5 +1,7 @@
+mod lan;
 mod steam;
 
+use lan::{LanHostInfo, LanHostState};
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;
@@ -9,6 +11,7 @@ use tauri::{AppHandle, Manager, State};
 
 struct AppState {
     steam: SteamBridge,
+    lan: LanHostState,
 }
 
 #[derive(Serialize)]
@@ -145,12 +148,29 @@ fn report_milestone(
     Ok(())
 }
 
+#[tauri::command]
+fn get_lan_info(state: State<'_, AppState>) -> LanHostInfo {
+    state.lan.info()
+}
+
+#[tauri::command]
+fn start_lan_host(state: State<'_, AppState>, port: Option<u16>) -> Result<LanHostInfo, String> {
+    state.lan.start(port.unwrap_or(8765))
+}
+
+#[tauri::command]
+fn stop_lan_host(state: State<'_, AppState>) {
+    state.lan.stop();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let steam_bridge = SteamBridge::init();
+    let lan_state = LanHostState::new();
     tauri::Builder::default()
         .manage(AppState {
             steam: steam_bridge,
+            lan: lan_state,
         })
         .invoke_handler(tauri::generate_handler![
             get_platform_info,
@@ -163,6 +183,9 @@ pub fn run() {
             set_fullscreen,
             exit_app,
             report_milestone,
+            get_lan_info,
+            start_lan_host,
+            stop_lan_host,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Glyphkin desktop runtime");

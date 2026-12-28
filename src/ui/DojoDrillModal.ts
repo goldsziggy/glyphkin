@@ -18,6 +18,7 @@ export interface OpenDojoDrillModalOptions {
   save: PlayerSaveData;
   biomeId: BiomeId;
   onOpenPartyBox: () => void;
+  onOpenCoopDojo?: () => void;
   onClose: (healedSquad: boolean) => void;
 }
 
@@ -300,6 +301,11 @@ export function openDojoDrillModal(opts: OpenDojoDrillModalOptions): OverlayHand
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;">
             <button class="gk-btn" data-action="open-party">📦 Party &amp; Reserve Box [P]</button>
+            ${
+              opts.onOpenCoopDojo
+                ? `<button class="gk-btn" style="border-color:#63d8ff;color:#dff7ff;" data-action="open-coop-dojo">🏁 Co-Op Sprint / Relay</button>`
+                : ''
+            }
             <button class="gk-btn gk-btn-primary" data-action="start-drill">▶ Start Weak-Key Drill [SPACE]</button>
           </div>
         </div>
@@ -386,6 +392,13 @@ export function openDojoDrillModal(opts: OpenDojoDrillModalOptions): OverlayHand
       window.removeEventListener('keydown', onKeyDown, true);
       backdrop.remove();
       opts.onOpenPartyBox();
+    });
+    backdrop.querySelector('[data-action="open-coop-dojo"]')?.addEventListener('click', () => {
+      if (closed || !opts.onOpenCoopDojo) return;
+      closed = true;
+      window.removeEventListener('keydown', onKeyDown, true);
+      backdrop.remove();
+      opts.onOpenCoopDojo();
     });
   };
 

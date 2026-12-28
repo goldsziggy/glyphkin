@@ -3,11 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { attachMultiplayerServer } from './server/multiplayerServer.mjs';
+import { listLocalLanIpv4Addresses } from './server/networkPolicyServer.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, 'dist', 'web');
 const PORT = Number.parseInt(process.env.PORT ?? '8080', 10) || 8080;
-const HOST = '0.0.0.0';
+const argv = new Set(process.argv.slice(2));
+const RAW_NET_MODE = argv.has('--offline')
+  ? 'offline_strict'
+  : argv.has('--lan-only')
+    ? 'offline_lan'
+    : (process.env.GLYPHKIN_NET_MODE ?? 'hybrid_deployed');
+const NET_MODE = ['offline_strict', 'offline_lan', 'hybrid_deployed'].includes(RAW_NET_MODE)
+  ? RAW_NET_MODE
+  : 'hybrid_deployed';
+const HOST = NET_MODE === 'offline_strict' ? '127.0.0.1' : '0.0.0.0';
+const TRUST_PROXY =
+  process.env.TRUST_PROXY === '1' ||
+  process.env.TRUST_PROXY === 'true' ||
+  Boolean(process.env.K_SERVICE || process.env.CLOUD_RUN_JOB);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -52,6 +67,8 @@ function resolveStaticPath(urlPath) {
   return fullPath;
 }
 
+let multiplayerApi = null;
+
 const server = http.createServer((req, res) => {
   const method = req.method ?? 'GET';
   const reqUrl = req.url ?? '/';
@@ -59,6 +76,10 @@ const server = http.createServer((req, res) => {
   if (reqUrl === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end('ok');
+    return;
+  }
+
+  if (multiplayerApi && multiplayerApi.handleHttpRequest(req, res)) {
     return;
   }
 
@@ -165,6 +186,21 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
+if (NET_MODE !== 'offline_strict') {
+  multiplayerApi = attachMultiplayerServer(server, {
+    policyMode: NET_MODE === 'offline_lan' ? 'lan_only' : 'same_network',
+    trustProxy: NET_MODE === 'hybrid_deployed' && TRUST_PROXY,
+  });
+}
+
 server.listen(PORT, HOST, () => {
-  console.log(`Glyphkin web server listening on http://${HOST}:${PORT} (serving ${DIST_DIR})`);
+  console.log(
+    `Glyphkin web server listening on http://${HOST}:${PORT} (mode=${NET_MODE}, serving ${DIST_DIR})`
+  );
+  if (NET_MODE === 'offline_lan') {
+    const lanIps = listLocalLanIpv4Addresses();
+    if (lanIps.length > 0) {
+      console.log(`Local LAN Join URLs: ${lanIps.map((ip) => `http://${ip}:${PORT}`).join(', ')}`);
+    }
+  }
 });

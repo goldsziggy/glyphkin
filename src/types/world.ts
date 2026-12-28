@@ -127,6 +127,8 @@ export interface PlayerSaveData {
   playerAppearance?: PlayerAppearanceState;
   /** Standalone Copper Nibs RPG economy, field satchel, buffs & wardrobe unlocks */
   economy?: EconomyState;
+  /** Idempotent journal of committed atomic multiplayer trade transaction IDs (prevents dupes/loss on reconnect) */
+  appliedTradeTxIds?: string[];
 }
 
 export type SaveSlotId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;

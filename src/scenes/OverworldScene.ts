@@ -161,6 +161,20 @@ import {
   type PauseTabId,
 } from '../ui/Overlays';
 import { openDojoDrillModal } from '../ui/DojoDrillModal';
+import { openDojoMultiplayerModal } from '../ui/DojoMultiplayerModal';
+import { openMultiplayerLobbyModal } from '../ui/MultiplayerLobbyModal';
+import { openPeerActionModal } from '../ui/PeerActionModal';
+import { openTradeModal } from '../ui/TradeModal';
+import { applyAtomicTradeReceipt } from '../multiplayer/tradeEngine';
+import { OverworldMultiplayerController } from '../multiplayer/overworldSync';
+import {
+  buildPartySnapshotsFromSave,
+  multiplayerClient,
+} from '../multiplayer/multiplayerClient';
+import {
+  QUICK_EMOTES,
+  type RoomPeerSummary,
+} from '../multiplayer/types';
 import {
   getUnclaimedMilestoneTraitLevels,
   markMilestoneTraitClaimed,
@@ -169,6 +183,7 @@ import { draftTraitChoices } from '../roguelike/traitDrafter';
 
 export interface OverworldInitData {
   battleResult?: BattleResult;
+  mpBattleOutcome?: 'won' | 'lost' | 'pvp';
   roamingUid?: string;
   defeatedRoamingUid?: string;
   targetBiome?: BiomeId;
@@ -205,6 +220,7 @@ type InteractTarget =
   | { kind: 'dojo_mirror'; prompt: string }
   | { kind: 'dojo_console'; prompt: string }
   | { kind: 'dojo_lore'; prompt: string }
+  | { kind: 'remote_peer'; peerId: string; peerName: string; activeBattleId?: string | null; prompt: string }
   | null;
 
 interface RoamingEntity {
@@ -418,6 +434,12 @@ export class OverworldScene extends Phaser.Scene {
   private prevLivingPlayerY = 720;
   private prevLivingFollowerX = 850;
   private prevLivingFollowerY = 720;
+  private mpController: OverworldMultiplayerController | null = null;
+  private unsubTradeCommit: (() => void) | null = null;
+  private unsubPvpStart: (() => void) | null = null;
+  private activeTradeId: string | null = null;
+  private lastPlayerMoving = false;
+  private lastPlayerSprinting = false;
   private wildGrassTracker: WildGrassStepTracker = createWildGrassStepTracker();
   private cleanedUp = false;
 
@@ -684,6 +706,68 @@ export class OverworldScene extends Phaser.Scene {
       }
 
       void saveStore.save(this.save);
+    } else if (this.initData.mpBattleOutcome) {
+      const mpOutcome = this.initData.mpBattleOutcome;
+      const roamingUid = this.initData.roamingUid ?? this.initData.defeatedRoamingUid;
+      if (roamingUid && mpOutcome === 'won') {
+        defeatedCooldowns.set(roamingUid, Date.now() + RESPAWN_COOLDOWN_MS);
+      }
+
+      if (prevStoryBeat) {
+        this.currentMapId = prevStoryBeat.mapId;
+        this.currentBiome = getOverworldMapConfig(prevStoryBeat.mapId).biomeId;
+        this.exteriorReturnPos = { x: prevStoryBeat.x, y: prevStoryBeat.y };
+      } else if (prevContext) {
+        this.currentMapId = prevContext.mapId;
+        this.currentBiome = prevContext.biomeId;
+        this.exteriorReturnPos = { ...prevContext.exteriorReturnPos };
+      }
+
+      if (mpOutcome === 'lost') {
+        const autoHealOn = Boolean(
+          this.save.settings?.autoHealAfterBattle || this.save.settings?.cozyMode
+        );
+        if (autoHealOn) {
+          this.healPartyFully();
+        } else if (this.save.party[0] && this.save.party[0].currentHp <= 0) {
+          this.save.party[0].currentHp = Math.max(1, Math.ceil(this.save.party[0].maxHp * 0.35));
+        }
+        const localTownBiome = getOverworldMapConfig(this.currentMapId).biomeId;
+        const townRegion = WORLD_REGIONS[localTownBiome];
+        this.currentMapId = localTownBiome;
+        this.currentBiome = localTownBiome;
+        this.viewMode = 'dojo';
+        this.playerX = DOJO_INTERIOR_POINTS.blackoutSpawn.x;
+        this.playerY = DOJO_INTERIOR_POINTS.blackoutSpawn.y;
+        this.playerDir = 'up';
+        this.exteriorReturnPos = townRegion.dojoDoor
+          ? { x: townRegion.dojoDoor.x, y: townRegion.dojoDoor.y + 58 }
+          : { ...townRegion.spawnPoint };
+      } else {
+        if (prevStoryBeat) {
+          this.viewMode = 'exterior';
+          this.playerX = prevStoryBeat.x;
+          this.playerY = prevStoryBeat.y;
+        } else if (prevContext) {
+          this.viewMode = prevContext.view;
+          this.playerX = prevContext.x;
+          this.playerY = prevContext.y;
+        }
+        if (mpOutcome === 'won') {
+          if (prevStoryBeat) {
+            const foundBeat = STORY_BEATS.find((b) => b.id === prevStoryBeat.beatId) ?? null;
+            if (foundBeat) {
+              markStoryBeatCompleted(this.save, foundBeat.id);
+              completedStoryBeat = foundBeat;
+            }
+          }
+          if (prevContext?.trainerId) {
+            defeatedTrainerIds.add(prevContext.trainerId);
+            recordTrainerWin(this.save, prevContext.trainerId);
+          }
+        }
+      }
+      void saveStore.save(this.save);
     }
 
     markMapVisited(this.save, this.currentMapId);
@@ -756,6 +840,118 @@ export class OverworldScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.cleanup());
+
+    // Mount live multiplayer overworld presence, emotes & invite HUD (zero footprint when Offline)
+    this.mpController = new OverworldMultiplayerController({
+      scene: this,
+      getLocalState: () => ({
+        mapId: this.currentMapId,
+        biome: this.currentBiome,
+        viewMode: this.viewMode,
+        x: this.playerX,
+        y: this.playerY,
+        vx: 0,
+        vy: 0,
+        dir: this.playerDir,
+        anim: this.lastPlayerMoving ? (this.lastPlayerSprinting ? 'run' : 'walk') : 'idle',
+        status:
+          this.viewMode === 'gym'
+            ? 'in_gym'
+            : this.viewMode === 'dojo'
+              ? 'in_dojo'
+              : 'exploring',
+      }),
+      onOpenLobby: () => this.openMultiplayerLobby(),
+      onWarpToMap: (mapId, biome, viewMode) => this.warpToFriendMap(mapId, biome, viewMode),
+      onPeerInteractMenu: (peer) => this.openRemotePeerMenu(peer),
+      onJoinCoopBattle: (battleId, label, biomeId) => this.joinCoopBattleFromOverworld(battleId, label, biomeId),
+      onTradeSessionUpdate: (session) => {
+        if (session.phase === 'cancelled' || session.phase === 'aborted') {
+          this.activeTradeId = null;
+          if (session.reason) this.showToast(session.reason, 2600);
+          return;
+        }
+        if (this.activeTradeId === session.tradeId) return;
+        if (session.phase === 'invited' || session.phase === 'negotiating' || session.phase === 'locked') {
+          this.activeTradeId = session.tradeId;
+          this.activeOverlay?.close();
+          this.pressedKeys.clear();
+          this.setHudVisible(false);
+          this.activeOverlay = openTradeModal({
+            save: this.save,
+            initialSession: session,
+            onClose: () => {
+              this.activeTradeId = null;
+              this.activeOverlay = null;
+              this.setHudVisible(true);
+              this.refreshHud();
+              this.refreshFollowerTexture();
+            },
+          });
+        }
+      },
+      onAcceptPvpInvite: (invite) => {
+        multiplayerClient.respondPvp(
+          invite.inviteId,
+          true,
+          buildPartySnapshotsFromSave(this.save)
+        );
+        this.transitioning = true;
+        this.scene.start('MultiplayerBattleScene', {
+          mode: 'pvp',
+          biomeId: invite.biomeId,
+          returnScene: 'OverworldScene',
+        });
+      },
+      onJoinDojoChallenge: (ch) => {
+        this.openDojoMultiplayerOverlay(ch, ch.kind);
+      },
+      onJoinCoopExpedition: () => {
+        const exp = multiplayerClient.getActiveExpedition();
+        if (exp) {
+          this.save.activeRunSnapshot = exp.run;
+          this.scene.start('TrailMapScene', { run: exp.run });
+        }
+      },
+    });
+
+    this.unsubPvpStart = multiplayerClient.onPvpUpdate((duel, ended) => {
+      if (this.cleanedUp || this.transitioning || ended) return;
+      if (duel.phase === 'countdown' || duel.phase === 'active') {
+        this.transitioning = true;
+        this.pressedKeys.clear();
+        this.persistPositionNow();
+        this.scene.start('MultiplayerBattleScene', {
+          mode: 'pvp',
+          duelId: duel.duelId,
+          biomeId: duel.biomeId,
+          returnScene: 'OverworldScene',
+        });
+      }
+    });
+
+    this.unsubTradeCommit = multiplayerClient.onTradeCommit((receipt) => {
+      if (this.cleanedUp) return;
+      const res = applyAtomicTradeReceipt(this.save, receipt);
+      if (!res.applied || !res.receivedMonster) return;
+      void saveStore.save(this.save);
+      this.refreshHud();
+      this.refreshFollowerTexture();
+      const monDef = contentRegistry.getMonster(res.receivedMonster.monsterId);
+      this.showToast(
+        `🔄 Received ${monDef?.name ?? res.receivedMonster.monsterId} from ${receipt.fromPeerName} (+20% Traded Bond XP)!`,
+        4200
+      );
+      if (res.evolutionRecord) {
+        void playEvolutionSequence([res.evolutionRecord]).then(() => {
+          if (!this.cleanedUp) {
+            void saveStore.save(this.save);
+            this.refreshHud();
+            this.refreshFollowerTexture();
+          }
+        });
+      }
+    });
 
     // Show post-battle summary (and Pokémon-style Evolution Mini Cutscenes!) if returning from combat
     if (battleResult) {
@@ -880,6 +1076,22 @@ export class OverworldScene extends Phaser.Scene {
           }
           processCampaignMilestoneTraits(finishPostBattle);
         },
+      });
+    } else if (completedStoryBeat?.battle?.victoryDialogue?.length) {
+      const doneBeat = completedStoryBeat;
+      this.time.delayedCall(220, () => {
+        if (!this.cleanedUp) {
+          this.openStoryDialogueModal(
+            doneBeat.battle!.victoryDialogue,
+            () => {
+              this.rebuildStoryActors();
+              this.refreshHud();
+              this.checkAutoEnterStoryBeats();
+            },
+            'Continue',
+            { beatId: doneBeat.id, phase: 'victory' }
+          );
+        }
       });
     } else {
       // Auto-trigger chapter opening / coronation beats on fresh map entry
@@ -1701,6 +1913,7 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   private applyActiveMapTexture(): void {
+    this.mpController?.syncActorsFromPresences(multiplayerClient.getPeerPresences());
     const key = this.getActiveMapKey();
     const { w, h } = this.getActiveWorldDimensions();
     if (this.hasValidTexture(key)) {
@@ -3272,6 +3485,13 @@ export class OverworldScene extends Phaser.Scene {
         const pinVisited = visitedMaps.has(townId) || Boolean(this.save.settings?.veteranMode);
         const pinSeal = pinIsGymCity && hasRegionSeal(this.save, t.biomeId);
         const isExactHere = this.currentMapId === townId;
+        const roomPeersHere = (multiplayerClient.getRoom()?.peers ?? []).filter(
+          (p) => p.peerId !== multiplayerClient.getSelfPeerId() && p.mapId === townId
+        );
+        const friendBadge =
+          roomPeersHere.length > 0
+            ? `<span style="margin-left:3px;padding:1px 4px;border-radius:999px;background:#1d4ed8;color:#e0f2fe;font-size:9px;font-weight:800;">👥${roomPeersHere.length}</span>`
+            : '';
         const classes = [
           'gk-map-pin',
           !pinIsGymCity ? 'outpost' : '',
@@ -3310,6 +3530,7 @@ export class OverworldScene extends Phaser.Scene {
             <span style="color:${pinSeal ? '#ffd754' : t.accentHex};">${icon}</span>
             <span>${escapeHtml(shortName)}</span>
             ${dexBadge}
+            ${friendBadge}
           </button>
         `;
       }).join('');
@@ -3643,6 +3864,31 @@ export class OverworldScene extends Phaser.Scene {
                 }
               </div>
 
+              ${(() => {
+                const room = multiplayerClient.getRoom();
+                const otherPeers = (room?.peers ?? []).filter(
+                  (p) => p.peerId !== room?.selfPeerId
+                );
+                if (otherPeers.length === 0) return '';
+                return `
+                  <div style="background:rgba(16,32,52,0.9);border:1px solid rgba(99,216,255,0.45);border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:5px;">
+                    <div style="font-size:10.5px;font-weight:900;letter-spacing:0.06em;color:#7ef7ff;">
+                      🌐 FRIENDS IN ROOM (${otherPeers.length}) — WARP TO FRIEND
+                    </div>
+                    ${otherPeers
+                      .map(
+                        (peer) => `
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:#dff4ff;">
+                          <span><strong>${escapeHtml(peer.name)}</strong> · ${escapeHtml(peer.mapId)} (${escapeHtml(peer.status)})</span>
+                          <button type="button" class="gk-btn gk-btn-sm gk-btn-primary" data-warp-peer="${escapeHtml(peer.peerId)}">🧭 Warp</button>
+                        </div>
+                      `
+                      )
+                      .join('')}
+                  </div>
+                `;
+              })()}
+
               <div style="margin-top:auto;display:flex;gap:8px;">
                 ${
                   selectedIsTown
@@ -3720,6 +3966,19 @@ export class OverworldScene extends Phaser.Scene {
             soundManager.playSfx('ui_click');
             renderMap();
           }
+        });
+      });
+
+      backdrop.querySelectorAll<HTMLButtonElement>('[data-warp-peer]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.warpPeer;
+          const room = multiplayerClient.getRoom();
+          const peer = room?.peers.find((p) => p.peerId === pid);
+          if (!peer) return;
+          cleanup();
+          this.activeOverlay = null;
+          this.setHudVisible(true);
+          this.warpToFriendMap(peer.mapId, peer.biome, peer.viewMode);
         });
       });
 
@@ -4198,6 +4457,191 @@ export class OverworldScene extends Phaser.Scene {
     soundManager.stopVo();
         this.scene.start('TitleScene');
       },
+      onOpenMultiplayer: () => {
+        this.openMultiplayerLobby();
+      },
+    });
+  }
+
+  private openMultiplayerLobby(): void {
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
+    this.pressedKeys.clear();
+    this.setHudVisible(false);
+    this.activeOverlay = openMultiplayerLobbyModal({
+      save: this.save,
+      onInteractPeer: (peerId, action) => {
+        const room = multiplayerClient.getRoom();
+        const peer = room?.peers.find((p) => p.peerId === peerId);
+        if (!peer) return;
+        if (action === 'warp') {
+          this.warpToFriendMap(peer.mapId, peer.biome, peer.viewMode);
+        } else if (action === 'trade') {
+          multiplayerClient.inviteTrade(peer.peerId);
+          this.showToast(`Sent Trade invite to ${peer.name}!`, 2600);
+        } else if (action === 'pvp') {
+          const cfg = room?.config;
+          multiplayerClient.invitePvp(
+            peer.peerId,
+            {
+              mode: '1v1',
+              levelCap: cfg?.pvpLevelCap ?? 'cap_25',
+              wpmHandicap: cfg?.pvpWpmHandicap ?? 'relative_avg',
+              allowOnePotion: cfg?.pvpAllowOnePotion ?? false,
+            },
+            buildPartySnapshotsFromSave(this.save),
+            this.currentBiome
+          );
+          this.showToast(`Challenged ${peer.name} to a PvP Typing Clash!`, 2600);
+        }
+      },
+      onStartDojoChallenge: (kind) => {
+        this.openDojoMultiplayerOverlay(null, kind);
+      },
+      onTeamUpGym: () => {
+        const townRegion = WORLD_REGIONS[this.currentBiome];
+        const gm = townRegion?.gymMaster;
+        if (!gm) return;
+        const bossPersona = contentRegistry.getScribeMasterForBiome(this.currentBiome);
+        this.startBattleTransition(
+          {
+            enemyMonsterId: gm.monsterId,
+            enemyIds: [gm.monsterId, ...gm.guardIds],
+            enemyLevel: gm.level,
+            mode: 'boss',
+            biomeId: this.currentBiome,
+            wordPackId: BIOME_WORD_PACK_MAP[this.currentBiome],
+            actIndex: townRegion.actNumber,
+            returnScene: 'OverworldScene',
+            trainerId: bossPersona?.id,
+            encounterRank: 'scribe_boss',
+            skipPreBattleTaunt: true,
+          },
+          { trainerId: gm.id, isGymMaster: true }
+        );
+      },
+      onClose: () => {
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+        this.refreshHud();
+      },
+    });
+  }
+
+  private warpToFriendMap(
+    targetMapId: string,
+    targetBiome: BiomeId,
+    targetViewMode: OverworldViewMode
+  ): void {
+    const room = multiplayerClient.getRoom();
+    const policy = room?.config.warpPolicy ?? 'unlocked_regions_only';
+    if (
+      policy === 'unlocked_regions_only' &&
+      !isRegionUnlocked(this.save, targetBiome) &&
+      !this.save.settings?.veteranMode
+    ) {
+      this.showToast(
+        `Earn more Gym Seals (or set Warp Policy to "Follow Party Anywhere") to warp to ${targetMapId}.`,
+        3600
+      );
+      return;
+    }
+    const safeMapId = (ALL_OVERWORLD_MAPS[targetMapId as OverworldMapId]
+      ? targetMapId
+      : targetBiome) as OverworldMapId;
+    const cfg = getOverworldMapConfig(safeMapId);
+    const spawn =
+      targetViewMode === 'gym'
+        ? { ...GYM_INTERIOR_POINTS.entrySpawn }
+        : targetViewMode === 'dojo'
+          ? { ...DOJO_INTERIOR_POINTS.entrySpawn }
+          : { ...cfg.spawnPoint };
+    this.transitionToView({
+      mapId: safeMapId,
+      biomeId: cfg.biomeId,
+      view: targetViewMode,
+      spawn,
+      dir: 'down',
+      toast: `Warped to friend in ${cfg.townName}!`,
+    });
+  }
+
+  private openRemotePeerMenu(peer: RoomPeerSummary): void {
+    if (this.activeOverlay || this.transitioning) return;
+    this.pressedKeys.clear();
+    this.setHudVisible(false);
+    this.activeOverlay = openPeerActionModal({
+      peer,
+      onJoinBattle: (battleId, label) => {
+        this.joinCoopBattleFromOverworld(battleId, label, peer.biome);
+      },
+      onInviteTrade: (peerId) => {
+        multiplayerClient.inviteTrade(peerId);
+        this.showToast(`Sent Trade invite to ${peer.name}!`, 2600);
+      },
+      onInvitePvp: (peerId, config) => {
+        multiplayerClient.invitePvp(
+          peerId,
+          config,
+          buildPartySnapshotsFromSave(this.save),
+          this.currentBiome
+        );
+        this.showToast(`Sent PvP Typing Clash challenge to ${peer.name}!`, 2600);
+      },
+      onInviteParty: (peerId) => {
+        multiplayerClient.sendPartyInvite(
+          peerId,
+          `Come join me at ${getOverworldMapConfig(this.currentMapId).townName}!`,
+          this.currentMapId,
+          this.currentBiome,
+          this.viewMode
+        );
+        this.showToast(`Sent Team-Up ping to ${peer.name}!`, 2200);
+      },
+      onClose: () => {
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+      },
+    });
+  }
+
+  private openDojoMultiplayerOverlay(
+    initialChallenge: import('../multiplayer/types').DojoChallengeSnapshot | null,
+    defaultKind: 'sprint' | 'relay' = 'sprint'
+  ): void {
+    if (this.activeOverlay) {
+      this.activeOverlay.close();
+      this.activeOverlay = null;
+    }
+    this.pressedKeys.clear();
+    this.setHudVisible(false);
+    this.activeOverlay = openDojoMultiplayerModal({
+      save: this.save,
+      biomeId: this.currentBiome,
+      initialChallenge,
+      defaultKind,
+      onClose: (healed) => {
+        this.activeOverlay = null;
+        this.setHudVisible(true);
+        this.refreshHud();
+        if (healed) this.showToast('Squad fully healed & purified from Scribe Dojo challenge!', 2800);
+      },
+    });
+  }
+
+  private joinCoopBattleFromOverworld(battleId: string, label: string, biomeId: BiomeId): void {
+    multiplayerClient.joinCoopBattle(battleId, buildPartySnapshotsFromSave(this.save));
+    this.showToast(`Joining ${label}...`, 1800);
+    this.transitioning = true;
+    this.pressedKeys.clear();
+    this.persistPositionNow();
+    this.scene.start('MultiplayerBattleScene', {
+      mode: 'coop',
+      battleId,
+      biomeId,
+      returnScene: 'OverworldScene',
     });
   }
 
@@ -4240,6 +4684,16 @@ export class OverworldScene extends Phaser.Scene {
           this.openLexidexEncyclopedia();
         }
         return;
+      }
+
+      if (multiplayerClient.isInRoom() && !e.repeat && /^Digit[1-6]$/.test(e.code)) {
+        const hotkey = e.code.slice(5);
+        const emote = QUICK_EMOTES.find((em) => em.hotkey === hotkey);
+        if (emote) {
+          e.preventDefault();
+          this.mpController?.triggerEmote(emote.id);
+          return;
+        }
       }
 
       const code = e.code;
@@ -4443,6 +4897,23 @@ export class OverworldScene extends Phaser.Scene {
     const mapCfg = getOverworldMapConfig(this.currentMapId);
     const townRegion = WORLD_REGIONS[this.currentBiome];
     const target = this.nearbyTarget;
+
+    if (target.kind === 'remote_peer') {
+      const room = multiplayerClient.getRoom();
+      const peer = room?.peers.find((p) => p.peerId === target.peerId);
+      if (peer) {
+        if (peer.status === 'in_battle' && peer.activeBattleId) {
+          this.joinCoopBattleFromOverworld(
+            peer.activeBattleId,
+            peer.activeBattleLabel || `${peer.name}'s Battle`,
+            peer.biome
+          );
+        } else {
+          this.openRemotePeerMenu(peer);
+        }
+      }
+      return;
+    }
 
     if (target.kind === 'story_beat') {
       const actor = this.storyEntities.find((a) => a.beat.id === target.beat.id);
@@ -4713,6 +5184,12 @@ export class OverworldScene extends Phaser.Scene {
           this.activeOverlay = null;
           this.openPauseMenu('party');
         },
+        onOpenCoopDojo: multiplayerClient.isInRoom()
+          ? () => {
+              this.activeOverlay = null;
+              this.openDojoMultiplayerOverlay(null, 'sprint');
+            }
+          : undefined,
         onClose: (healedSquad) => {
           this.activeOverlay = null;
           this.setHudVisible(true);
@@ -5118,6 +5595,58 @@ export class OverworldScene extends Phaser.Scene {
 
     soundManager.playSfx('wild_alert', { gain: 0.9 });
     this.cameras.main.flash(180, 255, 248, 214);
+
+    // When in a 2+ player room, automatically launch Co-Op Battle and invite friends to drop in!
+    const activeRoom = multiplayerClient.getRoom();
+    if (activeRoom && activeRoom.peers.length >= 2) {
+      const coopKind = ctx?.isGymMaster
+        ? 'gym_master'
+        : ctx?.isMythicalAltar
+          ? 'mythical'
+          : payload.mode === 'alpha'
+            ? 'alpha'
+            : ctx?.trainerId || payload.trainerId
+              ? this.viewMode === 'gym'
+                ? 'gym_acolyte'
+                : 'trainer'
+              : 'wild';
+      const enemyIds =
+        payload.enemyIds && payload.enemyIds.length > 0
+          ? payload.enemyIds
+          : [payload.enemyMonsterId];
+      const label =
+        payload.trainerOverride?.name ??
+        (ctx?.isGymMaster
+          ? `${WORLD_REGIONS[this.currentBiome]?.gymMaster?.name ?? 'Gym Master'} Gym Battle`
+          : contentRegistry.getMonster(payload.enemyMonsterId)?.name ?? 'Co-Op Battle');
+
+      multiplayerClient.startCoopBattle({
+        kind: coopKind,
+        biomeId: payload.biomeId ?? this.currentBiome,
+        mapId: this.currentMapId,
+        label,
+        enemyIds,
+        enemyLevel: payload.enemyLevel,
+        trainerId: ctx?.trainerId ?? payload.trainerId,
+        trainerOverride: payload.trainerOverride,
+        encounterRank: payload.encounterRank,
+        rematchTier: payload.rematchTier,
+        initialSquad: buildPartySnapshotsFromSave(this.save),
+      });
+
+      this.time.delayedCall(200, () => {
+        if (!this.cleanedUp) {
+          this.scene.start('MultiplayerBattleScene', {
+            mode: 'coop',
+            biomeId: payload.biomeId ?? this.currentBiome,
+            roamingUid: payload.roamingUid,
+            returnScene: 'OverworldScene',
+          });
+        }
+      });
+      return;
+    }
+
     this.time.delayedCall(200, () => {
       if (!this.cleanedUp) {
         this.scene.start('BattleScene', payload);
@@ -5135,6 +5664,7 @@ export class OverworldScene extends Phaser.Scene {
 
     this.updateAmbientAnimations(t);
     this.updateSprintDustPool(delta, dt);
+    this.mpController?.update(time, dt);
 
     if (
       this.activeOverlay ||
@@ -5250,6 +5780,9 @@ export class OverworldScene extends Phaser.Scene {
       }
       moving = movedDist > 0.1 || this.clickPath.length > 0;
     }
+
+    this.lastPlayerMoving = moving;
+    this.lastPlayerSprinting = isSprinting;
 
     if (moving) {
       this.walkAnimTimer += delta;
@@ -5661,11 +6194,16 @@ export class OverworldScene extends Phaser.Scene {
         });
       }
 
-      // Route Exits (walk directly onto portal center OR press SPACE nearby)
+      // Route Exits (walk onto portal center or pass through the portal arch opening, OR press SPACE nearby)
       for (const exit of mapCfg.routeExits) {
         const d = Math.hypot(this.playerX - exit.x, this.playerY - exit.y);
         const exitUnlocked = this.isRouteExitUnlocked(exit);
-        if (this.exitGraceMs <= 0 && d <= 36 && exitUnlocked) {
+        const passedArch =
+          (exit.direction === 'north' && this.playerY <= exit.y && Math.abs(this.playerX - exit.x) <= 72) ||
+          (exit.direction === 'south' && this.playerY >= exit.y && Math.abs(this.playerX - exit.x) <= 72) ||
+          (exit.direction === 'east' && this.playerX >= exit.x && Math.abs(this.playerY - exit.y) <= 72) ||
+          (exit.direction === 'west' && this.playerX <= exit.x && Math.abs(this.playerY - exit.y) <= 72);
+        if (this.exitGraceMs <= 0 && (d <= 36 || passedArch) && exitUnlocked) {
           this.attemptRouteExit(exit);
           return;
         }
@@ -5843,6 +6381,20 @@ export class OverworldScene extends Phaser.Scene {
       consider(dLore, DOJO_INTERIOR_POINTS.loreInteract.radius, {
         kind: 'dojo_lore',
         prompt: `Read ${townRegion.townName} Typing Scroll`,
+      });
+    }
+
+    const nearPeer = this.mpController?.findNearestRemotePeer(this.playerX, this.playerY, 92);
+    if (nearPeer) {
+      consider(nearPeer.distance, 92, {
+        kind: 'remote_peer',
+        peerId: nearPeer.peerId,
+        peerName: nearPeer.name,
+        activeBattleId: nearPeer.activeBattleId,
+        prompt:
+          nearPeer.status === 'in_battle' && nearPeer.activeBattleId
+            ? `Join ${nearPeer.name}'s Battle (${nearPeer.activeBattleLabel || 'Co-Op'})`
+            : `Interact with ${nearPeer.name} (Trade / Duel / Team Up)`,
       });
     }
 
@@ -6066,6 +6618,18 @@ export class OverworldScene extends Phaser.Scene {
     }
 
     this.pressedKeys.clear();
+    if (this.unsubTradeCommit) {
+      this.unsubTradeCommit();
+      this.unsubTradeCommit = null;
+    }
+    if (this.unsubPvpStart) {
+      this.unsubPvpStart();
+      this.unsubPvpStart = null;
+    }
+    if (this.mpController) {
+      this.mpController.destroy();
+      this.mpController = null;
+    }
     this.destroySprintDustPool();
     this.clearWorldViewObjects();
 
