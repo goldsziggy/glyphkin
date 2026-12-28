@@ -8,7 +8,12 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "build:offline": "node scripts/build-net-profile.mjs offline_strict",
+    "build:lan": "node scripts/build-net-profile.mjs offline_lan",
     "start": "node server.mjs",
+    "start:lan": "node server.mjs --lan-only",
+    "start:offline": "node server.mjs --offline",
+    "sim:mp-balance": "node scripts/sim-multiplayer-balance.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "vitest run",
     "build:lexidex": "node scripts/compile-360-lexidex.mjs",
@@ -23,11 +28,13 @@
     "tauri:check": "cargo check --manifest-path src-tauri/Cargo.toml",
     "tauri:dev": "npx @tauri-apps/cli dev",
     "tauri:build": "npx @tauri-apps/cli build",
+    "tauri:build:lan": "npx @tauri-apps/cli build -- --features lan",
     "tauri:build:steam": "npx @tauri-apps/cli build -- --features steam",
     "sync:gdrive": "node scripts/sync-gdrive.mjs"
   },
   "dependencies": {
-    "phaser": "^3.88.2"
+    "phaser": "^3.88.2",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -59,6 +59,11 @@ import {
   openTraitDraftOverlay,
   type OverlayHandle,
 } from '../ui/Overlays';
+import {
+  buildPartySnapshotsFromSave,
+  multiplayerClient,
+} from '../multiplayer/multiplayerClient';
+import type { CoopExpeditionSnapshot } from '../multiplayer/types';
 
 export interface TrailMapInitData {
   battleResult?: BattleResult;
@@ -360,6 +365,8 @@ export class TrailMapScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.cleanup());
+
+    this.mountCoopExpeditionDock();
 
     if (this.initData.battleResult) {
       const res = this.initData.battleResult;
@@ -1140,6 +1147,55 @@ export class TrailMapScene extends Phaser.Scene {
 
     soundManager.playSfx('wild_alert', { gain: 0.9 });
     this.cameras.main.flash(180, 255, 248, 214);
+
+    // Co-Op Expedition Battle when 2+ peers share the room!
+    const room = multiplayerClient.getRoom();
+    if (room && room.peers.length >= 2) {
+      const expSquad = this.run.squad.map((m) => {
+        const def = contentRegistry.getMonster(m.monsterId);
+        return {
+          uid: m.uid,
+          monsterId: m.monsterId,
+          name: m.nickname || def?.name || m.monsterId,
+          element: def?.element ?? 'Ember',
+          level: m.level,
+          effectiveLevel: m.level,
+          currentHp: m.currentHp,
+          maxHp: m.maxHp,
+          atk: 26 + m.level * 2,
+          def: 24 + m.level * 2,
+          spd: 24 + m.level * 2,
+          pristineBond: Boolean(m.pristineBond),
+          moves: m.moves.slice(0, 4),
+          inkBlotHp: m.inkBlotHp ?? 0,
+          shieldHp: 0,
+        };
+      });
+      multiplayerClient.startCoopBattle({
+        kind: node.type === 'scribe_boss' ? 'gym_master' : node.type === 'alpha_champion' ? 'alpha' : 'expedition',
+        biomeId: biome.id,
+        mapId: biome.id,
+        label: `Expedition Act ${this.run.currentActIndex}: ${node.type.replace(/_/g, ' ')}`,
+        enemyIds,
+        enemyLevel: node.enemyLevel ?? biome.levelBand[0],
+        trainerId: bossPersona?.id,
+        encounterRank: payload.encounterRank,
+        isExpedition: true,
+        nodeId: node.id,
+        initialSquad: expSquad.length > 0 ? expSquad : buildPartySnapshotsFromSave(this.save),
+      });
+      this.time.delayedCall(200, () => {
+        if (!this.cleanedUp) {
+          this.scene.start('MultiplayerBattleScene', {
+            mode: 'coop',
+            biomeId: biome.id,
+            returnScene: 'TrailMapScene',
+          });
+        }
+      });
+      return;
+    }
+
     this.time.delayedCall(200, () => {
       if (!this.cleanedUp) {
         this.scene.start('BattleScene', payload);
@@ -2543,9 +2599,70 @@ export class TrailMapScene extends Phaser.Scene {
     });
   }
 
+  private coopDockEl: HTMLDivElement | null = null;
+  private coopUnsubs: Array<() => void> = [];
+
+  private mountCoopExpeditionDock(): void {
+    const room = multiplayerClient.getRoom();
+    if (!room) return;
+    const renderDock = (exp: CoopExpeditionSnapshot | null) => {
+      if (this.cleanedUp) return;
+      if (!this.coopDockEl) {
+        this.coopDockEl = document.createElement('div');
+        this.coopDockEl.style.cssText =
+          'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:46;background:rgba(16,22,42,0.94);border:2px solid #a78bfa;border-radius:10px;padding:6px 12px;color:#f2ecff;font-family:system-ui,sans-serif;font-size:11.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;box-shadow:0 8px 24px rgba(0,0,0,0.55);max-width:72vw;';
+        this.coopDockEl.dataset.testid = 'mp-expedition-dock';
+        document.body.appendChild(this.coopDockEl);
+      }
+      const votes = exp ? Object.values(exp.votesByPeerId).length : 0;
+      const topNode = exp?.selectedNodeId ? `Leading: ${exp.selectedNodeId}` : 'Pick a node to vote!';
+      this.coopDockEl.innerHTML = `
+        <span><strong>♛ CO-OP EXPEDITION</strong> · Seed #${this.run.seed} · ${room.peers.length}P · Votes ${votes}/${room.peers.length} (${topNode})</span>
+        <button type="button" class="gk-btn gk-btn-sm gk-btn-primary" data-act="vote-node">🗳️ Vote Selected Node</button>
+      `;
+      this.coopDockEl.querySelector('[data-act="vote-node"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        const activeExp = multiplayerClient.getActiveExpedition();
+        if (activeExp && this.selectedNodeId) {
+          multiplayerClient.voteExpeditionNode(activeExp.expeditionId, this.selectedNodeId);
+        }
+      });
+    };
+
+    renderDock(multiplayerClient.getActiveExpedition());
+    this.coopUnsubs.push(
+      multiplayerClient.onExpeditionUpdate((exp) => {
+        if (this.cleanedUp) return;
+        if (exp.selectedNodeId) {
+          const found = this.run.actMap.nodes.find((n) => n.id === exp.selectedNodeId);
+          if (found && found.available) this.selectedNodeId = found.id;
+        }
+        renderDock(exp);
+      }),
+      multiplayerClient.onCoopInvite((inv) => {
+        if (this.cleanedUp || this.transitioning) return;
+        multiplayerClient.joinCoopBattle(inv.battleId, buildPartySnapshotsFromSave(this.save));
+        this.transitioning = true;
+        this.scene.start('MultiplayerBattleScene', {
+          mode: 'coop',
+          battleId: inv.battleId,
+          biomeId: inv.biomeId,
+          returnScene: 'TrailMapScene',
+        });
+      })
+    );
+  }
+
   private cleanup(): void {
     if (this.cleanedUp) return;
     this.cleanedUp = true;
+
+    for (const u of this.coopUnsubs) u();
+    this.coopUnsubs = [];
+    if (this.coopDockEl) {
+      this.coopDockEl.remove();
+      this.coopDockEl = null;
+    }
 
     if (this.toastTimeout !== null) {
       window.clearTimeout(this.toastTimeout);

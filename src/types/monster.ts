@@ -190,4 +190,7 @@ export interface PartyMonster {
   caughtBiome: BiomeId;
   caughtAt: number;
   moves: string[];
+  /** Set when received via atomic player-to-player trade (+20% Traded Bond XP) */
+  isTraded?: boolean;
+  tradedFromName?: string;
 }

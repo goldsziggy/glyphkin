@@ -91,6 +91,7 @@ export interface OpenPauseOverlayOptions {
   onClose: () => void;
   onSaveChanged: (save: PlayerSaveData) => void;
   onReturnToTitle?: () => void;
+  onOpenMultiplayer?: () => void;
 }
 
 export interface OpenPostBattleSummaryOptions {
@@ -2706,6 +2707,11 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
             <button class="gk-tab-btn ${activeTab === 'settings' ? 'active' : ''}" data-tab="settings">Settings &amp; Save</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            ${
+              opts.onOpenMultiplayer
+                ? `<button class="gk-btn gk-btn-sm" style="border-color:#63d8ff;color:#dbf7ff;" data-action="open-multiplayer">🌐 Co-Op</button>`
+                : ''
+            }
             <span class="gk-nibs-pill" data-role="pause-nibs-pill" title="Copper Nibs">🪙 ${eco.copperNibs} NIBS</span>
             <button class="gk-btn gk-btn-sm" data-action="close-modal">Close (ESC)</button>
           </div>
@@ -2730,6 +2736,11 @@ export function openPauseOverlay(opts: OpenPauseOverlayOptions): OverlayHandle {
 
     // Wire close button
     backdrop.querySelector('[data-action="close-modal"]')?.addEventListener('click', closeWithCallback);
+    backdrop.querySelector('[data-action="open-multiplayer"]')?.addEventListener('click', () => {
+      soundManager.playSfx('ui_click');
+      closeWithCallback();
+      opts.onOpenMultiplayer?.();
+    });
 
     // Wire Party, Satchel & Box actions (only when Party tab is mounted)
     if (activeTab === 'party') {

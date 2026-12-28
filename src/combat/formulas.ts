@@ -344,7 +344,8 @@ export function awardBattleXp(
   resolveMonsterDef?: (monsterId: string) => MonsterDefinition | undefined,
   options?: { skipAutoEvolve?: boolean }
 ): AwardXpResult {
-  const gain = Math.max(0, Math.floor(xp));
+  const rawGain = Math.max(0, Math.floor(xp));
+  const gain = monster.isTraded ? Math.round(rawGain * 1.2) : rawGain;
   const oldLevel = monster.level;
   let activeDef = def;
   let evolvedFrom: string | undefined;

@@ -15,6 +15,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { OverworldScene } from './scenes/OverworldScene';
 import { TrailMapScene } from './scenes/TrailMapScene';
 import { BattleScene } from './scenes/BattleScene';
+import { MultiplayerBattleScene } from './scenes/MultiplayerBattleScene';
 
 const VALID_VISUAL_THEMES = new Set(['obsidian', 'toybox', 'fieldcraft', 'maker']);
 
@@ -113,7 +114,7 @@ async function bootstrap(): Promise<void> {
       width: initialW,
       height: initialH,
     },
-    scene: [BootScene, TitleScene, OverworldScene, TrailMapScene, BattleScene],
+    scene: [BootScene, TitleScene, OverworldScene, TrailMapScene, BattleScene, MultiplayerBattleScene],
   };
 
   const game = new Phaser.Game(config);

@@ -45,6 +45,9 @@ import { ensureTrainerSelectStyles, startLpcCanvasPreview } from '../ui/TrainerS
 import { createExpeditionRun } from '../roguelike/runManager';
 import { getDailyChallengeLoadout } from '../ui/RunReceiptCard';
 import { TrailMapScene } from './TrailMapScene';
+import { openMultiplayerLobbyModal } from '../ui/MultiplayerLobbyModal';
+import { multiplayerClient } from '../multiplayer/multiplayerClient';
+import { getBuildNetworkProfile } from '../multiplayer/networkPolicy';
 
 interface ManualPage {
   title: string;
@@ -1811,8 +1814,15 @@ export class TitleScene extends Phaser.Scene {
               <button type="button" class="gk-mobile-mode-pill ${mobileActive ? 'active' : ''}" data-action="open-mobile-play" style="padding:4px 9px;font-size:11px;">
                 ${mobileActive ? '● Mobile Play: ON' : '○ Mobile Play: OFF'}
               </button>
+              ${
+                getBuildNetworkProfile() !== 'offline_strict'
+                  ? `<button type="button" class="gk-mobile-mode-pill ${multiplayerClient.isInRoom() ? 'active' : ''}" data-action="open-multiplayer" style="padding:4px 9px;font-size:11px;">
+                      ${multiplayerClient.isInRoom() ? `🌐 Room ${escapeHtml(multiplayerClient.getRoom()?.roomCode ?? '')}` : '🌐 Co-Op'}
+                    </button>`
+                  : ''
+              }
               <button type="button" class="gk-mt-link-btn" data-action="open-credits">
-                v3.0 · Offline · Credits
+                v3.0 · ${getBuildNetworkProfile() === 'offline_strict' ? 'Offline' : 'Co-Op'} · Credits
               </button>
             </div>
           </div>
@@ -1892,7 +1902,16 @@ export class TitleScene extends Phaser.Scene {
             </div>
 
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="gk-btn" style="flex:1;min-width:150px;padding:9px 14px;font-size:13px;" data-action="open-manual">
+              <button class="gk-btn" style="flex:1;min-width:165px;padding:9px 14px;font-size:13px;border-color:#63d8ff;background:linear-gradient(180deg,#1a3d56 0%,#12283a 100%);color:#e3f8ff;" data-action="open-multiplayer">
+                ${
+                  multiplayerClient.isInRoom()
+                    ? `🌐 MULTIPLAYER ROOM (${escapeHtml(multiplayerClient.getRoom()?.roomCode ?? '')} · ${multiplayerClient.getRoom()?.peers.length ?? 1}P)`
+                    : getBuildNetworkProfile() === 'offline_strict'
+                      ? '🔒 OFFLINE (NO CONNECTIONS)'
+                      : '🌐 MULTIPLAYER (SAME WI-FI / LAN)'
+                }
+              </button>
+              <button class="gk-btn" style="flex:1;min-width:140px;padding:9px 14px;font-size:13px;" data-action="open-manual">
                 Field Manual (Read-Aloud)
               </button>
               <button class="gk-btn" style="padding:9px 14px;font-size:13px;" data-action="open-credits">
@@ -2835,6 +2854,34 @@ export class TitleScene extends Phaser.Scene {
               if (!this.cleanedUp) this.renderDom();
             },
           });
+        });
+      });
+      this.overlayEl.querySelector('[data-action="open-multiplayer"]')?.addEventListener('click', () => {
+        soundManager.playSfx('ui_click');
+        const activeSave = this.existingSave ?? saveStore.getCachedSave();
+        this.activeOverlay?.close();
+        this.activeOverlay = openMultiplayerLobbyModal({
+          save: activeSave,
+          onEnterOverworld: () => {
+            if (activeSave) {
+              void this.activateAndContinueSlot(this.selectedSlotId);
+            }
+          },
+          onStartCoopExpedition: () => {
+            if (!activeSave) return;
+            const run = createExpeditionRun(activeSave, {
+              scribeClass: activeSave.activeScribeClass ?? 'ember_cantor',
+              starterIds: activeSave.party.slice(0, 3).map((m) => m.monsterId),
+            });
+            activeSave.activeRunSnapshot = run;
+            void saveStore.save(activeSave);
+            multiplayerClient.startCoopExpedition(run);
+            this.scene.start('TrailMapScene', { run });
+          },
+          onClose: () => {
+            this.activeOverlay = null;
+            if (!this.cleanedUp) this.renderDom();
+          },
         });
       });
       this.overlayEl.querySelector('[data-action="toggle-fullscreen"]')?.addEventListener('click', () => {

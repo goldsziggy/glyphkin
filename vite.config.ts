@@ -30,6 +30,11 @@ function stripBuildOnlyJsonPlugin() {
 
 export default defineConfig({
   base: './',
+  define: {
+    __GLYPHKIN_NET_PROFILE__: JSON.stringify(
+      process.env.VITE_NET_MODE || 'hybrid_deployed'
+    ),
+  },
   plugins: [stripBuildOnlyJsonPlugin()],
   esbuild: {
     legalComments: 'none',
